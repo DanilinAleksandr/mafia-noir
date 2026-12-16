@@ -14,14 +14,21 @@ import { MOTION, TEAM_PALETTE, type TeamPalette } from '../theme/tokens';
 import { RoleEmblem } from './RoleEmblem';
 import { cx } from './ui';
 
-const ART: Record<string, string> = Object.fromEntries(
-  Object.entries(
-    import.meta.glob<string>('../assets/cards/*.webp', { eager: true, query: '?url', import: 'default' }),
-  ).map(([path, url]) => [path.replace(/^.*\/([^/]+)\.webp$/, '$1'), url]),
-);
+const ALL_WEBP = import.meta.glob<string>('../assets/cards/*.webp', { eager: true, query: '?url', import: 'default' });
+const ART: Record<string, string> = {};
+const CUTOUT: Record<string, string> = {};
+for (const [path, url] of Object.entries(ALL_WEBP)) {
+  const file = path.replace(/^.*\//, '');
+  if (file.endsWith('.cut.webp')) CUTOUT[file.slice(0, -'.cut.webp'.length)] = url;
+  else if (file.endsWith('.webp')) ART[file.slice(0, -'.webp'.length)] = url;
+}
 
 export function roleArt(role: RoleId): string | null {
   return ART[role] ?? null;
+}
+
+export function roleCutout(role: RoleId): string | null {
+  return CUTOUT[role] ?? null;
 }
 
 export function backArt(): string | null {
@@ -74,45 +81,40 @@ export function CardBack({ width }: { width: number }) {
       className="absolute inset-0 overflow-hidden border border-gold-500/60 bg-[#120d10]"
       style={{ borderRadius: radius, boxShadow: 'var(--shadow-card)' }}
     >
-      {art ? <img src={art} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} /> : null}
-      <svg viewBox="0 0 200 300" className="absolute inset-0 h-full w-full" aria-hidden>
-        <defs>
-          <radialGradient id={`${id}-glow`} cx="50%" cy="50%" r="65%">
-            <stop offset="0%" stopColor="#6b1526" stopOpacity="0.95" />
-            <stop offset="55%" stopColor="#24090f" stopOpacity="0.9" />
-            <stop offset="100%" stopColor="#0d080a" />
-          </radialGradient>
-          <pattern id={`${id}-dia`} width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <path d="M0 7h14M7 0v14" stroke="#c9a54c" strokeOpacity="0.16" strokeWidth="0.7" />
-          </pattern>
-        </defs>
-        {!art ? (
-          <>
-            <rect width="200" height="300" fill={`url(#${id}-glow)`} />
-            <rect width="200" height="300" fill={`url(#${id}-dia)`} />
-            {/* лучи ар-деко из центра */}
-            <g stroke="#d4ad4f" strokeOpacity="0.22" strokeWidth="0.6">
-              {Array.from({ length: 36 }, (_, i) => {
-                const a = (i / 36) * Math.PI * 2;
-                return <line key={i} x1={100 + Math.cos(a) * 52} y1={150 + Math.sin(a) * 52} x2={100 + Math.cos(a) * 140} y2={150 + Math.sin(a) * 140} />;
-              })}
-            </g>
-          </>
-        ) : null}
-        <rect x="8" y="8" width="184" height="284" rx="11" fill="none" stroke="#d4ad4f" strokeWidth="1.4" />
-        <rect x="14" y="14" width="172" height="272" rx="8" fill="none" stroke="#d4ad4f" strokeOpacity="0.45" strokeWidth="0.7" />
-        <DecoCorners color="#d4ad4f" />
-        {!art ? (
-          <>
-            <circle cx="100" cy="150" r="44" fill="#0c0709" stroke="#d4ad4f" strokeWidth="1.6" />
-            <circle cx="100" cy="150" r="38" fill="none" stroke="#d4ad4f" strokeOpacity="0.45" strokeWidth="0.8" />
-            <path d="M100 98 L104 104 L100 110 L96 104 Z M100 190 L104 196 L100 202 L96 196 Z" fill="#d4ad4f" />
-            <text x="100" y="166" textAnchor="middle" fontFamily="'Playfair Display', Georgia, serif" fontSize="46" fontWeight="700" fill="#e5c878">
-              М
-            </text>
-          </>
-        ) : null}
-      </svg>
+      {art ? (
+        <img src={art} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
+      ) : (
+        <svg viewBox="0 0 200 300" className="absolute inset-0 h-full w-full" aria-hidden>
+          <defs>
+            <radialGradient id={`${id}-glow`} cx="50%" cy="50%" r="65%">
+              <stop offset="0%" stopColor="#6b1526" stopOpacity="0.95" />
+              <stop offset="55%" stopColor="#24090f" stopOpacity="0.9" />
+              <stop offset="100%" stopColor="#0d080a" />
+            </radialGradient>
+            <pattern id={`${id}-dia`} width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <path d="M0 7h14M7 0v14" stroke="#c9a54c" strokeOpacity="0.16" strokeWidth="0.7" />
+            </pattern>
+          </defs>
+          <rect width="200" height="300" fill={`url(#${id}-glow)`} />
+          <rect width="200" height="300" fill={`url(#${id}-dia)`} />
+          {/* лучи ар-деко из центра */}
+          <g stroke="#d4ad4f" strokeOpacity="0.22" strokeWidth="0.6">
+            {Array.from({ length: 36 }, (_, i) => {
+              const a = (i / 36) * Math.PI * 2;
+              return <line key={i} x1={100 + Math.cos(a) * 52} y1={150 + Math.sin(a) * 52} x2={100 + Math.cos(a) * 140} y2={150 + Math.sin(a) * 140} />;
+            })}
+          </g>
+          <rect x="8" y="8" width="184" height="284" rx="11" fill="none" stroke="#d4ad4f" strokeWidth="1.4" />
+          <rect x="14" y="14" width="172" height="272" rx="8" fill="none" stroke="#d4ad4f" strokeOpacity="0.45" strokeWidth="0.7" />
+          <DecoCorners color="#d4ad4f" />
+          <circle cx="100" cy="150" r="44" fill="#0c0709" stroke="#d4ad4f" strokeWidth="1.6" />
+          <circle cx="100" cy="150" r="38" fill="none" stroke="#d4ad4f" strokeOpacity="0.45" strokeWidth="0.8" />
+          <path d="M100 98 L104 104 L100 110 L96 104 Z M100 190 L104 196 L100 202 L96 196 Z" fill="#d4ad4f" />
+          <text x="100" y="166" textAnchor="middle" fontFamily="'Playfair Display', Georgia, serif" fontSize="46" fontWeight="700" fill="#e5c878">
+            М
+          </text>
+        </svg>
+      )}
       <span className="sr-only">Рубашка карты</span>
     </div>
   );
@@ -200,6 +202,7 @@ export function CardFace({ role, team, width }: { role: RoleId; team: Team; widt
   const id = useId().replace(/:/g, '');
   const palette = TEAM_PALETTE[team];
   const art = roleArt(role);
+  const cutout = roleCutout(role);
   const text = t.roles[role];
   const radius = Math.max(8, width * 0.08);
 
@@ -229,7 +232,7 @@ export function CardFace({ role, team, width }: { role: RoleId; team: Team; widt
     <div
       data-testid="card-face"
       data-role={role}
-      className="absolute inset-0 overflow-hidden border-2"
+      className={cx('absolute inset-0 overflow-hidden border-2', cutout && 'has-char-cutout')}
       style={{
         borderRadius: radius,
         borderColor: palette.trim,
@@ -238,10 +241,45 @@ export function CardFace({ role, team, width }: { role: RoleId; team: Team; widt
         boxShadow: `var(--shadow-card), 0 0 ${Math.round(width * 0.22)}px -${Math.round(width * 0.04)}px ${palette.primary}, inset 0 0 ${Math.round(width * 0.12)}px -${Math.round(width * 0.03)}px ${palette.primary}`,
       }}
     >
-      {/* слой иллюстрации (с лёгким параллаксом в голограмме) */}
-      <div className="holo-layer absolute -inset-[4%]" style={{ ['--depth' as string]: '-6px' }}>
+      {/* слой дымчатого фона (остаётся матовым; выровнен по глубине с силуэтом без двоения контура) */}
+      <div className="holo-layer absolute -inset-[4%]" style={{ ['--depth' as string]: '-2px' }}>
         {art ? <img src={art} alt="" className="h-full w-full object-cover" draggable={false} /> : <ProceduralArt palette={palette} id={id} />}
       </div>
+      {/* вырезанный силуэт персонажа: деликатный контровой свет по контуру и блик строго по персонажу */}
+      {cutout ? (
+        <>
+          <div className="holo-layer pointer-events-none absolute -inset-[4%]" style={{ ['--depth' as string]: '-2px' }}>
+            <img
+              src={cutout}
+              alt=""
+              className="h-full w-full object-cover"
+              draggable={false}
+              style={{
+                filter: `drop-shadow(calc(var(--tilt-x, 0) * -1.1px) calc(var(--tilt-y, 0) * -0.8px) 2px color-mix(in srgb, ${palette.trim} 55%, transparent))`,
+              }}
+            />
+          </div>
+          <div
+            aria-hidden
+            className="holo-layer pointer-events-none absolute -inset-[4%]"
+            style={{
+              ['--depth' as string]: '-2px',
+              maskImage: `url(${cutout})`,
+              WebkitMaskImage: `url(${cutout})`,
+              maskSize: 'cover',
+              WebkitMaskSize: 'cover',
+              maskPosition: 'center',
+              WebkitMaskPosition: 'center',
+              maskRepeat: 'no-repeat',
+              WebkitMaskRepeat: 'no-repeat',
+            }}
+          >
+            <div className="char-glare-sweep absolute inset-0" />
+            <div className="char-glare-shimmer absolute inset-0" />
+            <div className="char-glare-spot absolute inset-0" />
+          </div>
+        </>
+      ) : null}
       {!art ? (
         <div
           className="holo-layer absolute inset-x-0 flex justify-center"
@@ -253,15 +291,15 @@ export function CardFace({ role, team, width }: { role: RoleId; team: Team; widt
       {/* мягкое затемнение под названием — не табличка, просто чтобы читалось на любом арте */}
       <div className="pointer-events-none absolute inset-x-0 top-0" style={{ height: '24%', background: 'linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0))' }} />
       {/* рамка — всегда кодом */}
-      <svg viewBox="0 0 200 300" className="absolute inset-0 h-full w-full" aria-hidden preserveAspectRatio="none">
+      <svg viewBox="0 0 200 300" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden preserveAspectRatio="none">
         <rect x="6" y="6" width="188" height="288" rx="11" fill="none" stroke={palette.trim} strokeOpacity="0.9" strokeWidth="1.3" />
         <rect x="12" y="12" width="176" height="276" rx="8" fill="none" stroke={palette.trim} strokeOpacity="0.35" strokeWidth="0.7" />
         <DecoCorners color={palette.trim} />
       </svg>
       {/* название — сверху, над головой персонажа, рукописным шрифтом с сиянием цвета команды */}
       <div
-        className="holo-layer absolute inset-x-0 top-0 flex items-center justify-center px-[9%] text-center"
-        style={{ height: twoLines ? '24%' : '18%', paddingTop: width * 0.04, ['--depth' as string]: '4px' }}
+        className="holo-layer pointer-events-none absolute inset-x-0 top-0 flex items-center justify-center px-[9%] text-center"
+        style={{ height: twoLines ? '24%' : '18%', paddingTop: width * 0.04, ['--depth' as string]: '6px' }}
       >
         <span
           className="font-hand leading-[0.9] font-bold"

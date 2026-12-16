@@ -151,6 +151,48 @@
     transform: translate3d(calc(var(--tilt-x, 0) * var(--depth, 0px)), calc(var(--tilt-y, 0) * var(--depth, 0px)), 0);
     will-change: transform;
   }
+  /* если внутри есть вырез персонажа, общий прямоугольный блик приглушается — сияет только персонаж */
+  .holo-card:has(.has-char-cutout) .holo-surface-glare {
+    opacity: 0.03 !important;
+  }
+  .char-glare-sweep {
+    background-image: linear-gradient(
+      112deg,
+      transparent 34%,
+      rgba(255, 244, 214, 0.35) 45%,
+      rgba(255, 255, 255, 0.85) 50%,
+      rgba(255, 236, 184, 0.35) 55%,
+      transparent 66%
+    );
+    background-size: 250% 250%;
+    background-position: var(--foil-x, 50%) 50%;
+    mix-blend-mode: overlay;
+    opacity: calc(0.16 + var(--tilt-mag, 0) * 0.44);
+  }
+  .char-glare-shimmer {
+    background-image: linear-gradient(
+      112deg,
+      transparent 38%,
+      rgba(255, 236, 190, 0.25) 47%,
+      rgba(255, 255, 255, 0.65) 50%,
+      rgba(212, 173, 79, 0.25) 53%,
+      transparent 62%
+    );
+    background-size: 250% 250%;
+    background-position: var(--foil-x, 50%) 50%;
+    mix-blend-mode: screen;
+    opacity: calc(0.1 + var(--tilt-mag, 0) * 0.28);
+  }
+  .char-glare-spot {
+    background-image: radial-gradient(
+      52% 44% at var(--glare-x, 50%) var(--glare-y, 42%),
+      rgba(255, 250, 235, 0.56),
+      rgba(255, 220, 160, 0.14) 48%,
+      transparent 72%
+    );
+    mix-blend-mode: soft-light;
+    opacity: calc(0.18 + var(--tilt-mag, 0) * 0.46);
+  }
   .safe-bottom {
     padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
   }

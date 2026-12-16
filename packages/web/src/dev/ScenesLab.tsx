@@ -7,10 +7,12 @@
  * и ставит паузу,
  * `ui=0` прячет панель.
  */
-import { ROLE_IDS, isRoleId } from '@mafia/engine';
+import { DEFAULT_RULES, ROLE_IDS, isRoleId, teamOf } from '@mafia/engine';
 import type { RoleId } from '@mafia/engine';
 import type { DisplayMode } from '@mafia/protocol';
 import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { HoloCard } from '../components/HoloCard';
+import { CardBack, CardFace } from '../components/RoleCard';
 import { roleName } from '../i18n';
 import type { PresentationKind } from '../presenter/presenter';
 import { sceneClock } from '../scenes/clock';
@@ -56,6 +58,13 @@ export default function ScenesLab() {
   const [run, setRun] = useState(0);
   const [done, setDone] = useState(false);
   const [ui, setUi] = useState(params.get('ui') !== '0');
+  const [cardsMode, setCardsMode] = useState(params.get('cards') === '1');
+  const [showBack, setShowBack] = useState(params.get('back') === '1');
+  const [forcedTilt, setForcedTilt] = useState<{ x: number; y: number } | null>(() => {
+    const tx = params.get('tx');
+    const ty = params.get('ty');
+    return tx !== null || ty !== null ? { x: Number(tx ?? 0), y: Number(ty ?? 0) } : null;
+  });
   const prefs = usePrefs();
   useClock();
   const progress = useProgress(ui);
@@ -106,7 +115,17 @@ export default function ScenesLab() {
 
   return (
     <div className="min-h-dvh bg-ink">
-      {!done ? (
+      {cardsMode ? (
+        <div className="flex min-h-dvh flex-col items-center justify-center p-6 pb-48">
+          <HoloCard width={280} disabled={prefs.reduceMotion} tilt={forcedTilt}>
+            {showBack ? (
+              <CardBack width={280} />
+            ) : (
+              <CardFace role={role} team={teamOf(role, DEFAULT_RULES)} width={280} />
+            )}
+          </HoloCard>
+        </div>
+      ) : !done ? (
         <SceneStage hostSkip={null}>
           <Suspense fallback={<div className="fixed inset-0 bg-ink" />}>
             <Scene
@@ -129,23 +148,64 @@ export default function ScenesLab() {
       {ui ? (
         <div className="fixed inset-x-0 bottom-0 z-[90] max-h-[46dvh] overflow-y-auto border-t border-white/10 bg-black/85 p-3 text-xs text-paper backdrop-blur" onPointerDown={(e) => e.stopPropagation()}>
           <div className="mb-2 flex flex-wrap gap-2">
-            <select value={kind} onChange={(e) => { setKind(e.target.value as PresentationKind); restart(); }} className="rounded bg-ash px-2 py-1">
-              {KINDS.map((k) => <option key={k} value={k}>{SCENE_TITLES[k]}</option>)}
-            </select>
+            <button
+              type="button"
+              onClick={() => setCardsMode((v) => !v)}
+              className={`rounded px-2 py-1 font-medium ${cardsMode ? 'bg-gold-400 text-ink' : 'bg-ash'}`}
+            >
+              {cardsMode ? '◀ Сцены' : 'Карты (голограмма)'}
+            </button>
+            {!cardsMode ? (
+              <select value={kind} onChange={(e) => { setKind(e.target.value as PresentationKind); restart(); }} className="rounded bg-ash px-2 py-1">
+                {KINDS.map((k) => <option key={k} value={k}>{SCENE_TITLES[k]}</option>)}
+              </select>
+            ) : null}
             <select value={role} onChange={(e) => { setRole(e.target.value as RoleId); restart(); }} className="rounded bg-ash px-2 py-1">
               {ROLE_IDS.map((r) => <option key={r} value={r}>{roleName(r)}</option>)}
             </select>
-            {kind === 'nightReport' ? (
+            {cardsMode ? (
+              <label className="flex items-center gap-1"><input type="checkbox" checked={showBack} onChange={(e) => setShowBack(e.target.checked)} /> Рубашка</label>
+            ) : null}
+            {!cardsMode && kind === 'nightReport' ? (
               <select value={mcase} onChange={(e) => { setMcase(e.target.value as MorningCase); restart(); }} className="rounded bg-ash px-2 py-1">
                 {MORNING_CASES.map((c) => <option key={c} value={c}>{MORNING_TITLES[c]}</option>)}
               </select>
             ) : null}
-            <select value={display} onChange={(e) => { setDisplay(e.target.value as DisplayMode); restart(); }} className="rounded bg-ash px-2 py-1">
-              <option value="stealth">Скрытный</option>
-              <option value="open">Открытый состав</option>
-              <option value="cinema">Кино</option>
-            </select>
+            {!cardsMode ? (
+              <select value={display} onChange={(e) => { setDisplay(e.target.value as DisplayMode); restart(); }} className="rounded bg-ash px-2 py-1">
+                <option value="stealth">Скрытный</option>
+                <option value="open">Открытый состав</option>
+                <option value="cinema">Кино</option>
+              </select>
+            ) : null}
           </div>
+          {cardsMode ? (
+            <div className="mb-2 flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2">
+                Наклон X ({(forcedTilt?.x ?? 0).toFixed(2)})
+                <input
+                  type="range"
+                  min={-100}
+                  max={100}
+                  value={Math.round((forcedTilt?.x ?? 0) * 100)}
+                  onChange={(e) => setForcedTilt((prev) => ({ x: Number(e.target.value) / 100, y: prev?.y ?? 0 }))}
+                />
+              </label>
+              <label className="flex items-center gap-2">
+                Наклон Y ({(forcedTilt?.y ?? 0).toFixed(2)})
+                <input
+                  type="range"
+                  min={-100}
+                  max={100}
+                  value={Math.round((forcedTilt?.y ?? 0) * 100)}
+                  onChange={(e) => setForcedTilt((prev) => ({ x: prev?.x ?? 0, y: Number(e.target.value) / 100 }))}
+                />
+              </label>
+              <button type="button" onClick={() => setForcedTilt(null)} className="rounded bg-ash px-2 py-1">Мышь / дыхание</button>
+              <button type="button" onClick={() => setUi(false)} className="ml-auto rounded bg-ash px-2 py-1">Скрыть</button>
+            </div>
+          ) : (
+            <>
           <div className="mb-2 flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-1"><input type="checkbox" checked={prefs.softEffects} onChange={(e) => setPrefs({ softEffects: e.target.checked })} /> Мягкие эффекты</label>
             <label className="flex items-center gap-1"><input type="checkbox" checked={prefs.reduceMotion} onChange={(e) => setPrefs({ reduceMotion: e.target.checked })} /> Уменьшить анимацию</label>
@@ -172,6 +232,8 @@ export default function ScenesLab() {
             aria-label="Положение в сцене"
           />
           <p className="text-faint">{(progress * 100).toFixed(1)}% · {sceneClock.current ? `${sceneClock.current.timeline.time().toFixed(2)} с из ${sceneClock.current.timeline.duration().toFixed(2)} с` : 'сцена без таймлайна'}</p>
+            </>
+          )}
         </div>
       ) : params.get('ui') === '0' ? null : (
         <button type="button" onClick={() => setUi(true)} className="fixed right-2 bottom-2 z-[90] rounded bg-black/60 px-2 py-1 text-xs text-muted">панель</button>
