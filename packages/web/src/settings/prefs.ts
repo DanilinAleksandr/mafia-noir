@@ -13,6 +13,8 @@ export interface Prefs {
   reduceMotion: boolean;
   /** Без крови: вместо неё чернила, дым, ткань. */
   softEffects: boolean;
+  /** Сразу открывать свою карту без плавного подъёма со стола. */
+  quickPeek: boolean;
 }
 
 /** Уровень эффектов: full — всё; lite — меньше частиц, без размытия; reduced — только простые переходы. */
@@ -29,7 +31,7 @@ function systemReducedMotion(): boolean {
 }
 
 function defaults(): Prefs {
-  return { sound: true, vibration: true, reduceMotion: systemReducedMotion(), softEffects: false };
+  return { sound: true, vibration: true, reduceMotion: systemReducedMotion(), softEffects: false, quickPeek: false };
 }
 
 function load(): Prefs {
