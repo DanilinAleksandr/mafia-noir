@@ -65,12 +65,9 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
 
   const bursts = useMemo<Burst[]>(
     () => [
-      // пыль в луче прожектора — всё время
-      { at: 0, x: 0.5, y: 0.55, count: 34, colors: ['#e9d9b0', '#9fb4d8'], shape: 'dot', speed: 0.06, jitter: 0.9, gravity: -0.012, drag: 0.1, life: 7, size: 0.0022, seed: 21, loop: true },
-      // искры раскрытия вылетают за края карты
-      { at: T.flash, x: 0.5, y: centerY / size.h, count: 110, colors: [palette.primary, palette.trim, '#fff6d8'], shape: 'spark', speed: 2.1, jitter: 0.55, gravity: 0.55, drag: 0.55, life: 1.3, size: 0.0065, seed: 3 },
-      { at: T.flash + 0.05, x: 0.5, y: centerY / size.h, count: 26, colors: ['#ffe9a8', palette.trim], shape: 'star', speed: 0.95, gravity: 0.08, drag: 0.6, life: 1.6, size: 0.012, seed: 9 },
-      { at: T.flash, x: 0.5, y: centerY / size.h, count: 26, colors: [team === 'black' ? '#8a6a2a' : palette.primary], shape: 'smoke', speed: 0.5, gravity: -0.05, drag: 0.7, life: 1.4, size: 0.05, seed: 5 },
+      // искры раскрытия вылетают за края карты и гаснут до T.shown (3.9 с), не замирая на экране
+      { at: T.flash, x: 0.5, y: centerY / size.h, count: 90, colors: [palette.primary, palette.trim, '#fff6d8'], shape: 'spark', speed: 2.1, jitter: 0.55, gravity: 0.55, drag: 0.55, life: 1.05, size: 0.0055, seed: 3 },
+      { at: T.flash + 0.05, x: 0.5, y: centerY / size.h, count: 22, colors: ['#ffe9a8', palette.trim], shape: 'star', speed: 0.95, gravity: 0.08, drag: 0.6, life: 1.15, size: 0.011, seed: 9 },
     ],
     [centerY, size.h, palette],
   );
@@ -257,7 +254,9 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
         style={{ top: centerY - cardW * 0.6, width: cardW * 1.2, height: cardW * 1.2, marginLeft: -cardW * 0.6, borderColor: palette.trim, boxShadow: `0 0 40px ${palette.primary}` }}
       />
 
-      {/* летящая карта */}
+      <ParticleCanvas bursts={bursts} getTime={getTime} quality={quality} />
+
+      {/* летящая карта — поверх частиц, чтобы не перекрывало портрет */}
       <div className="dk-flyer absolute left-1/2" style={{ top: centerY - cardH / 2, marginLeft: -cardW / 2, width: cardW, height: cardH }}>
         <HoloCard width={cardW} disabled={reduced}>
           <div className="dk-flipper relative h-full w-full" style={{ transformStyle: 'preserve-3d' }}>
@@ -270,8 +269,6 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
           </div>
         </HoloCard>
       </div>
-
-      <ParticleCanvas bursts={bursts} getTime={getTime} quality={quality} />
 
       {/* название и описание */}
       <div className="absolute inset-x-0 px-6 text-center" style={{ top: titleTop }}>

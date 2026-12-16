@@ -15,6 +15,7 @@ export function HoloCard({
   width,
   disabled = false,
   idle = true,
+  tilt,
   className,
 }: {
   children: ReactNode;
@@ -22,11 +23,13 @@ export function HoloCard({
   disabled?: boolean;
   /** Медленное покачивание без ввода. */
   idle?: boolean;
+  /** Принудительный наклон (−1…1), например для превью и тестов. */
+  tilt?: { x: number; y: number } | null;
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const tx = useMotionValue(0);
-  const ty = useMotionValue(0);
+  const tx = useMotionValue(tilt?.x ?? 0);
+  const ty = useMotionValue(tilt?.y ?? 0);
   const sx = useSpring(tx, { stiffness: 140, damping: 16, mass: 0.6 });
   const sy = useSpring(ty, { stiffness: 140, damping: 16, mass: 0.6 });
   const rotateY = useTransform(sx, (v) => v * MAX_X);
@@ -37,15 +40,38 @@ export function HoloCard({
   const glare = useMotionTemplate`radial-gradient(60% 45% at ${glareX} ${glareY}, rgba(255,255,255,0.38), rgba(255,255,255,0) 70%)`;
   const foil = useMotionTemplate`linear-gradient(115deg, transparent 38%, rgba(255,120,180,0.5) 44%, rgba(255,230,140,0.5) 48%, rgba(120,255,210,0.5) 52%, rgba(120,160,255,0.5) 56%, transparent 62%) ${foilShift} 50% / 260% 260%`;
 
-  // параллакс слоёв: CSS-переменные для .holo-layer внутри
-  useMotionValueEvent(sx, 'change', (v) => ref.current?.style.setProperty('--tilt-x', v.toFixed(3)));
-  useMotionValueEvent(sy, 'change', (v) => ref.current?.style.setProperty('--tilt-y', v.toFixed(3)));
+  const syncVars = (x: number, y: number) => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.setProperty('--tilt-x', x.toFixed(3));
+    el.style.setProperty('--tilt-y', y.toFixed(3));
+    el.style.setProperty('--glare-x', `${(50 + x * 52).toFixed(1)}%`);
+    el.style.setProperty('--glare-y', `${(42 + y * 48).toFixed(1)}%`);
+    el.style.setProperty('--foil-x', `${(50 + x * 75).toFixed(1)}%`);
+    el.style.setProperty('--tilt-mag', Math.min(1, Math.hypot(x, y)).toFixed(3));
+  };
+
+  // параллакс и блик слоёв: CSS-переменные для .holo-layer и .char-glare-* внутри
+  useMotionValueEvent(sx, 'change', (v) => syncVars(v, sy.get()));
+  useMotionValueEvent(sy, 'change', (v) => syncVars(sx.get(), v));
+
+  useEffect(() => {
+    if (!tilt) {
+      syncVars(sx.get(), sy.get());
+      return;
+    }
+    tx.jump(tilt.x);
+    ty.jump(tilt.y);
+    sx.jump(tilt.x);
+    sy.jump(tilt.y);
+    syncVars(tilt.x, tilt.y);
+  }, [tilt, tx, ty, sx, sy]);
 
   const input = useRef<'none' | 'pointer' | 'gyro'>('none');
 
   // гироскоп
   useEffect(() => {
-    if (disabled) return;
+    if (disabled || tilt) return;
     let base: { beta: number; gamma: number } | null = null;
     const onOrient = (event: DeviceOrientationEvent) => {
       if (event.beta === null || event.gamma === null || input.current === 'pointer') return;
@@ -56,11 +82,11 @@ export function HoloCard({
     };
     window.addEventListener('deviceorientation', onOrient);
     return () => window.removeEventListener('deviceorientation', onOrient);
-  }, [disabled, tx, ty]);
+  }, [disabled, tilt, tx, ty]);
 
   // «дыхание» без ввода
   useEffect(() => {
-    if (disabled || !idle) return;
+    if (disabled || !idle || tilt) return;
     let frame = 0;
     const start = performance.now();
     const loop = (now: number) => {
@@ -73,10 +99,10 @@ export function HoloCard({
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [disabled, idle, tx, ty]);
+  }, [disabled, idle, tilt, tx, ty]);
 
   const onPointer = (event: React.PointerEvent) => {
-    if (disabled) return;
+    if (disabled || tilt) return;
     const rect = ref.current?.getBoundingClientRect();
     if (!rect) return;
     input.current = 'pointer';
@@ -84,7 +110,7 @@ export function HoloCard({
     ty.set(Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1)));
   };
   const onLeave = () => {
-    if (input.current !== 'pointer') return;
+    if (tilt || input.current !== 'pointer') return;
     input.current = 'none';
     tx.set(0);
     ty.set(0);
@@ -99,7 +125,7 @@ export function HoloCard({
     <div className={cx('relative', className)} style={{ width, height: width * 1.5, perspective: 900 }}>
       <motion.div
         ref={ref}
-        className="relative h-full w-full"
+        className="holo-card relative h-full w-full"
         style={{ rotateX: disabled ? 0 : rotateX, rotateY: disabled ? 0 : rotateY, transformStyle: 'preserve-3d' }}
         onPointerMove={onPointer}
         onPointerDown={(e) => {
@@ -114,12 +140,12 @@ export function HoloCard({
           <>
             <motion.div
               aria-hidden
-              className="pointer-events-none absolute inset-0 overflow-hidden mix-blend-screen"
+              className="holo-surface-glare pointer-events-none absolute inset-0 overflow-hidden mix-blend-screen"
               style={{ borderRadius: Math.max(8, width * 0.08), background: foil, opacity: 0.14 }}
             />
             <motion.div
               aria-hidden
-              className="pointer-events-none absolute inset-0 overflow-hidden mix-blend-soft-light"
+              className="holo-surface-glare pointer-events-none absolute inset-0 overflow-hidden mix-blend-soft-light"
               style={{ borderRadius: Math.max(8, width * 0.08), background: glare }}
             />
           </>
