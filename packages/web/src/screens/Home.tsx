@@ -1,4 +1,6 @@
+import { DEFAULT_RULES, ROLE_LIST, teamOf } from '@mafia/engine';
 import { motion } from 'framer-motion';
+import { useMemo } from 'react';
 import { Screen } from '../App';
 import { RoleCard } from '../components/RoleCard';
 import { IconBook } from '../components/icons';
@@ -7,14 +9,22 @@ import { t } from '../i18n';
 import { lastSession } from '../net/session';
 import { navigate } from '../router';
 
-const FAN = [
-  { role: 'civilian', team: 'red', rotate: -16, x: -70 },
-  { role: 'mafia', team: 'black', rotate: 0, x: 0 },
-  { role: 'maniac', team: 'neutral', rotate: 16, x: 70 },
-] as const;
+function pickTwoRandomRoles() {
+  const firstIdx = Math.floor(Math.random() * ROLE_LIST.length);
+  let secondIdx = Math.floor(Math.random() * (ROLE_LIST.length - 1));
+  if (secondIdx >= firstIdx) secondIdx++;
+  const first = ROLE_LIST[firstIdx]!;
+  const second = ROLE_LIST[secondIdx]!;
+  return [
+    { slot: 'left', role: first.id, team: teamOf(first.id, DEFAULT_RULES), rotate: -16, x: -70, faceUp: true },
+    { slot: 'center', role: 'mafia' as const, team: 'black' as const, rotate: 0, x: 0, faceUp: false },
+    { slot: 'right', role: second.id, team: teamOf(second.id, DEFAULT_RULES), rotate: 16, x: 70, faceUp: true },
+  ] as const;
+}
 
 export function Home() {
   const resume = lastSession();
+  const fan = useMemo(() => pickTwoRandomRoles(), []);
   return (
     <Screen className="safe-top safe-bottom justify-between">
       <header className="pt-10 text-center">
@@ -24,16 +34,16 @@ export function Home() {
       </header>
 
       <div className="relative mx-auto my-6 h-[230px] w-full" aria-hidden>
-        {FAN.map((card, i) => (
+        {fan.map((card, i) => (
           <motion.div
-            key={card.role}
+            key={card.slot}
             className="absolute top-2 left-1/2"
             style={{ marginLeft: -64, zIndex: i === 1 ? 2 : 1 }}
             initial={{ y: 40, opacity: 0, rotate: 0, x: 0 }}
             animate={{ y: i === 1 ? -6 : 8, opacity: 1, rotate: card.rotate, x: card.x }}
             transition={{ delay: 0.15 + i * 0.08, duration: 0.7, ease: [0.22, 0.8, 0.2, 1] }}
           >
-            <RoleCard role={card.role} team={card.team} faceUp={i !== 1} width={128} />
+            <RoleCard role={card.role} team={card.team} faceUp={card.faceUp} width={128} />
           </motion.div>
         ))}
       </div>
