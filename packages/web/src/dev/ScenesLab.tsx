@@ -121,9 +121,10 @@ export default function ScenesLab() {
             {showBack ? (
               <CardBack width={280} />
             ) : (
-              <CardFace role={role} team={teamOf(role, DEFAULT_RULES)} width={280} />
+              <CardFace role={role} team={teamOf(role, DEFAULT_RULES)} width={280} holo />
             )}
           </HoloCard>
+          <p className="mt-4 font-display text-2xl text-paper">{showBack ? 'Рубашка карты' : roleName(role)}</p>
         </div>
       ) : !done ? (
         <SceneStage hostSkip={null}>

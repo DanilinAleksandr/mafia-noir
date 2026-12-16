@@ -191,18 +191,23 @@ function ProceduralArt({ palette, id }: { palette: TeamPalette; id: string }) {
   );
 }
 
-/** Кегль названия: крупно, но чтобы длинное название влезло в ширину карточки. */
-function titleSize(name: string, width: number): number {
-  const longest = Math.max(...name.split(' ').map((w) => w.length));
-  const perLine = name.length > 9 ? Math.max(longest, Math.ceil(name.length / 2)) : name.length;
-  return Math.round(Math.min(width * 0.17, (width * 0.82) / (perLine * 0.44)));
-}
-
-export function CardFace({ role, team, width }: { role: RoleId; team: Team; width: number; detailed?: boolean }) {
+export function CardFace({
+  role,
+  team,
+  width,
+  holo = false,
+}: {
+  role: RoleId;
+  team: Team;
+  width: number;
+  detailed?: boolean;
+  /** Включает вырез персонажа, контровой свет и блик (использовать внутри HoloCard). */
+  holo?: boolean;
+}) {
   const id = useId().replace(/:/g, '');
   const palette = TEAM_PALETTE[team];
   const art = roleArt(role);
-  const cutout = roleCutout(role);
+  const cutout = holo ? roleCutout(role) : null;
   const text = t.roles[role];
   const radius = Math.max(8, width * 0.08);
 
@@ -226,8 +231,6 @@ export function CardFace({ role, team, width }: { role: RoleId; team: Team; widt
     );
   }
 
-  const size = titleSize(text.name, width);
-  const twoLines = text.name.includes(' ') && text.name.length > 9;
   return (
     <div
       data-testid="card-face"
@@ -288,32 +291,13 @@ export function CardFace({ role, team, width }: { role: RoleId; team: Team; widt
           <RoleEmblem role={role} size={Math.round(width * 0.32)} className="drop-shadow-[0_0_10px_rgba(255,255,255,0.25)]" />
         </div>
       ) : null}
-      {/* мягкое затемнение под названием — не табличка, просто чтобы читалось на любом арте */}
-      <div className="pointer-events-none absolute inset-x-0 top-0" style={{ height: '24%', background: 'linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0))' }} />
       {/* рамка — всегда кодом */}
       <svg viewBox="0 0 200 300" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden preserveAspectRatio="none">
         <rect x="6" y="6" width="188" height="288" rx="11" fill="none" stroke={palette.trim} strokeOpacity="0.9" strokeWidth="1.3" />
         <rect x="12" y="12" width="176" height="276" rx="8" fill="none" stroke={palette.trim} strokeOpacity="0.35" strokeWidth="0.7" />
         <DecoCorners color={palette.trim} />
       </svg>
-      {/* название — сверху, над головой персонажа, рукописным шрифтом с сиянием цвета команды */}
-      <div
-        className="holo-layer pointer-events-none absolute inset-x-0 top-0 flex items-center justify-center px-[9%] text-center"
-        style={{ height: twoLines ? '24%' : '18%', paddingTop: width * 0.04, ['--depth' as string]: '6px' }}
-      >
-        <span
-          className="font-hand leading-[0.9] font-bold"
-          data-testid="card-title"
-          style={{
-            fontSize: size,
-            color: palette.ink,
-            textShadow: `0 0 ${Math.round(size * 0.35)}px ${palette.primary}, 0 0 ${Math.round(size * 0.12)}px ${palette.primary}, 0 2px 2px rgba(0,0,0,0.8)`,
-            transform: 'rotate(-2deg)',
-          }}
-        >
-          {text.name}
-        </span>
-      </div>
+      <span className="sr-only">{text.name}</span>
     </div>
   );
 }

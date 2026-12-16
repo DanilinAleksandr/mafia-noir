@@ -442,6 +442,7 @@ function FallingCard({ player, role, style, soft, rules, width, name }: { player
         </div>
       </div>
       <span className="mt-1.5 rounded-full bg-black/70 px-2.5 py-0.5 text-sm font-semibold text-paper">{name(player)}</span>
+      {role ? <span className="mt-0.5 text-xs font-medium text-gold-200/90">{roleName(role)}</span> : null}
     </div>
   );
 }

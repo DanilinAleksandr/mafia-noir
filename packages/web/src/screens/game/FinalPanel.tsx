@@ -6,7 +6,7 @@ import { Journal } from '../../components/Journal';
 import { RoleCard } from '../../components/RoleCard';
 import { IconCrown } from '../../components/icons';
 import { Button, Ornament, Panel, SectionTitle, cx } from '../../components/ui';
-import { t } from '../../i18n';
+import { roleName, t } from '../../i18n';
 import { useRoomState, useStore } from '../../store/context';
 import { useNames } from './useNames';
 
@@ -47,6 +47,7 @@ export function FinalPanel({ isHost }: { isHost: boolean }) {
                 ) : null}
               </div>
               <span className="mt-1.5 w-full truncate text-[13px] font-semibold">{p.name}</span>
+              {p.role ? <span className="w-full truncate text-[11px] font-medium text-gold-200/90">{roleName(p.role)}</span> : null}
               <span className="text-[11px] text-muted">{p.alive ? 'в живых' : p.deathCause ? t.deathCauses[p.deathCause] : 'вне игры'}</span>
             </li>
           ))}

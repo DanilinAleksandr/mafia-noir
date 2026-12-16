@@ -264,7 +264,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
               <CardBack width={cardW} />
             </div>
             <div className="absolute inset-0" style={{ transform: 'rotateY(180deg)', backfaceVisibility: 'hidden' }}>
-              <CardFace role={you.role} team={you.team} width={cardW} />
+              <CardFace role={you.role} team={you.team} width={cardW} holo />
             </div>
           </div>
         </HoloCard>
