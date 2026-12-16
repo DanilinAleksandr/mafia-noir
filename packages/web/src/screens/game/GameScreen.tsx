@@ -6,13 +6,14 @@ import type { GameStage } from '@mafia/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useState } from 'react';
 import { Countdown } from '../../components/Countdown';
-import { HoldToReveal } from '../../components/HoldToReveal';
 import { Journal } from '../../components/Journal';
+import { MyCardDock } from '../../components/MyCardDock';
 import { PrefsSheet } from '../../components/PrefsSheet';
 import { RoleReference } from '../../components/RoleReference';
-import { IconBook, IconCard, IconChat, IconCog, IconCrown, IconMoon, IconScroll, IconSun } from '../../components/icons';
+import { TableBackdrop } from '../../components/TableStage';
+import { IconBook, IconChat, IconCog, IconCrown, IconMoon, IconScroll, IconSun } from '../../components/icons';
 import { Button, IconButton, Sheet, Spinner, useConfirm } from '../../components/ui';
-import { roleName, t } from '../../i18n';
+import { t } from '../../i18n';
 import { PresenterHost } from '../../presenter/PresenterHost';
 import { useRoomState, useStore } from '../../store/context';
 import { DecisionPanel } from './DecisionPanel';
@@ -54,7 +55,8 @@ function PlayerGame() {
   const name = useNames();
   const isHost = state.room?.hostId === state.memberId;
   const phase = phaseOf(game.stage, view.phase);
-  const [sheet, setSheet] = useState<'role' | 'journal' | 'roles' | 'chat' | 'host' | 'prefs' | null>(null);
+  const [sheet, setSheet] = useState<'journal' | 'roles' | 'chat' | 'host' | 'prefs' | null>(null);
+  const [cardOpen, setCardOpen] = useState(false);
   const [confirmNode, confirm] = useConfirm();
   const setChatOpen = useCallback((open: boolean) => store.setChatOpen(open), [store]);
   // после ночного хода «Блокнот» открывается у всех одинаково
@@ -62,21 +64,35 @@ function PlayerGame() {
   // (только пока идёт ночь и нет сцены: последний ход разрешает ночь, и утро может прийти раньше ответа)
   const canOpenNotebook = game.stage === 'night' && state.presentation === null;
   useEffect(() => {
-    if (notebookRequest > 0 && canOpenNotebook) setSheet('chat');
+    if (notebookRequest > 0 && canOpenNotebook) {
+      setCardOpen(false);
+      setSheet('chat');
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notebookRequest]);
-  // началась сцена — открытые листы закрываются, чтобы не перекрывать её
+  // началась сцена — открытые листы и карта закрываются, чтобы не перекрывать её
   const presentationId = state.presentation?.id ?? null;
   useEffect(() => {
-    if (presentationId !== null) setSheet(null);
+    if (presentationId !== null) {
+      setSheet(null);
+      setCardOpen(false);
+    }
   }, [presentationId]);
 
+  const openSheet = (next: 'journal' | 'roles' | 'chat' | 'host' | 'prefs') => {
+    setCardOpen(false);
+    setSheet(next);
+  };
+
   const teammates = view.players.filter((p) => p.team === 'black' && p.id !== you?.id && you?.team === 'black');
+  const lit = phase !== 'night';
+  const dimTable = sheet !== null || cardOpen || game.stage === 'ended' || game.stage === 'night';
 
   return (
-    <div data-phase={phase} className="scene-bg relative min-h-dvh" data-stage={game.stage}>
-      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4">
-        <header className="safe-top sticky top-0 z-20 -mx-4 bg-gradient-to-b from-black/70 to-transparent px-3 pb-2">
+    <div data-phase={phase} className="relative min-h-dvh bg-[#040507]" data-stage={game.stage}>
+      <TableBackdrop lit={lit} dim={dimTable} />
+      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col px-4">
+        <header className="safe-top sticky top-0 z-20 -mx-4 bg-gradient-to-b from-black/80 via-black/45 to-transparent px-3 pb-2">
           <div className="flex items-center gap-1">
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <span className="text-phase-accent">{phase === 'night' ? <IconMoon /> : <IconSun />}</span>
@@ -90,21 +106,21 @@ function PlayerGame() {
             <Countdown deadline={game.deadline} clockOffset={state.clockOffset} />
             {/* блокнот — у всех: у чёрных за ним чат команды, у остальных заметки */}
             {you && game.stage !== 'ended' ? (
-              <IconButton label={t.game.notebook.title} onClick={() => setSheet('chat')}>
+              <IconButton label={t.game.notebook.title} onClick={() => openSheet('chat')}>
                 <IconChat />
               </IconButton>
             ) : null}
-            <IconButton label={t.game.journal} onClick={() => setSheet('journal')}>
+            <IconButton label={t.game.journal} onClick={() => openSheet('journal')}>
               <IconScroll />
             </IconButton>
-            <IconButton label={t.game.reference} onClick={() => setSheet('roles')}>
+            <IconButton label={t.game.reference} onClick={() => openSheet('roles')}>
               <IconBook />
             </IconButton>
-            <IconButton label="Эффекты и звук" onClick={() => setSheet('prefs')}>
+            <IconButton label="Эффекты и звук" onClick={() => openSheet('prefs')}>
               <IconCog />
             </IconButton>
             {isHost ? (
-              <IconButton label={t.game.hostMenu} onClick={() => setSheet('host')}>
+              <IconButton label={t.game.hostMenu} onClick={() => openSheet('host')}>
                 <IconCrown className="text-gold-300" />
               </IconButton>
             ) : null}
@@ -112,13 +128,13 @@ function PlayerGame() {
         </header>
 
         {you && !you.alive && game.stage !== 'ended' ? (
-          <div className="mt-1 rounded-2xl border border-white/10 bg-black/40 px-4 py-3 text-center" data-testid="spectator">
+          <div className="mt-1 rounded-2xl border border-white/10 bg-black/55 px-4 py-3 text-center backdrop-blur-sm" data-testid="spectator">
             <p className="font-display text-lg">{t.game.spectator}</p>
             <p className="text-xs text-muted">{t.game.spectatorHint}</p>
           </div>
         ) : null}
 
-        <main className="flex flex-1 flex-col pt-3 pb-28">
+        <main className={`flex flex-1 flex-col pt-2 pb-28 transition-opacity duration-200 ${cardOpen ? 'pointer-events-none opacity-0' : 'opacity-100'}`}>
           <AnimatePresence mode="wait">
             <motion.div
               key={`${game.stage}-${game.step}`}
@@ -135,31 +151,18 @@ function PlayerGame() {
       </div>
 
       {you && game.stage !== 'ended' ? (
-        <button
-          type="button"
-          onClick={() => setSheet('role')}
-          className="safe-bottom fixed bottom-0 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-t-2xl border border-b-0 border-gold-400/30 bg-coal/95 px-5 pt-2.5 text-sm text-gold-200 shadow-[0_-10px_30px_-10px_black]"
-        >
-          <IconCard size={18} /> {t.game.myRole}
-        </button>
+        <MyCardDock
+          role={you.role}
+          team={you.team}
+          teammates={teammates}
+          lovers={you.lovers.map(name)}
+          open={cardOpen}
+          onOpenChange={(next) => {
+            if (next) setSheet(null);
+            setCardOpen(next);
+          }}
+        />
       ) : null}
-
-      <Sheet open={sheet === 'role'} onClose={() => setSheet(null)} title={t.game.myRole}>
-        {you ? (
-          <HoldToReveal role={you.role} team={you.team}>
-            <p className="font-display text-2xl">{roleName(you.role)}</p>
-            <p className="mt-1 text-sm text-muted">{t.roles[you.role].long}</p>
-            {teammates.length > 0 ? (
-              <p className="mt-2 text-sm text-gold-200">
-                {t.game.teammates}: {teammates.map((p) => `${p.name}${p.role ? ` (${roleName(p.role)})` : ''}`).join(', ')}
-              </p>
-            ) : null}
-            {you.lovers.length > 0 ? (
-              <p className="mt-2 text-sm text-team-red">Вы связаны с: {you.lovers.map(name).join(', ')}</p>
-            ) : null}
-          </HoldToReveal>
-        ) : null}
-      </Sheet>
       <Sheet open={sheet === 'journal'} onClose={() => setSheet(null)} title={t.game.journal}>
         <Journal events={state.events} name={name} />
       </Sheet>

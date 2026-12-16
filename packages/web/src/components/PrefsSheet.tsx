@@ -23,6 +23,12 @@ export function PrefsSheet({ open, onClose }: { open: boolean; onClose: () => vo
           label="Мягкие эффекты"
           description="Без крови: вместо неё чернила, дым и ткань."
         />
+        <Toggle
+          checked={prefs.quickPeek}
+          onChange={(quickPeek) => setPrefs({ quickPeek })}
+          label="Быстрый просмотр роли"
+          description="Сразу открывать свою карту без плавного подъёма со стола."
+        />
       </div>
       {weakDevice() ? <p className="pb-3 text-xs text-muted">На этом устройстве эффекты автоматически облегчены.</p> : null}
     </Sheet>
