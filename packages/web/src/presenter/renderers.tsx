@@ -5,9 +5,10 @@
  */
 import type { ClientView } from '@mafia/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
-import { type ComponentType, useState } from 'react';
+import { type ComponentType, useContext, useState } from 'react';
 import { HoldToReveal } from '../components/HoldToReveal';
 import { RoleCard } from '../components/RoleCard';
+import { TableBackdropOwnedContext } from '../components/TableStage';
 import { Avatar } from '../components/players';
 import { IconEye, IconLock, IconMoon, IconSun } from '../components/icons';
 import { Button, Ornament, cx } from '../components/ui';
@@ -177,42 +178,104 @@ function NightReportScene({ presentation, view, name, live, onDone }: RendererPr
 
 // ───────────────────────────── вечер ─────────────────────────────
 
-function Tally({ beat, name, index }: { beat: Extract<Beat, { kind: 'voteResult' }>; name: NameOf; index: number }) {
+function votesWord(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'голос';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return 'голоса';
+  return 'голосов';
+}
+
+function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteResult' }>; view: ClientView; name: NameOf; index: number }) {
   const entries = Object.entries(beat.tally).sort((a, b) => b[1] - a[1]);
-  const top = Math.max(1, ...entries.map(([, n]) => n));
+  const cols = entries.length <= 4 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3';
   return (
-    <motion.div custom={index} variants={item} initial="hidden" animate="show" className="rounded-2xl border border-white/10 bg-black/35 p-4">
-      <p className="mb-3 text-xs font-bold tracking-[0.18em] text-gold-300 uppercase">
+    <motion.div custom={index} variants={item} initial="hidden" animate="show" className="rounded-2xl border border-white/10 bg-black/45 p-4 backdrop-blur-sm">
+      <p className="mb-3 text-center text-xs font-bold tracking-[0.18em] text-gold-300 uppercase">
         {beat.stage === 'revote' ? t.game.day.revote : t.game.evening.tally}
       </p>
-      <ul className="space-y-2">
-        {entries.map(([id, n], i) => (
-          <li key={id}>
-            <div className="mb-1 flex justify-between text-sm">
-              <span className={cx(beat.leaders.includes(id) && 'font-semibold text-paper')}>{name(id)}</span>
-              <span className="tabular-nums text-muted">{n}</span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-white/8">
+      {entries.length > 0 ? (
+        <div className={cx('grid gap-2.5', cols)}>
+          {entries.map(([id, n], i) => {
+            const leader = beat.leaders.includes(id);
+            return (
               <motion.div
-                className={cx('h-full rounded-full', beat.leaders.includes(id) ? 'bg-wine-300' : 'bg-white/30')}
-                initial={{ width: 0 }}
-                animate={{ width: `${(n / top) * 100}%` }}
-                transition={{ delay: 0.5 + index * 0.2 + i * 0.08, duration: 0.6 }}
-              />
-            </div>
-          </li>
-        ))}
-        {entries.length === 0 ? <li className="text-sm text-muted">{t.game.evening.noVotes}</li> : null}
-      </ul>
-      {beat.abstained > 0 ? <p className="mt-2 text-xs text-muted">{t.game.evening.abstained(beat.abstained)}</p> : null}
+                key={id}
+                initial={{ opacity: 0, scale: 0.92 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: 0.35 + i * 0.06, duration: 0.3 }}
+                className={cx(
+                  'flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-center',
+                  leader
+                    ? 'border-wine-300/65 bg-wine-950/45 shadow-[0_0_20px_-8px_rgba(240,138,143,0.6)]'
+                    : 'border-white/10 bg-black/45',
+                )}
+              >
+                <Avatar name={name(id)} id={id} dead={!view.players.find((p) => p.id === id)?.alive} size={42} />
+                <span className={cx('max-w-full truncate text-sm font-semibold', leader ? 'text-paper' : 'text-paper/85')}>
+                  {name(id)}
+                </span>
+                <span
+                  className={cx(
+                    'inline-flex items-baseline gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums',
+                    leader ? 'bg-wine-400/25 text-[#f7a8ac]' : 'bg-white/8 text-muted',
+                  )}
+                >
+                  <strong className="text-sm">{n}</strong> {votesWord(n)}
+                </span>
+              </motion.div>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="text-center text-sm text-muted">{t.game.evening.noVotes}</p>
+      )}
+      {beat.abstained > 0 ? (
+        <div className="mt-3 text-center">
+          <span className="inline-block rounded-full border border-white/10 bg-white/5 px-3 py-0.5 text-xs text-muted">
+            {t.game.evening.abstained(beat.abstained)}
+          </span>
+        </div>
+      ) : null}
     </motion.div>
+  );
+}
+
+function ExecutionCard({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'death' }>; view: ClientView; name: NameOf; index: number }) {
+  const player = view.players.find((p) => p.id === beat.player);
+  const isExecution = beat.cause === 'execution' || beat.cause === null;
+  const badge = isExecution ? 'Казнь' : t.deathCauses[beat.cause!];
+  const subtitle = isExecution ? 'Казнён по итогам голосования' : t.deathCauses[beat.cause!];
+  return (
+    <motion.li
+      custom={index}
+      variants={item}
+      initial="hidden"
+      animate="show"
+      className="flex flex-col items-center gap-2.5 rounded-2xl border border-[#f08a8f]/35 bg-gradient-to-b from-wine-950/45 to-black/60 p-4 text-center shadow-[0_0_28px_-12px_rgba(240,138,143,0.45)] backdrop-blur-sm"
+    >
+      <span className="rounded-full border border-[#f08a8f]/40 bg-[#f08a8f]/15 px-3 py-0.5 text-[11px] font-bold tracking-[0.2em] text-[#f7a8ac] uppercase">
+        {badge}
+      </span>
+      {beat.role ? (
+        <RoleCard role={beat.role} team={player?.team ?? null} faceUp width={72} />
+      ) : (
+        <Avatar name={player?.name ?? '?'} id={beat.player} dead size={56} />
+      )}
+      <div>
+        <p className="font-display text-2xl font-bold text-paper">{name(beat.player)}</p>
+        <p className="mt-0.5 text-sm text-[#f08a8f]">{subtitle}</p>
+        {beat.role ? <p className="mt-0.5 text-xs font-semibold text-gold-200">{roleName(beat.role)}</p> : null}
+      </div>
+    </motion.li>
   );
 }
 
 function VerdictScene({ presentation, view, name, live, onDone }: RendererProps<Extract<Presentation, { kind: 'verdict' }>>) {
   const { report } = presentation;
-  return (
-    <SceneFrame phase="day">
+  const backdropOwned = useContext(TableBackdropOwnedContext);
+  const inner = (
+    <>
       <div className="flex-1 py-6" data-testid="verdict">
         <div className="mb-5 text-center">
           <span className="mx-auto mb-2 flex h-16 w-16 items-center justify-center rounded-full bg-phase-soft text-phase-accent">
@@ -228,10 +291,12 @@ function VerdictScene({ presentation, view, name, live, onDone }: RendererProps<
           {report.public.map((beat, i) =>
             beat.kind === 'voteResult' ? (
               <li key={i}>
-                <Tally beat={beat} name={name} index={i} />
+                <Tally beat={beat} view={view} name={name} index={i} />
               </li>
+            ) : beat.kind === 'death' ? (
+              <ExecutionCard key={i} beat={beat} view={view} name={name} index={i} />
             ) : beat.kind === 'ballots' ? (
-              <motion.li key={i} custom={i} variants={item} initial="hidden" animate="show" className="text-sm text-muted">
+              <motion.li key={i} custom={i} variants={item} initial="hidden" animate="show" className="text-center text-sm text-muted">
                 {Object.entries(beat.ballots)
                   .map(([voter, target]) => `${name(voter)} → ${target ? name(target) : 'воздержание'}`)
                   .join(' · ')}
@@ -252,8 +317,17 @@ function VerdictScene({ presentation, view, name, live, onDone }: RendererProps<
           {live ? t.game.ready : view.phase === 'ended' ? 'Дальше' : t.common.close}
         </Button>
       </div>
-    </SceneFrame>
+    </>
   );
+
+  if (backdropOwned) {
+    return (
+      <div data-phase="day" className="fixed inset-0 z-30 overflow-y-auto bg-black/70 backdrop-blur-[2px]">
+        <div className="safe-top safe-bottom mx-auto flex min-h-dvh w-full max-w-md flex-col px-5">{inner}</div>
+      </div>
+    );
+  }
+  return <SceneFrame phase="day">{inner}</SceneFrame>;
 }
 
 // ───────────────────────────── финал ─────────────────────────────
