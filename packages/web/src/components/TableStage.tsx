@@ -1,8 +1,8 @@
 /**
- * Живой сланцевый стол и места игроков по дуге перспективы.
+ * Живой POV-стол (гранитная поверхность у ближнего края) и видео-переходы света.
  *
- * TableBackdrop — неподвижная основа под углом 45° (день и ночь + видео-переходы лампы).
- * TableSeats — мини-карточки игроков, лежащие плоско на каменной поверхности стола.
+ * TableBackdrop — неподвижная основа (день и ночь + случайная видео-вариация включения/выключения света).
+ * TableSeats — опциональная раскладка карт по кругу (оставлена для совместимости).
  */
 import type { PlayerId, ViewPlayer } from '@mafia/engine';
 import { createContext, type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
@@ -19,7 +19,12 @@ import { cx } from './ui';
 /** Показывает вложенным сценам (`DeckScene`, `TableMorningScene`), что общий `TableBackdrop` уже смонтирован экраном. */
 export const TableBackdropOwnedContext = createContext(false);
 
-const LAMP_OFF_ALIGN_TRANSFORM = 'scale(1.14) translateY(-7.2%)';
+const LAMP_OFF_VIDEOS = [lampOffUrl];
+const LAMP_ON_VIDEOS = [lampOnUrl];
+
+function pickRandom(urls: readonly string[]): string {
+  return urls[Math.floor(Math.random() * urls.length)] ?? urls[0]!;
+}
 
 export function TableBackdrop({
   lit,
@@ -28,13 +33,13 @@ export function TableBackdrop({
   onTransitionState,
   skipRef,
 }: {
-  /** Горит ли лампа (день/обсуждение/финал — true, ночь — false). */
+  /** Включён ли свет над столом (день/обсуждение/финал — true, ночь — false). */
   lit: boolean;
   /** Лёгкое затемнение поверх стола, чтобы текстовые панели читались контрастнее. */
   dim?: boolean;
-  /** Проигрывать ли видео-переход лампы при смене `lit`. */
+  /** Проигрывать ли видео-переход при смене `lit`. */
   transition?: boolean;
-  /** Уведомляет родителя о старте и завершении видео-перехода лампы. */
+  /** Уведомляет родителя о старте и завершении видео-перехода света. */
   onTransitionState?: (kind: 'off' | 'on' | null) => void;
   /** Ссылка на функцию мгновенного пропуска текущего видео-перехода. */
   skipRef?: MutableRefObject<(() => void) | null>;
@@ -45,12 +50,12 @@ export function TableBackdrop({
   const onTransitionRef = useRef(onTransitionState);
   onTransitionRef.current = onTransitionState;
 
-  const [videoKind, setVideoKind] = useState<'off' | 'on' | null>(null);
+  const [videoState, setVideoState] = useState<{ kind: 'off' | 'on'; url: string } | null>(null);
   const [videoVisible, setVideoVisible] = useState(false);
 
   const finishTransition = useCallback(() => {
     setVideoVisible(false);
-    setVideoKind(null);
+    setVideoState(null);
     onTransitionRef.current?.(null);
   }, []);
 
@@ -62,14 +67,15 @@ export function TableBackdrop({
       return;
     }
     const nextKind = lit ? 'on' : 'off';
+    const nextUrl = pickRandom(lit ? LAMP_ON_VIDEOS : LAMP_OFF_VIDEOS);
     setVideoVisible(false);
-    setVideoKind(nextKind);
+    setVideoState({ kind: nextKind, url: nextUrl });
     onTransitionRef.current?.(nextKind);
   }, [lit, transition, prefs.reduceMotion, finishTransition]);
 
   useEffect(() => {
-    if (skipRef) skipRef.current = videoKind ? finishTransition : null;
-    if (!videoKind) return;
+    if (skipRef) skipRef.current = videoState ? finishTransition : null;
+    if (!videoState) return;
 
     const video = videoRef.current;
     if (!video || typeof video.play !== 'function') {
@@ -95,11 +101,11 @@ export function TableBackdrop({
       window.clearTimeout(fallback);
       if (skipRef) skipRef.current = null;
     };
-  }, [videoKind, finishTransition, skipRef]);
+  }, [videoState, finishTransition, skipRef]);
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#040507]" aria-hidden>
-      <div className="relative mx-auto h-full w-full max-w-[540px]">
+    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-black" aria-hidden>
+      <div className="relative mx-auto h-full w-full max-w-[540px] overflow-hidden">
         <img
           src={tableNightUrl}
           alt=""
@@ -114,11 +120,11 @@ export function TableBackdrop({
           style={{ opacity: lit ? 1 : 0 }}
           draggable={false}
         />
-        {videoKind ? (
+        {videoState ? (
           <video
-            key={videoKind}
+            key={`${videoState.kind}-${videoState.url}`}
             ref={videoRef}
-            src={videoKind === 'off' ? lampOffUrl : lampOnUrl}
+            src={videoState.url}
             playsInline
             preload="auto"
             muted={!prefs.sound}
@@ -135,14 +141,12 @@ export function TableBackdrop({
             style={{
               opacity: videoVisible ? 1 : 0,
               transitionDuration: videoVisible ? '180ms' : '320ms',
-              transform: videoKind === 'off' ? LAMP_OFF_ALIGN_TRANSFORM : 'none',
-              transformOrigin: 'center center',
             }}
           />
         ) : null}
         {/* мягкое растворение боковых краёв на широких экранах */}
-        <div className="absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-[#040507] to-transparent" />
-        <div className="absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#040507] to-transparent" />
+        <div className="absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-black to-transparent" />
+        <div className="absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-black to-transparent" />
       </div>
       <div
         className={cx(
@@ -201,13 +205,10 @@ export function TableSeats({
         const cos = Math.cos(rad);
         const sin = Math.sin(rad);
 
-        // лёгкий шахматный сдвиг радиуса, если игроков больше 10, чтобы карты не перекрывались
         const radialOffset = count > 10 ? (idx % 2 === 0 ? 1.0 : 0.78) : 1;
-        // Овал сланцевой поверхности внутри металлического обода в кадрах lamp-on.mp4 (center ~50%, 60.5%)
         const xPct = 50 + cos * 35 * radialOffset;
         const yPct = 60.5 + sin * 14.2 * radialOffset;
 
-        // Перспективное сжатие глубины: дальние карты чуть меньше и сильнее наклонены к поверхности камня
         const depthFactor = 0.78 + 0.24 * (1 + sin);
         const tilt = 55 + (1 - Math.abs(sin) * 0.5) * 4 + (sin < -0.5 ? 4 : 0);
         const yaw = -cos * 16;
@@ -262,7 +263,6 @@ export function TableSeats({
                 ) : (
                   <CardBack width={cardW} />
                 )}
-                {/* мягкое верхнее освещение от лампы поверх плоской карты */}
                 <span
                   aria-hidden
                   className="pointer-events-none absolute inset-0 rounded-[inherit] bg-gradient-to-b from-white/10 via-transparent to-black/30"

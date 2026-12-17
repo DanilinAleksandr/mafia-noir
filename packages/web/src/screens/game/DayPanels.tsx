@@ -4,7 +4,6 @@
 import type { PlayerId, ViewPlayer } from '@mafia/engine';
 import { useState } from 'react';
 import { PlayerPicker, PlayerRow } from '../../components/players';
-import { TableSeats } from '../../components/TableStage';
 import { IconCheck, IconMute } from '../../components/icons';
 import { Button, Panel, Progress, SectionTitle } from '../../components/ui';
 import { t } from '../../i18n';
@@ -57,42 +56,36 @@ function Table({ players, me, marks }: { players: ViewPlayer[]; me: PlayerId | n
 export function DiscussionPanel({ isHost }: { isHost: boolean }) {
   const store = useStore();
   const { game } = useRoomState();
-  const [listMode, setListMode] = useState(false);
+  const [showList, setShowList] = useState(true);
   const view = game!.view;
   return (
-    <div className="pointer-events-none space-y-3">
-      <div className="pointer-events-auto relative z-10 flex items-start justify-between gap-2">
+    <div className="space-y-3">
+      <div className="flex items-start justify-between gap-2">
         <div className="flex-1 text-center">
           <DayTitle subtitle={t.game.day.discussionHint} />
         </div>
         <button
           type="button"
-          onClick={() => setListMode((v) => !v)}
+          onClick={() => setShowList((v) => !v)}
           className="mt-1 shrink-0 rounded-full border border-white/15 bg-black/60 px-2.5 py-1 text-[11px] font-medium text-muted hover:text-paper"
         >
-          {listMode ? 'Стол' : 'Список'}
+          {showList ? 'Скрыть' : 'Игроки'}
         </button>
       </div>
       {view.you?.alive && view.you.silenced ? (
-        <div className="pointer-events-auto relative z-10 flex items-center gap-3 rounded-2xl border border-wine-400/40 bg-wine-700/30 px-4 py-3 text-sm" data-testid="silenced-me">
+        <div className="flex items-center gap-3 rounded-2xl border border-wine-400/40 bg-wine-700/30 px-4 py-3 text-sm" data-testid="silenced-me">
           <IconMute size={20} className="shrink-0" /> {t.game.day.silencedYou}
         </div>
       ) : null}
-      {listMode ? (
-        <div className="pointer-events-auto relative z-10">
-          <Table players={view.players} me={view.you?.id ?? null} />
-        </div>
-      ) : (
-        <TableSeats players={view.players} me={view.you?.id ?? null} />
-      )}
+      {showList ? <Table players={view.players} me={view.you?.id ?? null} /> : null}
       {isHost ? (
-        <div className="pointer-events-auto safe-bottom fixed inset-x-0 bottom-28 z-10 mx-auto max-w-md px-4">
+        <div className="safe-bottom fixed inset-x-0 bottom-16 z-10 mx-auto max-w-md px-4">
           <Button block size="lg" onClick={() => void store.advance()} data-testid="start-vote">
             {t.game.day.startVote}
           </Button>
         </div>
       ) : (
-        <p className="pointer-events-auto relative z-10 text-center text-sm text-muted">{game!.deadline ? t.game.day.timerStarts : t.game.day.hostStarts}</p>
+        <p className="text-center text-sm text-muted">{game!.deadline ? t.game.day.timerStarts : t.game.day.hostStarts}</p>
       )}
     </div>
   );
@@ -170,39 +163,26 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
             </Panel>
           </div>
         ) : (
-          <>
-            <TableSeats
+          <Panel>
+            <SectionTitle>{t.game.day.votePrompt}</SectionTitle>
+            <PlayerPicker
               players={view.players}
-              me={me}
+              candidates={candidates}
               selected={selected}
-              candidates={new Set(candidates)}
-              voted={voted}
-              onToggle={(id) => setSelected(selected[0] === id ? [] : [id])}
+              max={1}
+              onChange={setSelected}
+              marks={marks}
+              me={me}
             />
-            <div className="pointer-events-none h-[40dvh] shrink-0" aria-hidden />
-            <div className="pointer-events-auto relative z-10">
-              <Panel>
-                <SectionTitle>{t.game.day.votePrompt}</SectionTitle>
-                <PlayerPicker
-                  players={view.players}
-                  candidates={candidates}
-                  selected={selected}
-                  max={1}
-                  onChange={setSelected}
-                  marks={marks}
-                  me={me}
-                />
-                <div className="mt-4 flex gap-3">
-                  <Button tone="quiet" block disabled={busy} onClick={() => void send(null)}>
-                    {t.game.day.abstain}
-                  </Button>
-                  <Button tone="wine" block disabled={busy || selected.length !== 1} onClick={() => void send(selected[0] ?? null)}>
-                    {t.game.day.castVote}
-                  </Button>
-                </div>
-              </Panel>
+            <div className="mt-4 flex gap-3">
+              <Button tone="quiet" block disabled={busy} onClick={() => void send(null)}>
+                {t.game.day.abstain}
+              </Button>
+              <Button tone="wine" block disabled={busy || selected.length !== 1} onClick={() => void send(selected[0] ?? null)}>
+                {t.game.day.castVote}
+              </Button>
             </div>
-          </>
+          </Panel>
         )
       ) : (
         <p className="pointer-events-auto relative z-10 text-center text-sm text-muted">{t.game.day.cannotVote}</p>

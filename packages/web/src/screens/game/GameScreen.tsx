@@ -94,7 +94,7 @@ function PlayerGame() {
 
   return (
     <TableBackdropOwnedContext.Provider value={true}>
-      <div data-phase={phase} className="relative min-h-dvh bg-[#040507]" data-stage={game.stage}>
+      <div data-phase={phase} className="relative min-h-dvh bg-black" data-stage={game.stage}>
         <TableBackdrop
           lit={lit}
           dim={dimTable}
@@ -152,9 +152,7 @@ function PlayerGame() {
           className={`flex flex-1 flex-col pt-2 pb-28 transition-opacity duration-200 ${
             cardOpen || lampTransition !== null || sceneOpen
               ? 'pointer-events-none opacity-0'
-              : game.stage === 'discussion' || game.stage === 'day'
-                ? 'pointer-events-none opacity-100'
-                : 'pointer-events-auto opacity-100'
+              : 'pointer-events-auto opacity-100'
           }`}
         >
           <AnimatePresence mode="wait">
@@ -219,7 +217,7 @@ function PlayerGame() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.25 }}
             onClick={() => skipLampRef.current?.()}
-            className="fixed inset-0 z-[25] flex flex-col items-center justify-start bg-transparent pt-20 text-center"
+            className="fixed inset-0 z-[25] flex flex-col items-center justify-start bg-transparent pt-16 text-center"
             data-testid="lamp-transition-overlay"
           >
             <span className="rounded-full border border-white/10 bg-black/60 px-5 py-2 font-display text-xl tracking-wide text-paper shadow-lg backdrop-blur-sm">
