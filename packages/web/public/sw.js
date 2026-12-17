@@ -4,7 +4,7 @@
  *  - навигация: сначала сеть, без сети — сохранённый index.html;
  *  - статика с хешем в имени (/assets/*) и иконки: из кэша, иначе из сети с сохранением.
  */
-const CACHE = 'mafia-shell-v1';
+const CACHE = 'mafia-shell-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -25,6 +25,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  if (request.headers.has('range') || url.pathname.endsWith('.mp4')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(

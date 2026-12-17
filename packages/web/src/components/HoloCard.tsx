@@ -7,13 +7,14 @@ import { motion, useMotionTemplate, useMotionValue, useMotionValueEvent, useSpri
 import { type ReactNode, useEffect, useRef } from 'react';
 import { cx } from './ui';
 
-const MAX_X = 16;
-const MAX_Y = 12;
+const MAX_X = 12;
+const MAX_Y = 9;
 
 export function HoloCard({
   children,
   width,
   disabled = false,
+  locked = false,
   idle = true,
   tilt,
   className,
@@ -21,6 +22,8 @@ export function HoloCard({
   children: ReactNode;
   width: number;
   disabled?: boolean;
+  /** Держать карту строго ровно (0°) во время переворота/укладки. */
+  locked?: boolean;
   /** Медленное покачивание без ввода. */
   idle?: boolean;
   /** Принудительный наклон (−1…1), например для превью и тестов. */
@@ -68,41 +71,52 @@ export function HoloCard({
   }, [tilt, tx, ty, sx, sy]);
 
   const input = useRef<'none' | 'pointer' | 'gyro'>('none');
+  const gyroBaseRef = useRef<{ beta: number; gamma: number } | null>(null);
+
+  useEffect(() => {
+    if (locked) {
+      input.current = 'none';
+      gyroBaseRef.current = null;
+      tx.set(0);
+      ty.set(0);
+      syncVars(0, 0);
+    }
+  }, [locked, tx, ty]);
 
   // гироскоп
   useEffect(() => {
-    if (disabled || tilt) return;
-    let base: { beta: number; gamma: number } | null = null;
+    if (disabled || locked || tilt) return;
+    gyroBaseRef.current = null;
     const onOrient = (event: DeviceOrientationEvent) => {
       if (event.beta === null || event.gamma === null || input.current === 'pointer') return;
-      base ??= { beta: event.beta, gamma: event.gamma };
+      gyroBaseRef.current ??= { beta: event.beta, gamma: event.gamma };
       input.current = 'gyro';
-      tx.set(Math.max(-1, Math.min(1, (event.gamma - base.gamma) / 25)));
-      ty.set(Math.max(-1, Math.min(1, (event.beta - base.beta) / 25)));
+      tx.set(Math.max(-1, Math.min(1, (event.gamma - gyroBaseRef.current.gamma) / 35)));
+      ty.set(Math.max(-1, Math.min(1, (event.beta - gyroBaseRef.current.beta) / 35)));
     };
     window.addEventListener('deviceorientation', onOrient);
     return () => window.removeEventListener('deviceorientation', onOrient);
-  }, [disabled, tilt, tx, ty]);
+  }, [disabled, locked, tilt, tx, ty]);
 
   // «дыхание» без ввода
   useEffect(() => {
-    if (disabled || !idle || tilt) return;
+    if (disabled || locked || !idle || tilt) return;
     let frame = 0;
     const start = performance.now();
     const loop = (now: number) => {
       if (input.current === 'none') {
         const s = (now - start) / 1000;
-        tx.set(Math.sin(s * 0.7) * 0.35);
-        ty.set(Math.sin(s * 0.9 + 1) * 0.25);
+        tx.set(Math.sin(s * 0.7) * 0.18);
+        ty.set(Math.sin(s * 0.9 + 1) * 0.12);
       }
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [disabled, idle, tilt, tx, ty]);
+  }, [disabled, locked, idle, tilt, tx, ty]);
 
   const onPointer = (event: React.PointerEvent) => {
-    if (disabled || tilt) return;
+    if (disabled || locked || tilt) return;
     const rect = ref.current?.getBoundingClientRect();
     if (!rect) return;
     input.current = 'pointer';
@@ -110,7 +124,7 @@ export function HoloCard({
     ty.set(Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1)));
   };
   const onLeave = () => {
-    if (tilt || input.current !== 'pointer') return;
+    if (locked || tilt || input.current !== 'pointer') return;
     input.current = 'none';
     tx.set(0);
     ty.set(0);

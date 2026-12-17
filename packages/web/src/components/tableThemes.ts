@@ -8,12 +8,14 @@ import granitePutdownStraightUrl from '../assets/table/card-putdown-straight.mp4
 import graniteLampOffUrl from '../assets/table/lamp-off.mp4';
 import graniteLampOnUrl from '../assets/table/lamp-on.mp4';
 import graniteDayUrl from '../assets/table/table-day.webp';
+import graniteEmptyUrl from '../assets/table/table-empty.webp';
 import graniteNightUrl from '../assets/table/table-night.webp';
 import casinoPickupUrl from '../assets/table/casino/card-pickup.mp4';
 import casinoPutdownUrl from '../assets/table/casino/card-putdown.mp4';
 import casinoLampOffUrl from '../assets/table/casino/lamp-off.mp4';
 import casinoLampOnUrl from '../assets/table/casino/lamp-on.mp4';
 import casinoDayUrl from '../assets/table/casino/table-day.webp';
+import casinoEmptyUrl from '../assets/table/casino/table-empty.webp';
 import casinoNightUrl from '../assets/table/casino/table-night.webp';
 import type { TableThemePref, VideoDuration } from '../settings/prefs';
 
@@ -23,6 +25,9 @@ export interface TableThemeAssets {
   id: TableThemeId;
   dayImage: string;
   nightImage: string;
+  emptyImage: string;
+  /** Координаты поднятой карты в конце `card-pickup.mp4` (доля высоты видеокадра 9:16). */
+  liftedCard: { top: number; height: number };
   lampOffVideos: readonly string[];
   lampOnVideos: readonly string[];
   pickupVideos: readonly string[];
@@ -34,6 +39,8 @@ export const TABLE_THEMES: Record<TableThemeId, TableThemeAssets> = {
     id: 'granite',
     dayImage: graniteDayUrl,
     nightImage: graniteNightUrl,
+    emptyImage: graniteEmptyUrl,
+    liftedCard: { top: 0.181, height: 0.408 },
     lampOffVideos: [graniteLampOffUrl],
     lampOnVideos: [graniteLampOnUrl],
     pickupVideos: [granitePickupUrl],
@@ -43,6 +50,8 @@ export const TABLE_THEMES: Record<TableThemeId, TableThemeAssets> = {
     id: 'casino',
     dayImage: casinoDayUrl,
     nightImage: casinoNightUrl,
+    emptyImage: casinoEmptyUrl,
+    liftedCard: { top: 0.209, height: 0.409 },
     lampOffVideos: [casinoLampOffUrl],
     lampOnVideos: [casinoLampOnUrl],
     pickupVideos: [casinoPickupUrl],
