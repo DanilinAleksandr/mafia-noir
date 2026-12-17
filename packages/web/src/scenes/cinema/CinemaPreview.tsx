@@ -54,7 +54,13 @@ export function CinemaPreview({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className="my-auto flex flex-col items-center justify-center">
-        <CardCinemaScene effect={effect} role={role} team={teamOf(role, DEFAULT_RULES)} playKey={playKey} />
+        <CardCinemaScene
+          key={`${effect}-${role}-${playKey}`}
+          effect={effect}
+          role={role}
+          team={teamOf(role, DEFAULT_RULES)}
+          playKey={playKey}
+        />
       </div>
 
       <div className="safe-bottom space-y-2.5">
