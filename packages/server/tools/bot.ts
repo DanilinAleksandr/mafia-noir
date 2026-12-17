@@ -101,9 +101,9 @@ function addSuspicion(memory: BotMemory, id: PlayerId, delta: number): void {
 
 /** Прочитать новые собственные события и обновить дедукцию бота. */
 function ingestEvents(game: GameSnapshot, memory: BotMemory, events: readonly ViewEvent[]): void {
-  if (events.length > 0 && events[0]!.id <= memory.processedEventId && events.some((e) => e.type === 'gameStarted')) {
-    const freshStart = events.filter((e) => e.type === 'gameStarted').at(-1);
-    if (freshStart && freshStart.id <= memory.processedEventId) resetBotMemory(memory);
+  const lastEvent = events[events.length - 1];
+  if (lastEvent && lastEvent.id < memory.processedEventId) {
+    resetBotMemory(memory);
   }
   const view = game.view;
   const me = view.you?.id ?? null;
@@ -121,19 +121,20 @@ function ingestEvents(game: GameSnapshot, memory: BotMemory, events: readonly Vi
 
     switch (event.type) {
       case 'gameStarted':
-        if (event.round <= 1) {
-          memory.knownMafia.clear();
-          memory.knownClean.clear();
-          memory.knownRoles.clear();
-          memory.checked.clear();
-          memory.doused.clear();
-          memory.suspicion.clear();
-          memory.roundVisitors.clear();
-          for (const p of view.players) {
-            if (p.team === 'black') memory.knownMafia.add(p.id);
-            else if (p.team === 'red') memory.knownClean.add(p.id);
-            if (p.role) memory.knownRoles.set(p.id, p.role);
-          }
+        memory.readyStep = -1;
+        memory.chatRound = 0;
+        memory.voteStep = -1;
+        memory.knownMafia.clear();
+        memory.knownClean.clear();
+        memory.knownRoles.clear();
+        memory.checked.clear();
+        memory.doused.clear();
+        memory.suspicion.clear();
+        memory.roundVisitors.clear();
+        for (const p of view.players) {
+          if (p.team === 'black') memory.knownMafia.add(p.id);
+          else if (p.team === 'red') memory.knownClean.add(p.id);
+          if (p.role) memory.knownRoles.set(p.id, p.role);
         }
         break;
       case 'checked': {
