@@ -126,23 +126,36 @@ export function SettingsSheet({ open, onClose, editable }: { open: boolean; onCl
 
         <Section title={t.settings.display}>
           <div className="space-y-2" role="radiogroup" aria-label={t.settings.display}>
-            {(['stealth', 'open', 'cinema'] as DisplayMode[]).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                role="radio"
-                aria-checked={draft.display === mode}
-                disabled={!editable}
-                onClick={() => change({ display: mode })}
-                className={cx(
-                  'w-full rounded-2xl border p-3 text-left transition disabled:cursor-default',
-                  draft.display === mode ? 'border-gold-400/70 bg-gold-400/10' : 'border-white/8 bg-black/20',
-                )}
-              >
-                <span className="block font-semibold">{t.displayModes[mode].name}</span>
-                <span className="mt-0.5 block text-xs leading-snug text-muted">{t.displayModes[mode].description}</span>
-              </button>
-            ))}
+            {(['stealth', 'open', 'cinema'] as DisplayMode[]).map((mode) => {
+              const unavailable = mode === 'cinema';
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={draft.display === mode}
+                  disabled={!editable || unavailable}
+                  onClick={() => {
+                    if (!unavailable) change({ display: mode });
+                  }}
+                  className={cx(
+                    'w-full rounded-2xl border p-3 text-left transition disabled:cursor-default',
+                    draft.display === mode ? 'border-gold-400/70 bg-gold-400/10' : 'border-white/8 bg-black/20',
+                    unavailable && 'opacity-55',
+                  )}
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">{t.displayModes[mode].name}</span>
+                    {unavailable ? (
+                      <span className="rounded-full border border-white/15 bg-white/8 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-muted uppercase">
+                        Временно недоступно
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-snug text-muted">{t.displayModes[mode].description}</span>
+                </button>
+              );
+            })}
           </div>
         </Section>
 

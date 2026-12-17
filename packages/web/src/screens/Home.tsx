@@ -1,14 +1,13 @@
 import { DEFAULT_RULES, ROLE_LIST, teamOf } from '@mafia/engine';
 import { motion } from 'framer-motion';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Screen } from '../App';
 import { RoleCard } from '../components/RoleCard';
-import { IconBook, IconEye } from '../components/icons';
+import { IconBook } from '../components/icons';
 import { Button, Ornament } from '../components/ui';
 import { t } from '../i18n';
 import { lastSession } from '../net/session';
 import { navigate } from '../router';
-import { CinemaPreview } from '../scenes/cinema/CinemaPreview';
 
 function pickTwoRandomRoles() {
   const firstIdx = Math.floor(Math.random() * ROLE_LIST.length);
@@ -26,7 +25,6 @@ function pickTwoRandomRoles() {
 export function Home() {
   const resume = lastSession();
   const fan = useMemo(() => pickTwoRandomRoles(), []);
-  const [cinemaOpen, setCinemaOpen] = useState(false);
   return (
     <Screen className="safe-top safe-bottom justify-between">
       <header className="pt-10 text-center">
@@ -65,13 +63,9 @@ export function Home() {
         <Button tone="quiet" block onClick={() => navigate('/roles')}>
           <IconBook size={18} /> {t.home.rules}
         </Button>
-        <Button tone="quiet" block onClick={() => setCinemaOpen(true)}>
-          <IconEye size={18} /> Кино-сцены (тест)
-        </Button>
         <Ornament className="pt-3" />
         <p className="text-center text-xs text-faint">{t.home.footer}</p>
       </nav>
-      {cinemaOpen ? <CinemaPreview onClose={() => setCinemaOpen(false)} /> : null}
     </Screen>
   );
 }
