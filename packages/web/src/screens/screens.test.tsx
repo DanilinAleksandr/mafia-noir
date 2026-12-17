@@ -155,7 +155,34 @@ describe('Ночь', () => {
     expect(screen.getByTestId('night-brief')).toHaveTextContent('кого проверить этой ночью?');
   });
 
-  it('ночная панель одинакова у всех 25 ролей — по тексту и по разметке', () => {
+  it('визуальные заметки по игрокам: выбор команды, роли и удаление метки', async () => {
+    const store = storeWith({ memberId: 'm4', room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, 'm4', 'night') });
+    renderWith(store, <Notebook />);
+    await userEvent.click(screen.getByTestId('tag-player-m1'));
+    const editor = screen.getByTestId('tag-editor');
+    await userEvent.click(within(editor).getByRole('button', { name: 'Чёрный' }));
+    expect(store.getState().tags.m1).toEqual({ team: 'black', role: null });
+    await userEvent.click(within(screen.getByTestId('tag-roles')).getByRole('button', { name: 'Дон' }));
+    expect(store.getState().tags.m1).toEqual({ team: 'black', role: 'don' });
+    expect(screen.getByTestId('tag-player-m1')).toHaveTextContent('Дон');
+
+    await userEvent.click(screen.getByTestId('tag-player-m1'));
+    await userEvent.click(within(screen.getByTestId('tag-editor')).getByRole('button', { name: 'Убрать метку' }));
+    expect(store.getState().tags.m1).toBeUndefined();
+  });
+
+  it('мафия может поддержать голос напарника в 1 тап в «Блокноте»', async () => {
+    const twoMafia = newGame(['mafia', 'don', 'doctor', 'civilian', 'civilian']);
+    const voted = submitNightAction(twoMafia, 'm2', { kind: 'mafiaVote', target: 'm4' }).state;
+    const store = storeWith({ memberId: 'm1', room: room(5, 'm1', { stage: 'game' }), game: snapshot(voted, 'm1', 'night') });
+    const night = vi.spyOn(store, 'night').mockResolvedValue(OK);
+    renderWith(store, <Notebook />);
+    expect(screen.getByTestId('team-votes')).toHaveTextContent('Борис → Гоша');
+    await userEvent.click(within(screen.getByTestId('team-votes')).getByRole('button', { name: 'Поддержать' }));
+    expect(night).toHaveBeenCalledWith({ kind: 'mafiaVote', target: 'm4' });
+  });
+
+  it('ночная панель одинакова у всех ролей — по тексту и по разметке', () => {
     // разметка без атрибутов: тег, классы и собственный текст каждого элемента
     const skeleton = (root: Element): string => {
       const own = Array.from(root.childNodes)

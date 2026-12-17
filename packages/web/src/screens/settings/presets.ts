@@ -52,7 +52,7 @@ export const BUILT_IN_SETS: RoleSet[] = [
   },
   {
     name: 'Хаос',
-    description: 'Все 25 ролей. Никто ни в чём не уверен.',
+    description: 'Все 29 ролей. Никто ни в чём не уверен.',
     composition: { roles: {}, quotas: {}, minCiviliansShare: 0.15 },
   },
 ];

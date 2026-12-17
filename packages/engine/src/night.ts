@@ -68,15 +68,23 @@ export function nightOptions(state: GameState, playerId: PlayerId): NightOptions
     const allowSelf = a.id === 'heal' ? rules.doctorSelfHeal : a.self;
     const last = p.last[a.id];
     const banned = a.noRepeat && last && last.round === state.round - 1 ? last.targets : [];
-    const candidates = alive
-      .filter(
-        (t) =>
-          (allowSelf || t.id !== p.id) &&
-          (a.filter !== 'blackOnly' || t.team === 'black') &&
-          (a.filter !== 'notBlack' || t.team !== 'black') &&
-          !banned.includes(t.id),
-      )
-      .map((t) => t.id);
+    const doused = state.doused ?? [];
+    let candidates: PlayerId[];
+    if (a.filter === 'selfOnly') {
+      const hasAliveDoused = doused.some((id) => id !== p.id && findPlayer(state, id)?.alive);
+      candidates = hasAliveDoused ? [p.id] : [];
+    } else {
+      candidates = alive
+        .filter(
+          (t) =>
+            (allowSelf || t.id !== p.id) &&
+            (a.filter !== 'blackOnly' || t.team === 'black') &&
+            (a.filter !== 'notBlack' || t.team !== 'black') &&
+            (a.filter !== 'notDoused' || !doused.includes(t.id)) &&
+            !banned.includes(t.id),
+        )
+        .map((t) => t.id);
+    }
     if (candidates.length < a.targets) continue;
     abilities.push({
       id: a.id,
@@ -196,6 +204,7 @@ interface Attack {
   attacker: PlayerId;
   target: PlayerId;
   cause: DeathCause;
+  bypassGuard?: boolean;
 }
 
 /** Разрешить ночь. Неответившие считаются отказавшимися. */
@@ -215,9 +224,9 @@ export function resolveNight(state: GameState): StepResult {
     const def = ROLES[p.role].abilities.find((a) => a.id === chosen.id);
     if (def) acts.push({ actor: p, def, targets: chosen.targets });
   }
-  const markUse = (act: Act): void => {
+  const markUse = (act: Act, recordedTargets: PlayerId[] = act.targets): void => {
     act.actor.uses[act.def.id] = (act.actor.uses[act.def.id] ?? 0) + 1;
-    act.actor.last[act.def.id] = { round: s.round, targets: [...act.targets] };
+    act.actor.last[act.def.id] = { round: s.round, targets: [...recordedTargets] };
     emit(ctx, 'abilityUsed', {
       actors: [act.actor.id],
       targets: [...act.targets],
@@ -267,9 +276,30 @@ export function resolveNight(state: GameState): StepResult {
   night.blocked = [...blocked].sort(bySeat);
 
   // дальше действуют только незаблокированные
-  const live = acts.filter((a) => a.def.step !== 'link' && a.def.step !== 'block' && !blocked.has(a.actor.id));
-  for (const act of live) {
+  const liveAll = acts.filter((a) => a.def.step !== 'link' && a.def.step !== 'block' && !blocked.has(a.actor.id));
+
+  // ── 2.5. Фокусник (подмена ночных целей) ──
+  const swapMap = new Map<PlayerId, PlayerId>();
+  for (const act of ofStep(liveAll, 'swap')) {
+    const [a, b] = act.targets as [PlayerId, PlayerId];
     markUse(act);
+    addVisits(act);
+    swapMap.set(a, b);
+    swapMap.set(b, a);
+    emit(ctx, 'swapped', {
+      actors: [act.actor.id],
+      targets: [a, b],
+      data: {},
+      visibility: toPlayers(act.actor.id),
+    });
+  }
+  const redirect = (id: PlayerId): PlayerId => swapMap.get(id) ?? id;
+
+  const live = liveAll.filter((a) => a.def.step !== 'swap');
+  for (const act of live) {
+    const originalTargets = [...act.targets];
+    if (act.def.id !== 'ignite') act.targets = act.targets.map(redirect);
+    markUse(act, originalTargets);
     addVisits(act);
   }
 
@@ -330,10 +360,11 @@ export function resolveNight(state: GameState): StepResult {
         decidedBy = 'random';
       }
     }
-    // исполнитель — случайный из голосовавших за выбранную жертву; он и «приходит» к ней
+    // исполнитель — случайный из голосовавших за выбранную жертву; он и «приходит» к фактической цели
     const killer = ctx.rng.pick(voters.filter((v) => votes[v.id] === victim)).id;
-    visits.push([killer, victim]);
-    attacks.push({ attacker: killer, target: victim, cause: 'mafiaKill' });
+    const actualVictim = redirect(victim);
+    visits.push([killer, actualVictim]);
+    attacks.push({ attacker: killer, target: actualVictim, cause: 'mafiaKill' });
     emit(ctx, 'mafiaTargetChosen', {
       actors: [killer],
       targets: [victim],
@@ -341,19 +372,46 @@ export function resolveNight(state: GameState): StepResult {
       visibility: toTeam('black'),
     });
   }
+
+  // созревший отложенный яд Отравителя (действует на следующую ночь, если цель жива)
+  const poisonedQueue = s.poisoned ?? [];
+  const duePoisons = poisonedQueue.filter((entry) => entry.round < s.round);
+  s.poisoned = poisonedQueue.filter((entry) => entry.round >= s.round);
+  for (const entry of duePoisons) {
+    if (findPlayer(s, entry.target)?.alive) {
+      attacks.push({ attacker: entry.by, target: entry.target, cause: 'delayedPoison', bypassGuard: true });
+    }
+  }
+
   for (const act of ofStep(live, 'attack')) {
+    if (act.def.id === 'ignite') {
+      const burned = (s.doused ?? []).filter((id) => id !== act.actor.id && findPlayer(s, id)?.alive);
+      s.doused = [];
+      for (const id of burned) {
+        attacks.push({ attacker: act.actor.id, target: id, cause: 'arsonBurn', bypassGuard: true });
+      }
+      emit(ctx, 'ignited', {
+        actors: [act.actor.id],
+        targets: burned,
+        data: {},
+        visibility: toPlayers(act.actor.id),
+      });
+      continue;
+    }
+    const cause: DeathCause =
+      act.def.id === 'potionKill' ? 'witchPoison' : act.def.id === 'snipe' ? 'sniperShot' : 'maniacKill';
     attacks.push({
       attacker: act.actor.id,
       target: act.targets[0] as PlayerId,
-      cause: act.def.id === 'potionKill' ? 'witchPoison' : 'maniacKill',
+      cause,
     });
   }
 
   const dying = new Map<PlayerId, Kill>();
   for (const attack of attacks) {
     let victim = attack.target;
-    // Телохранитель закрывает собой: удар переходит на него
-    const guard = (guards.get(victim) ?? []).find((g) => g !== attack.attacker);
+    // Телохранитель закрывает собой: удар переходит на него (не действует на яд и пожар)
+    const guard = attack.bypassGuard ? undefined : (guards.get(victim) ?? []).find((g) => g !== attack.attacker);
     if (guard) {
       emit(ctx, 'saved', {
         actors: [guard],
@@ -391,6 +449,14 @@ export function resolveNight(state: GameState): StepResult {
     dying.set(victim, { victim, cause: attack.cause, killer: attack.attacker });
   }
 
+  // вина Снайпера: если его выстрел действительно убил красного игрока — Снайпер тоже погибает
+  for (const kill of [...dying.values()]) {
+    if (kill.cause !== 'sniperShot' || !kill.killer) continue;
+    if (getPlayer(s, kill.victim).team === 'red' && findPlayer(s, kill.killer)?.alive && !dying.has(kill.killer)) {
+      dying.set(kill.killer, { victim: kill.killer, cause: 'sniperGuilt', killer: kill.killer });
+    }
+  }
+
   // кто погибнет этой ночью с учётом цепочек (применяется на шаге 7)
   const hoboHosts = new Map<PlayerId, PlayerId[]>();
   for (const act of live) {
@@ -423,6 +489,26 @@ export function resolveNight(state: GameState): StepResult {
         visibility: toTeam('black'),
         // погибшему этой ночью молчать уже незачем — объявление не нужно
         stealth: willDie.has(target) ? null : stealthAll({ targets: true }),
+      });
+    } else if (act.def.id === 'poison') {
+      if (!willDie.has(target)) {
+        const list = (s.poisoned ??= []);
+        if (!list.some((p) => p.target === target)) list.push({ target, by: act.actor.id, round: s.round });
+      }
+      emit(ctx, 'poisoned', {
+        actors: [act.actor.id],
+        targets: [target],
+        data: {},
+        visibility: toTeam('black'),
+      });
+    } else if (act.def.id === 'douse') {
+      const list = (s.doused ??= []);
+      if (!list.includes(target)) list.push(target);
+      emit(ctx, 'doused', {
+        actors: [act.actor.id],
+        targets: [target],
+        data: {},
+        visibility: toPlayers(act.actor.id),
       });
     }
   }

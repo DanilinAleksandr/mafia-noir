@@ -50,6 +50,14 @@ export function describeEvent(event: ViewEvent, name: NameOf): Line | null {
       return event.redacted
         ? { text: 'Этой ночью вашу способность заблокировали.', tone: 'private' }
         : { text: `Вы провели ночь с игроком ${who}.`, tone: 'private' };
+    case 'swapped':
+      return { text: `Вы поменяли цели: ${list(event.targets, name)}.`, tone: 'private' };
+    case 'poisoned':
+      return { text: `Отравитель подсыпал яд игроку ${who}.`, tone: 'private' };
+    case 'doused':
+      return { text: `Вы облили бензином игрока ${who}.`, tone: 'private' };
+    case 'ignited':
+      return { text: `Пожар унёс цели: ${list(event.targets, name) || 'никого'}.`, tone: 'private' };
     case 'blessed':
       return { text: `${who} под благословением на завтра.`, tone: 'private' };
     case 'mafiaTargetChosen':

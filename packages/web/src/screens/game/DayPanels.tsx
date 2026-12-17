@@ -1,15 +1,35 @@
 /**
  * День: обсуждение (голоса ещё не принимаются) и голосование.
  */
-import type { PlayerId, ViewPlayer } from '@mafia/engine';
-import { useState } from 'react';
+import type { PlayerId, Team, ViewPlayer } from '@mafia/engine';
+import { type ReactNode, useState } from 'react';
 import { PlayerPicker, PlayerRow } from '../../components/players';
 import { IconCheck, IconMute } from '../../components/icons';
-import { Button, Panel, Progress, SectionTitle } from '../../components/ui';
-import { t } from '../../i18n';
+import { Button, Panel, Progress, SectionTitle, cx } from '../../components/ui';
+import { roleName, t } from '../../i18n';
 import { segment } from '../../presenter/digest';
 import { useRoomState, useStore } from '../../store/context';
+import type { SuspectTag } from '../../store/roomStore';
+import { TEAM_CLASS } from '../../theme/tokens';
 import { useNames } from './useNames';
+
+const TAG_TEAM_LABEL: Record<Team, string> = {
+  red: t.game.notebook.teamRed,
+  black: t.game.notebook.teamBlack,
+  neutral: t.game.notebook.teamNeutral,
+};
+
+function tagText(tag: SuspectTag): string {
+  return tag.role ? roleName(tag.role) : TAG_TEAM_LABEL[tag.team];
+}
+
+function TagPill({ tag }: { tag: SuspectTag }) {
+  return (
+    <span className={cx('inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold', TEAM_CLASS[tag.team])}>
+      {tagText(tag)}
+    </span>
+  );
+}
 
 function DayTitle({ subtitle }: { subtitle: string }) {
   const { game } = useRoomState();
@@ -21,7 +41,17 @@ function DayTitle({ subtitle }: { subtitle: string }) {
   );
 }
 
-function Table({ players, me, marks }: { players: ViewPlayer[]; me: PlayerId | null; marks?: Partial<Record<PlayerId, boolean>> }) {
+function Table({
+  players,
+  me,
+  marks,
+  tags,
+}: {
+  players: ViewPlayer[];
+  me: PlayerId | null;
+  marks?: Partial<Record<PlayerId, boolean>>;
+  tags?: Record<PlayerId, SuspectTag>;
+}) {
   const alive = players.filter((p) => p.alive);
   const dead = players.filter((p) => !p.alive);
   return (
@@ -33,6 +63,7 @@ function Table({ players, me, marks }: { players: ViewPlayer[]; me: PlayerId | n
             key={p.id}
             player={p}
             me={p.id === me}
+            note={tags?.[p.id] ? <TagPill tag={tags[p.id]!} /> : undefined}
             aside={marks?.[p.id] ? <IconCheck size={18} className="text-ok" aria-label={t.game.day.voted} /> : null}
           />
         ))}
@@ -44,7 +75,7 @@ function Table({ players, me, marks }: { players: ViewPlayer[]; me: PlayerId | n
           </div>
           <ul className="divide-y divide-white/6">
             {dead.map((p) => (
-              <PlayerRow key={p.id} player={p} me={p.id === me} />
+              <PlayerRow key={p.id} player={p} me={p.id === me} note={tags?.[p.id] ? <TagPill tag={tags[p.id]!} /> : undefined} />
             ))}
           </ul>
         </>
@@ -55,7 +86,7 @@ function Table({ players, me, marks }: { players: ViewPlayer[]; me: PlayerId | n
 
 export function DiscussionPanel({ isHost }: { isHost: boolean }) {
   const store = useStore();
-  const { game } = useRoomState();
+  const { game, tags } = useRoomState();
   const view = game!.view;
   return (
     <div className="space-y-3">
@@ -65,7 +96,7 @@ export function DiscussionPanel({ isHost }: { isHost: boolean }) {
           <IconMute size={20} className="shrink-0" /> {t.game.day.silencedYou}
         </div>
       ) : null}
-      <Table players={view.players} me={view.you?.id ?? null} />
+      <Table players={view.players} me={view.you?.id ?? null} tags={tags} />
       {isHost ? (
         <div className="safe-bottom fixed inset-x-0 bottom-16 z-10 mx-auto max-w-md px-4">
           <Button block size="lg" onClick={() => void store.advance()} data-testid="start-vote">
@@ -97,11 +128,28 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
   const voted = Object.fromEntries(day.voted.map((id) => [id, true]));
   const hasVoted = day.myVote !== undefined;
 
-  // открытое голосование: подписи «← кто голосует»
-  const marks: Record<PlayerId, string> = {};
+  // открытое голосование: подписи «← кто голосует» + личные заметки по игрокам
+  const marks: Record<PlayerId, ReactNode> = {};
+  const voteNotes: Record<PlayerId, string> = {};
   for (const [voter, target] of Object.entries(day.ballots ?? {})) {
     if (!target) continue;
-    marks[target] = marks[target] ? `${marks[target]}, ${name(voter)}` : `← ${name(voter)}`;
+    voteNotes[target] = voteNotes[target] ? `${voteNotes[target]}, ${name(voter)}` : `← ${name(voter)}`;
+  }
+  for (const p of view.players) {
+    const tag = state.tags[p.id];
+    const vn = voteNotes[p.id];
+    if (tag && vn) {
+      marks[p.id] = (
+        <span className="flex flex-col items-center gap-0.5">
+          <TagPill tag={tag} />
+          <span>{vn}</span>
+        </span>
+      );
+    } else if (tag) {
+      marks[p.id] = <TagPill tag={tag} />;
+    } else if (vn) {
+      marks[p.id] = vn;
+    }
   }
   // при переголосовании — итоги первого круга
   const firstRound = revote ? segment(state.events, 'dayStarted').find((e) => e.type === 'voteResult') : undefined;
@@ -175,7 +223,7 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
       {game.progress ? (
         <Progress done={game.progress.done} total={game.progress.total} label={t.game.day.progress(game.progress.done, game.progress.total)} />
       ) : null}
-      <Table players={view.players} me={me} marks={voted} />
+      <Table players={view.players} me={me} marks={voted} tags={state.tags} />
       {isHost ? (
         <Button tone="ghost" block onClick={() => void store.advance()}>
           {t.game.advance.day}

@@ -163,6 +163,20 @@ export const ROLES: Record<RoleId, RoleDef> = {
     category: 'redActive',
     abilities: [ability('link', 'link', { targets: 2, self: true, uses: 1, firstNightOnly: true })],
   }),
+  magician: role('magician', {
+    name: 'Фокусник',
+    summary: 'Меняет местами ночные цели двух игроков: всё, что направлено в одного, попадает в другого.',
+    team: 'red',
+    category: 'redActive',
+    abilities: [ability('swap', 'swap', { targets: 2, self: true })],
+  }),
+  sniper: role('sniper', {
+    name: 'Снайпер',
+    summary: 'Один выстрел за игру. Если убивает красного игрока, сам погибает от чувства вины.',
+    team: 'red',
+    category: 'redActive',
+    abilities: [ability('snipe', 'attack', { uses: 1, visit: false })],
+  }),
   // ── красные, обычные ──
   civilian: role('civilian', {
     name: 'Мирный житель',
@@ -208,6 +222,13 @@ export const ROLES: Record<RoleId, RoleDef> = {
     category: 'black',
     abilities: [ability('scout', 'info', { filter: 'notBlack' })],
   }),
+  poisoner: role('poisoner', {
+    name: 'Отравитель',
+    summary: 'Один раз за игру отравляет игрока: цель переживёт эту ночь и день, но умрёт на следующую ночь, если её не вылечат.',
+    team: 'black',
+    category: 'black',
+    abilities: [ability('poison', 'effect', { uses: 1, filter: 'notBlack' })],
+  }),
   // ── нейтральные ──
   maniac: role('maniac', {
     name: 'Маньяк',
@@ -216,6 +237,17 @@ export const ROLES: Record<RoleId, RoleDef> = {
     category: 'neutral',
     abilities: [ability('kill', 'attack')],
     win: 'maniac',
+  }),
+  arsonist: role('arsonist', {
+    name: 'Поджигатель',
+    summary: 'Ночью обливает игрока бензином либо поджигает сразу всех облитых. Побеждает, оставшись последним угрожающим игроком.',
+    team: 'neutral',
+    category: 'neutral',
+    abilities: [
+      ability('douse', 'effect', { filter: 'notDoused' }),
+      ability('ignite', 'attack', { self: true, visit: false, filter: 'selfOnly' }),
+    ],
+    win: 'arsonist',
   }),
   mistress: role('mistress', {
     name: 'Любовница',

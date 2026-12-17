@@ -85,6 +85,8 @@ export function createGame(
     transition: null,
     lovers: [],
     personalWinners: [],
+    doused: [],
+    poisoned: [],
     log: [],
     result: null,
   };
