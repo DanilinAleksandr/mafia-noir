@@ -60,8 +60,8 @@ export function DiscussionPanel({ isHost }: { isHost: boolean }) {
   const [listMode, setListMode] = useState(false);
   const view = game!.view;
   return (
-    <div className="space-y-3">
-      <div className="flex items-start justify-between gap-2">
+    <div className="pointer-events-none space-y-3">
+      <div className="pointer-events-auto relative z-10 flex items-start justify-between gap-2">
         <div className="flex-1 text-center">
           <DayTitle subtitle={t.game.day.discussionHint} />
         </div>
@@ -74,25 +74,25 @@ export function DiscussionPanel({ isHost }: { isHost: boolean }) {
         </button>
       </div>
       {view.you?.alive && view.you.silenced ? (
-        <div className="flex items-center gap-3 rounded-2xl border border-wine-400/40 bg-wine-700/30 px-4 py-3 text-sm" data-testid="silenced-me">
+        <div className="pointer-events-auto relative z-10 flex items-center gap-3 rounded-2xl border border-wine-400/40 bg-wine-700/30 px-4 py-3 text-sm" data-testid="silenced-me">
           <IconMute size={20} className="shrink-0" /> {t.game.day.silencedYou}
         </div>
       ) : null}
       {listMode ? (
-        <Table players={view.players} me={view.you?.id ?? null} />
-      ) : (
-        <div className="pt-2">
-          <TableSeats players={view.players} me={view.you?.id ?? null} className="h-[260px]" />
+        <div className="pointer-events-auto relative z-10">
+          <Table players={view.players} me={view.you?.id ?? null} />
         </div>
+      ) : (
+        <TableSeats players={view.players} me={view.you?.id ?? null} />
       )}
       {isHost ? (
-        <div className="safe-bottom fixed inset-x-0 bottom-20 z-10 mx-auto max-w-md px-4">
+        <div className="pointer-events-auto safe-bottom fixed inset-x-0 bottom-28 z-10 mx-auto max-w-md px-4">
           <Button block size="lg" onClick={() => void store.advance()} data-testid="start-vote">
             {t.game.day.startVote}
           </Button>
         </div>
       ) : (
-        <p className="text-center text-sm text-muted">{game!.deadline ? t.game.day.timerStarts : t.game.day.hostStarts}</p>
+        <p className="pointer-events-auto relative z-10 text-center text-sm text-muted">{game!.deadline ? t.game.day.timerStarts : t.game.day.hostStarts}</p>
       )}
     </div>
   );
@@ -133,10 +133,12 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
   };
 
   return (
-    <div className="space-y-4">
-      <DayTitle subtitle={revote ? t.game.day.revote : t.game.day.vote} />
+    <div className="pointer-events-none space-y-4">
+      <div className="pointer-events-auto relative z-10">
+        <DayTitle subtitle={revote ? t.game.day.revote : t.game.day.vote} />
+      </div>
       {revote ? (
-        <div className="rounded-2xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm" data-testid="revote">
+        <div className="pointer-events-auto relative z-10 rounded-2xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm" data-testid="revote">
           {t.game.day.revoteHint}
           {firstRound && firstRound.type === 'voteResult' && firstRound.data.tally ? (
             <span className="mt-1 block text-muted">
@@ -151,20 +153,22 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
 
       {day.canVote ? (
         hasVoted && !editing ? (
-          <Panel>
-            <div className="flex items-center gap-3" data-testid="vote-done">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-phase-soft text-phase-accent">
-                <IconCheck size={18} />
-              </span>
-              <div className="flex-1">
-                <p className="font-semibold">{day.myVote ? t.game.day.youVoted(name(day.myVote)) : t.game.day.youAbstained}</p>
-                <p className="text-xs text-muted">{t.game.day.canChange}</p>
+          <div className="pointer-events-auto relative z-10">
+            <Panel>
+              <div className="flex items-center gap-3" data-testid="vote-done">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-phase-soft text-phase-accent">
+                  <IconCheck size={18} />
+                </span>
+                <div className="flex-1">
+                  <p className="font-semibold">{day.myVote ? t.game.day.youVoted(name(day.myVote)) : t.game.day.youAbstained}</p>
+                  <p className="text-xs text-muted">{t.game.day.canChange}</p>
+                </div>
+                <Button tone="quiet" size="sm" onClick={() => setEditing(true)}>
+                  {t.game.night.change}
+                </Button>
               </div>
-              <Button tone="quiet" size="sm" onClick={() => setEditing(true)}>
-                {t.game.night.change}
-              </Button>
-            </div>
-          </Panel>
+            </Panel>
+          </div>
         ) : (
           <>
             <TableSeats
@@ -174,42 +178,50 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
               candidates={new Set(candidates)}
               voted={voted}
               onToggle={(id) => setSelected(selected[0] === id ? [] : [id])}
-              className="h-[220px]"
             />
-            <Panel>
-              <SectionTitle>{t.game.day.votePrompt}</SectionTitle>
-              <PlayerPicker
-                players={view.players}
-                candidates={candidates}
-                selected={selected}
-                max={1}
-                onChange={setSelected}
-                marks={marks}
-                me={me}
-              />
-              <div className="mt-4 flex gap-3">
-                <Button tone="quiet" block disabled={busy} onClick={() => void send(null)}>
-                  {t.game.day.abstain}
-                </Button>
-                <Button tone="wine" block disabled={busy || selected.length !== 1} onClick={() => void send(selected[0] ?? null)}>
-                  {t.game.day.castVote}
-                </Button>
-              </div>
-            </Panel>
+            <div className="pointer-events-none h-[40dvh] shrink-0" aria-hidden />
+            <div className="pointer-events-auto relative z-10">
+              <Panel>
+                <SectionTitle>{t.game.day.votePrompt}</SectionTitle>
+                <PlayerPicker
+                  players={view.players}
+                  candidates={candidates}
+                  selected={selected}
+                  max={1}
+                  onChange={setSelected}
+                  marks={marks}
+                  me={me}
+                />
+                <div className="mt-4 flex gap-3">
+                  <Button tone="quiet" block disabled={busy} onClick={() => void send(null)}>
+                    {t.game.day.abstain}
+                  </Button>
+                  <Button tone="wine" block disabled={busy || selected.length !== 1} onClick={() => void send(selected[0] ?? null)}>
+                    {t.game.day.castVote}
+                  </Button>
+                </div>
+              </Panel>
+            </div>
           </>
         )
       ) : (
-        <p className="text-center text-sm text-muted">{t.game.day.cannotVote}</p>
+        <p className="pointer-events-auto relative z-10 text-center text-sm text-muted">{t.game.day.cannotVote}</p>
       )}
 
       {game.progress ? (
-        <Progress done={game.progress.done} total={game.progress.total} label={t.game.day.progress(game.progress.done, game.progress.total)} />
+        <div className="pointer-events-auto relative z-10">
+          <Progress done={game.progress.done} total={game.progress.total} label={t.game.day.progress(game.progress.done, game.progress.total)} />
+        </div>
       ) : null}
-      <Table players={view.players} me={me} marks={voted} />
+      <div className="pointer-events-auto relative z-10">
+        <Table players={view.players} me={me} marks={voted} />
+      </div>
       {isHost ? (
-        <Button tone="ghost" block onClick={() => void store.advance()}>
-          {t.game.advance.day}
-        </Button>
+        <div className="pointer-events-auto relative z-10">
+          <Button tone="ghost" block onClick={() => void store.advance()}>
+            {t.game.advance.day}
+          </Button>
+        </div>
       ) : null}
     </div>
   );
