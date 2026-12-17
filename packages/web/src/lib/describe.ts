@@ -40,7 +40,7 @@ export function describeEvent(event: ViewEvent, name: NameOf): Line | null {
       const ability = event.data.ability;
       if (!ability || event.redacted) return null;
       const actor = event.actors[0] ? name(event.actors[0]) : '';
-      return { text: `Ход ${actor}: ${t.abilities[ability].label.toLowerCase()} → ${list(event.targets, name)}.`, tone: 'private' };
+      return { text: `${actor}: ${t.abilities[ability].label.toLowerCase()} → ${list(event.targets, name)}.`, tone: 'private' };
     }
     case 'loversLinked':
       return event.redacted
@@ -135,6 +135,9 @@ export function describeBeat(beat: Beat, name: NameOf): Line | null {
     case 'quietNight':
       return { text: t.game.morning.nobodyDied, tone: 'save' };
     case 'saved':
+      if (beat.mine && beat.by === 'armor') {
+        return { text: 'Ваш щит спас вас от нападения и разбился.', tone: 'save' };
+      }
       return beat.mine && beat.target
         ? { text: `Вы спасли игрока ${name(beat.target)}.`, tone: 'save' }
         : { text: t.game.morning.someoneSaved, tone: 'save' };

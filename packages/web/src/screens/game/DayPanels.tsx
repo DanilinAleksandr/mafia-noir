@@ -126,12 +126,10 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
   };
 
   return (
-    <div className="pointer-events-none space-y-4">
-      <div className="pointer-events-auto relative z-10">
-        <DayTitle subtitle={revote ? t.game.day.revote : t.game.day.vote} />
-      </div>
+    <div className="space-y-4">
+      <DayTitle subtitle={revote ? t.game.day.revote : t.game.day.vote} />
       {revote ? (
-        <div className="pointer-events-auto relative z-10 rounded-2xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm" data-testid="revote">
+        <div className="rounded-2xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm" data-testid="revote">
           {t.game.day.revoteHint}
           {firstRound && firstRound.type === 'voteResult' && firstRound.data.tally ? (
             <span className="mt-1 block text-muted">
@@ -146,22 +144,20 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
 
       {day.canVote ? (
         hasVoted && !editing ? (
-          <div className="pointer-events-auto relative z-10">
-            <Panel>
-              <div className="flex items-center gap-3" data-testid="vote-done">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-phase-soft text-phase-accent">
-                  <IconCheck size={18} />
-                </span>
-                <div className="flex-1">
-                  <p className="font-semibold">{day.myVote ? t.game.day.youVoted(name(day.myVote)) : t.game.day.youAbstained}</p>
-                  <p className="text-xs text-muted">{t.game.day.canChange}</p>
-                </div>
-                <Button tone="quiet" size="sm" onClick={() => setEditing(true)}>
-                  {t.game.night.change}
-                </Button>
+          <Panel>
+            <div className="flex items-center gap-3" data-testid="vote-done">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-phase-soft text-phase-accent">
+                <IconCheck size={18} />
+              </span>
+              <div className="flex-1">
+                <p className="font-semibold">{day.myVote ? t.game.day.youVoted(name(day.myVote)) : t.game.day.youAbstained}</p>
+                <p className="text-xs text-muted">{t.game.day.canChange}</p>
               </div>
-            </Panel>
-          </div>
+              <Button tone="quiet" size="sm" onClick={() => setEditing(true)}>
+                {t.game.night.change}
+              </Button>
+            </div>
+          </Panel>
         ) : (
           <Panel>
             <SectionTitle>{t.game.day.votePrompt}</SectionTitle>
@@ -185,23 +181,17 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
           </Panel>
         )
       ) : (
-        <p className="pointer-events-auto relative z-10 text-center text-sm text-muted">{t.game.day.cannotVote}</p>
+        <p className="text-center text-sm text-muted">{t.game.day.cannotVote}</p>
       )}
 
       {game.progress ? (
-        <div className="pointer-events-auto relative z-10">
-          <Progress done={game.progress.done} total={game.progress.total} label={t.game.day.progress(game.progress.done, game.progress.total)} />
-        </div>
+        <Progress done={game.progress.done} total={game.progress.total} label={t.game.day.progress(game.progress.done, game.progress.total)} />
       ) : null}
-      <div className="pointer-events-auto relative z-10">
-        <Table players={view.players} me={me} marks={voted} />
-      </div>
+      <Table players={view.players} me={me} marks={voted} />
       {isHost ? (
-        <div className="pointer-events-auto relative z-10">
-          <Button tone="ghost" block onClick={() => void store.advance()}>
-            {t.game.advance.day}
-          </Button>
-        </div>
+        <Button tone="ghost" block onClick={() => void store.advance()}>
+          {t.game.advance.day}
+        </Button>
       ) : null}
     </div>
   );

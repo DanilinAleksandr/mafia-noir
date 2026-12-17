@@ -4,7 +4,7 @@
  */
 import type { GameStage } from '@mafia/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Countdown } from '../../components/Countdown';
 import { Journal } from '../../components/Journal';
 import { MyCardDock } from '../../components/MyCardDock';
@@ -15,6 +15,7 @@ import { IconBook, IconChat, IconCog, IconCrown, IconMoon, IconScroll, IconSun }
 import { Button, IconButton, Sheet, Spinner, useConfirm } from '../../components/ui';
 import { t } from '../../i18n';
 import { PresenterHost } from '../../presenter/PresenterHost';
+import { usePrefs } from '../../settings/prefs';
 import { useRoomState, useStore } from '../../store/context';
 import { DecisionPanel } from './DecisionPanel';
 import { DiscussionPanel, VotePanel } from './DayPanels';
@@ -49,6 +50,7 @@ export function GameScreen() {
 function PlayerGame() {
   const store = useStore();
   const state = useRoomState();
+  const prefs = usePrefs();
   const game = state.game!;
   const view = game.view;
   const you = view.you;
@@ -58,7 +60,6 @@ function PlayerGame() {
   const [sheet, setSheet] = useState<'journal' | 'roles' | 'chat' | 'host' | 'prefs' | null>(null);
   const [cardOpen, setCardOpen] = useState(false);
   const [lampTransition, setLampTransition] = useState<'off' | 'on' | null>(null);
-  const skipLampRef = useRef<(() => void) | null>(null);
   const [confirmNode, confirm] = useConfirm();
   const setChatOpen = useCallback((open: boolean) => store.setChatOpen(open), [store]);
   // после ночного хода «Блокнот» открывается у всех одинаково
@@ -90,7 +91,13 @@ function PlayerGame() {
   const sceneOpen = state.presentation !== null;
   const isRoleReveal = state.presentation?.kind === 'roleReveal';
   const lit = isRoleReveal || phase !== 'night';
-  const dimTable = sheet !== null || cardOpen || game.stage === 'ended' || (game.stage === 'night' && !isRoleReveal && lampTransition === null);
+  const [seenLit, setSeenLit] = useState(lit);
+  const lampPending = !prefs.reduceMotion && lit !== seenLit;
+  useEffect(() => {
+    if (seenLit !== lit) setSeenLit(lit);
+  }, [lit, seenLit]);
+  const hideForLamp = lampTransition !== null || lampPending;
+  const dimTable = sheet !== null || cardOpen || game.stage === 'ended' || (game.stage === 'night' && !isRoleReveal && !hideForLamp);
 
   return (
     <TableBackdropOwnedContext.Provider value={true}>
@@ -99,12 +106,11 @@ function PlayerGame() {
           lit={lit}
           dim={dimTable}
           onTransitionState={setLampTransition}
-          skipRef={skipLampRef}
         />
         <div className="pointer-events-none relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col px-4">
           <header
             className={`safe-top sticky top-0 z-20 -mx-4 bg-gradient-to-b from-black/80 via-black/45 to-transparent px-3 pb-2 transition-opacity duration-200 ${
-              sceneOpen || lampTransition !== null ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'
+              sceneOpen || hideForLamp ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'
             }`}
           >
           <div className="flex items-center gap-1">
@@ -141,7 +147,7 @@ function PlayerGame() {
           </div>
         </header>
 
-        {you && !you.alive && game.stage !== 'ended' && !sceneOpen && lampTransition === null ? (
+        {you && !you.alive && game.stage !== 'ended' && !sceneOpen && !hideForLamp ? (
           <div className="pointer-events-auto relative z-10 mt-1 rounded-2xl border border-white/10 bg-black/55 px-4 py-3 text-center backdrop-blur-sm" data-testid="spectator">
             <p className="font-display text-lg">{t.game.spectator}</p>
             <p className="text-xs text-muted">{t.game.spectatorHint}</p>
@@ -150,7 +156,7 @@ function PlayerGame() {
 
         <main
           className={`flex flex-1 flex-col pt-2 pb-28 transition-opacity duration-200 ${
-            cardOpen || lampTransition !== null || sceneOpen
+            cardOpen || hideForLamp || sceneOpen
               ? 'pointer-events-none opacity-0'
               : 'pointer-events-auto opacity-100'
           }`}
@@ -170,7 +176,7 @@ function PlayerGame() {
         </main>
       </div>
 
-      {you && game.stage !== 'ended' && lampTransition === null && !sceneOpen ? (
+      {you && game.stage !== 'ended' && !hideForLamp && !sceneOpen ? (
         <MyCardDock
           role={you.role}
           team={you.team}
@@ -209,27 +215,22 @@ function PlayerGame() {
       </Sheet>
       <AnimatePresence>
         {lampTransition ? (
-          <motion.button
+          <motion.div
             key={lampTransition}
-            type="button"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.25 }}
-            onClick={() => skipLampRef.current?.()}
-            className="fixed inset-0 z-[25] flex flex-col items-center justify-start bg-transparent pt-16 text-center"
+            className="pointer-events-none fixed inset-0 z-[25] flex flex-col items-center justify-start bg-transparent pt-16 text-center"
             data-testid="lamp-transition-overlay"
           >
             <span className="rounded-full border border-white/10 bg-black/60 px-5 py-2 font-display text-xl tracking-wide text-paper shadow-lg backdrop-blur-sm">
               {lampTransition === 'off' ? 'Город засыпает…' : 'Город просыпается…'}
             </span>
-            <span className="mt-2 text-[11px] uppercase tracking-[0.2em] text-paper/65">
-              Нажмите, чтобы пропустить
-            </span>
-          </motion.button>
+          </motion.div>
         ) : null}
       </AnimatePresence>
-      <PresenterHost holdNightReport={lampTransition === 'on'} />
+      <PresenterHost holdNightReport={lampTransition === 'on' || (lampPending && lit)} />
       {confirmNode}
       </div>
     </TableBackdropOwnedContext.Provider>

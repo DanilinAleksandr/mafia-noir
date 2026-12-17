@@ -130,12 +130,12 @@ function MainStep() {
           me={you.id}
           uniform
         />
-        <div className="mt-4 flex gap-3">
-          <Button tone="quiet" block disabled={busy} onClick={() => void send(true)}>
-            {t.game.night.skip}
-          </Button>
+        <div className="mt-4 flex flex-col gap-2.5">
           <Button block disabled={busy || selected.length !== move.need} onClick={() => void send(false)}>
             {t.game.night.makeMove}
+          </Button>
+          <Button tone="quiet" block disabled={busy} onClick={() => void send(true)}>
+            {t.game.night.skip}
           </Button>
         </div>
       </div>
