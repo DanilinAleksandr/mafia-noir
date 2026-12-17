@@ -550,6 +550,33 @@ describe('Режимы показа событий', () => {
     await table.closeAll();
   });
 
+  it('«Скрытный» vs «Кино»: пустой визит Доктора/Телохранителя скрыт в скрытном режиме, но виден в кино', async () => {
+    const WITH_GUARD: RoleId[] = ['mafia', 'doctor', 'bodyguard', 'civilian', 'civilian'];
+    const run = async (display: 'stealth' | 'cinema') => {
+      const table = await tableWith(WITH_GUARD, { display });
+      await table.start();
+      const targetA = (await table.seat('civilian', 0)).client;
+      const targetB = (await table.seat('civilian', 1)).client;
+      await playNight(table, (p) => {
+        if (p.role === 'mafia') return [{ kind: 'mafiaVote', target: null }];
+        if (p.role === 'doctor') return [{ kind: 'ability', ability: 'heal', targets: [targetA.memberId] }];
+        if (p.role === 'bodyguard') return [{ kind: 'ability', ability: 'guard', targets: [targetB.memberId] }];
+        return undefined;
+      });
+      const scenes = { a: [...targetA.scenes], b: [...targetB.scenes] };
+      await table.closeAll();
+      return scenes;
+    };
+
+    const stealth = await run('stealth');
+    expect(stealth.a).toEqual([]);
+    expect(stealth.b).toEqual([]);
+
+    const cinema = await run('cinema');
+    expect(cinema.a).toMatchObject([{ round: 1, ability: 'heal', role: 'doctor', saved: false }]);
+    expect(cinema.b).toMatchObject([{ round: 1, ability: 'guard', role: 'bodyguard', saved: false }]);
+  });
+
   it('«Открытый состав»: всем виден список ролей без владельцев, в порядке каталога', async () => {
     const table = await tableWith(SET, { display: 'open' });
     await table.start();

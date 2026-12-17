@@ -4,13 +4,15 @@
  * команды за жертву; у остальных — личные заметки, которые хранятся только на этом устройстве.
  * Ведущий читает чат мафии без права писать (MafiaChat с readOnly).
  */
-import type { AbilityId, AbilityOption, PlayerId } from '@mafia/engine';
+import { ROLE_LIST, type AbilityId, type AbilityOption, type PlayerId, type RoleId, type Team } from '@mafia/engine';
 import { LIMITS } from '@mafia/protocol';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { PlayerPicker } from '../../components/players';
 import { Button, Segmented, cx } from '../../components/ui';
-import { t } from '../../i18n';
+import { roleName, t } from '../../i18n';
 import { useRoomState, useStore } from '../../store/context';
+import type { SuspectTag } from '../../store/roomStore';
+import { TEAM_CLASS } from '../../theme/tokens';
 import { mainMove, sideAbilities } from './nightPlan';
 import { useNames } from './useNames';
 
@@ -86,20 +88,50 @@ function Pad({
   );
 }
 
-/** Голоса чёрной команды за жертву — только внутри блокнота, не на основной панели. */
-function TeamVotes({ votes }: { votes: Record<PlayerId, PlayerId | null> }) {
+/** Голоса чёрной команды за жертву — с 1-тап поддержкой без клавиатуры. */
+function TeamVotes({
+  votes,
+  me,
+  myVote,
+  onFollow,
+}: {
+  votes: Record<PlayerId, PlayerId | null>;
+  me: PlayerId;
+  myVote: PlayerId | null | undefined;
+  onFollow: (target: PlayerId) => void;
+}) {
   const name = useNames();
   const entries = Object.entries(votes);
   if (entries.length === 0) return null;
   return (
     <div className="rounded-2xl border border-white/10 bg-black/30 px-3 py-2 text-sm" data-testid="team-votes">
-      <p className="mb-1 text-xs font-bold tracking-[0.16em] text-muted uppercase">{t.game.night.teamVotes}</p>
-      <ul className="space-y-0.5 text-paper/85">
-        {entries.map(([voter, target]) => (
-          <li key={voter}>
-            {name(voter)} → {target ? name(target) : t.game.night.abstain.toLowerCase()}
-          </li>
-        ))}
+      <p className="mb-1.5 text-xs font-bold tracking-[0.16em] text-muted uppercase">{t.game.night.teamVotes}</p>
+      <ul className="space-y-1.5 text-paper/85">
+        {entries.map(([voter, target]) => {
+          const same = target !== null && myVote === target;
+          return (
+            <li key={voter} className="flex items-center justify-between gap-2">
+              <span className="truncate">
+                {name(voter)} → {target ? name(target) : t.game.night.abstain.toLowerCase()}
+              </span>
+              {target !== null && voter !== me ? (
+                same ? (
+                  <span className="shrink-0 rounded-full border border-ok/40 bg-ok/15 px-2 py-0.5 text-[11px] font-semibold text-ok">
+                    {t.game.notebook.followingVote}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onFollow(target)}
+                    className="shrink-0 rounded-full border border-gold-400/40 bg-gold-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-gold-300 transition active:scale-95"
+                  >
+                    {t.game.notebook.followVote}
+                  </button>
+                )
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -143,10 +175,145 @@ function SideAbility({ option }: { option: AbilityOption }) {
   );
 }
 
+const TEAM_LABEL: Record<Team, string> = {
+  red: t.game.notebook.teamRed,
+  black: t.game.notebook.teamBlack,
+  neutral: t.game.notebook.teamNeutral,
+};
+
+const TEAM_ORDER: Team[] = ['red', 'black', 'neutral'];
+
+function tagLabel(tag: SuspectTag): string {
+  return tag.role ? roleName(tag.role) : TEAM_LABEL[tag.team];
+}
+
+/** Визуальные личные заметки по игрокам без клавиатуры — для всех ролей, включая мафию. */
+function SuspectNotes() {
+  const store = useStore();
+  const { game, tags } = useRoomState();
+  const players = game?.view.players ?? [];
+  const me = game?.view.you?.id ?? null;
+  const others = players.filter((p) => p.id !== me);
+  const [editing, setEditing] = useState<PlayerId | null>(null);
+
+  if (others.length === 0) return null;
+  const activeTag = editing ? tags[editing] : undefined;
+  const activeTeam: Team | null = activeTag?.team ?? null;
+
+  const pickTeam = (playerId: PlayerId, team: Team) => {
+    if (activeTeam === team && !activeTag?.role) {
+      setEditing(null);
+      return;
+    }
+    store.setTag(playerId, { team, role: null });
+  };
+
+  const pickRole = (playerId: PlayerId, team: Team, role: RoleId) => {
+    store.setTag(playerId, { team, role });
+    setEditing(null);
+  };
+
+  return (
+    <div className="space-y-2.5 rounded-2xl border border-white/10 bg-black/30 p-3" data-testid="suspect-notes">
+      <div>
+        <p className="text-xs font-bold tracking-[0.16em] text-muted uppercase">{t.game.notebook.tagsTitle}</p>
+        <p className="mt-0.5 text-xs text-muted">{t.game.notebook.tagsHint}</p>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {others.map((p) => {
+          const tag = tags[p.id];
+          const open = editing === p.id;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setEditing(open ? null : p.id)}
+              data-testid={`tag-player-${p.id}`}
+              className={cx(
+                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition active:scale-95',
+                !p.alive && 'opacity-55',
+                tag ? TEAM_CLASS[tag.team] : 'border-white/12 bg-white/5 text-paper/85',
+                open && 'ring-2 ring-gold-400/60',
+              )}
+            >
+              <span className={cx('truncate max-w-28', !p.alive && 'line-through')}>{p.name}</span>
+              {tag ? <span className="opacity-80">· {tagLabel(tag)}</span> : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {editing ? (
+        <div className="space-y-2 rounded-xl border border-white/10 bg-black/45 p-2.5" data-testid="tag-editor">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {TEAM_ORDER.map((team) => {
+              const selected = activeTeam === team;
+              return (
+                <button
+                  key={team}
+                  type="button"
+                  onClick={() => pickTeam(editing, team)}
+                  className={cx(
+                    'rounded-full border px-3 py-1 text-xs font-semibold transition',
+                    selected ? TEAM_CLASS[team] : 'border-white/15 bg-white/5 text-paper/80',
+                  )}
+                >
+                  {TEAM_LABEL[team]}
+                </button>
+              );
+            })}
+            {activeTag ? (
+              <button
+                type="button"
+                onClick={() => {
+                  store.setTag(editing, null);
+                  setEditing(null);
+                }}
+                className="ml-auto rounded-full border border-white/15 px-2.5 py-1 text-xs text-muted hover:text-paper"
+              >
+                {t.game.notebook.clearTag}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="rounded-full border border-gold-400/35 px-2.5 py-1 text-xs text-gold-300"
+            >
+              {t.game.notebook.doneTag}
+            </button>
+          </div>
+          {activeTeam ? (
+            <div className="flex flex-wrap gap-1 pt-0.5" data-testid="tag-roles">
+              {ROLE_LIST.filter((r) => r.team === activeTeam).map((r) => {
+                const chosen = activeTag?.role === r.id;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => pickRole(editing, activeTeam, r.id)}
+                    className={cx(
+                      'rounded-lg border px-2 py-0.5 text-[11px] font-medium transition',
+                      chosen
+                        ? 'border-gold-400 bg-gold-400/20 text-gold-200'
+                        : 'border-white/10 bg-white/5 text-paper/80 hover:bg-white/10',
+                    )}
+                  >
+                    {roleName(r.id)}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Ночная памятка: что значит выбор в общей панели и всё, что зависит от роли. */
 function NightBrief() {
   const store = useStore();
-  const { game, nightChoice } = useRoomState();
+  const { game, nightChoice, events } = useRoomState();
   const view = game?.view;
   const name = useNames();
   const options = view?.night?.options;
@@ -164,6 +331,19 @@ function NightBrief() {
           ? `${t.abilities[submitted.ability.id].label}: ${submitted.ability.targets.map(name).join(', ')}`
           : t.game.night.skip
         : null;
+
+  // Поджигатель: актуальный список живых облитых игроков из личных событий
+  let aliveDoused: PlayerId[] = [];
+  if (view.you.role === 'arsonist') {
+    const dousedSet = new Set<PlayerId>();
+    for (const ev of events) {
+      if (ev.type === 'doused') for (const id of ev.targets) dousedSet.add(id);
+      if (ev.type === 'ignited') dousedSet.clear();
+    }
+    aliveDoused = [...dousedSet].filter((id) => alive.includes(id));
+  }
+  const canIgnite = options.abilities.some((a) => a.id === 'ignite');
+
   return (
     <div className="space-y-2 rounded-2xl border border-gold-400/25 bg-gold-400/5 p-3" data-testid="night-brief">
       <p className="text-xs font-bold tracking-[0.16em] text-gold-300 uppercase">{t.game.notebook.tonight}</p>
@@ -185,16 +365,37 @@ function NightBrief() {
           </p>
         </>
       ) : null}
+      {view.you.role === 'arsonist' ? (
+        <div className="flex items-center justify-between gap-2 text-xs text-muted">
+          <span>{t.game.notebook.dousedList(aliveDoused.map(name).join(', '))}</span>
+          {canIgnite ? (
+            <Button
+              size="sm"
+              tone="wine"
+              onClick={() => void store.night({ kind: 'ability', ability: 'ignite', targets: [view.you!.id] })}
+            >
+              {t.game.notebook.igniteNow}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {mine ? <p className="text-sm text-ok">{t.game.notebook.yourMove(mine)}</p> : null}
       {sideAbilities(options).map((option) => (
         <SideAbility key={option.id} option={option} />
       ))}
-      {move.kind === 'vote' && view.night.teamVotes ? <TeamVotes votes={view.night.teamVotes} /> : null}
+      {move.kind === 'vote' && view.night.teamVotes ? (
+        <TeamVotes
+          votes={view.night.teamVotes}
+          me={view.you.id}
+          myVote={submitted.mafiaVote}
+          onFollow={(target) => void store.night({ kind: 'mafiaVote', target })}
+        />
+      ) : null}
     </div>
   );
 }
 
-/** Блокнот игрока: чат команды у чёрных, заметки у остальных. */
+/** Блокнот игрока: памятка ночи + визуальные заметки у всех, чат команды у чёрных или заметки у остальных. */
 export function Notebook({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
   const store = useStore();
   const { chat, memberId, game, notes } = useRoomState();
@@ -206,12 +407,19 @@ export function Notebook({ onOpenChange }: { onOpenChange?: (open: boolean) => v
     return () => onOpenChange?.(false);
   }, [onOpenChange]);
 
+  const header = (
+    <>
+      <NightBrief />
+      <SuspectNotes />
+    </>
+  );
+
   if (team) {
     const night = game?.stage === 'night';
     const canWrite = night && Boolean(you?.alive);
     return (
       <Pad
-        header={<NightBrief />}
+        header={header}
         bubbles={chat.map((m) => ({ id: m.id, author: m.from === memberId ? null : m.name, text: m.text, mine: m.from === memberId }))}
         empty={t.game.notebook.empty}
         canWrite={canWrite}
@@ -221,7 +429,7 @@ export function Notebook({ onOpenChange }: { onOpenChange?: (open: boolean) => v
   }
   return (
     <Pad
-      header={<NightBrief />}
+      header={header}
       bubbles={notes.map((n) => ({ id: n.id, author: null, text: n.text, mine: true }))}
       empty={t.game.notebook.empty}
       canWrite

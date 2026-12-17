@@ -27,6 +27,8 @@ export const ROLE_IDS = [
   'mayor',
   'judge',
   'cupid',
+  'magician',
+  'sniper',
   // красные, обычные
   'civilian',
   // чёрные
@@ -35,8 +37,10 @@ export const ROLE_IDS = [
   'lawyer',
   'blackmailer',
   'consigliere',
+  'poisoner',
   // нейтральные
   'maniac',
+  'arsonist',
   'mistress',
   'jester',
   'survivor',
@@ -70,10 +74,15 @@ export type AbilityId =
   | 'silence' // Шантажист
   | 'scout' // Консильери
   | 'kill' // Маньяк
-  | 'block'; // Любовница
+  | 'block' // Любовница
+  | 'swap' // Фокусник
+  | 'snipe' // Снайпер
+  | 'poison' // Отравитель
+  | 'douse' // Поджигатель: облить
+  | 'ignite'; // Поджигатель: поджечь
 
 /** Шаг разрешения ночи, на котором срабатывает способность. */
-export type NightStep = 'link' | 'block' | 'protect' | 'attack' | 'effect' | 'info';
+export type NightStep = 'link' | 'block' | 'swap' | 'protect' | 'attack' | 'effect' | 'info';
 
 export type Passive =
   | 'donTiebreak' // решающий голос при равенстве голосов мафии
@@ -87,6 +96,7 @@ export type Passive =
 export type WinCondition =
   | 'team' // вместе со своей командой (красные / чёрные)
   | 'maniac' // остался один или вдвоём, мафии нет
+  | 'arsonist' // остался один или вдвоём, мафии и маньяка нет
   | 'executed' // казнён днём
   | 'survive'; // жив на момент конца игры
 
@@ -106,7 +116,7 @@ export interface AbilityDef {
   /** Считается ли применение «визитом» к цели (видят Патрульный и Бомж). */
   visit: boolean;
   /** Ограничение на цели. */
-  filter: 'any' | 'blackOnly' | 'notBlack';
+  filter: 'any' | 'blackOnly' | 'notBlack' | 'notDoused' | 'selfOnly';
 }
 
 export interface RoleDef {
@@ -217,6 +227,10 @@ export type DeathCause =
   | 'mafiaKill'
   | 'maniacKill'
   | 'witchPoison'
+  | 'sniperShot'
+  | 'sniperGuilt'
+  | 'delayedPoison'
+  | 'arsonBurn'
   | 'hunterShot'
   | 'bomberBlast'
   | 'execution'
@@ -285,15 +299,17 @@ export type Decision =
   | { kind: 'bomberBlast'; target: PlayerId }
   | { kind: 'judgeVeto'; veto: boolean };
 
-export type Outcome = 'red' | 'black' | 'maniac' | 'jester' | 'draw';
+export type Outcome = 'red' | 'black' | 'maniac' | 'arsonist' | 'jester' | 'draw';
 
 export type WinReason =
-  | 'threatsEliminated' // мафия и маньяк мертвы
+  | 'threatsEliminated' // мафия, маньяк и поджигатель мертвы
   | 'mafiaParity' // мафии не меньше остальных
   | 'maniacLastStanding' // маньяк один или вдвоём, мафии нет
+  | 'arsonistLastStanding' // поджигатель один или вдвоём, мафии нет
   | 'jesterExecuted'
   | 'everyoneDead'
-  | 'mafiaManiacStandoff'; // один мафиози против маньяка
+  | 'mafiaManiacStandoff' // один мафиози против маньяка
+  | 'mafiaArsonistStandoff'; // один мафиози против поджигателя
 
 export interface GameResult {
   outcome: Outcome;
@@ -321,6 +337,10 @@ export interface GameState {
   lovers: [PlayerId, PlayerId][];
   /** Личные победы (казнённые Шут и Подрывник). */
   personalWinners: PlayerId[];
+  /** Игроки, облитые Поджигателем. */
+  doused?: PlayerId[];
+  /** Цели отложенного яда Отравителя. */
+  poisoned?: { target: PlayerId; by: PlayerId; round: number }[];
   /** Полный журнал событий с начала игры. */
   log: GameEvent[];
   result: GameResult | null;
@@ -403,6 +423,14 @@ export interface EventDataMap {
   loversLinked: NoData;
   /** actors: [Любовница], targets: [цель]. Цель видит скрытный вид. */
   blocked: NoData;
+  /** actors: [Фокусник], targets: [a, b]. */
+  swapped: NoData;
+  /** actors: [Отравитель], targets: [цель]. */
+  poisoned: NoData;
+  /** actors: [Поджигатель], targets: [цель]. */
+  doused: NoData;
+  /** actors: [Поджигатель], targets: [цели...]. */
+  ignited: NoData;
   /** actors: [Священник], targets: [цель]. */
   blessed: NoData;
   /** actors: [исполнитель], targets: [жертва]. Видят чёрные. */

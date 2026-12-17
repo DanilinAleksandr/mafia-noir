@@ -5,7 +5,7 @@
  * журнал (история из `welcome` плюс события из каждого `game`), личные сцены и чат мафии.
  * Визуальные реакции на события идут через Presenter.
  */
-import type { AbilityId, Decision, NightAction, PlayerId, ViewEvent } from '@mafia/engine';
+import type { AbilityId, Decision, NightAction, PlayerId, RoleId, Team, ViewEvent } from '@mafia/engine';
 import type {
   ChatMessage,
   ClientMessage,
@@ -26,6 +26,12 @@ export interface Note {
   id: number;
   text: string;
   at: number;
+}
+
+/** Визуальная личная метка подозреваемого/союзника по игроку. Хранится только на устройстве. */
+export interface SuspectTag {
+  team: Team;
+  role: RoleId | null;
 }
 
 export interface Toast {
@@ -51,6 +57,8 @@ export interface RoomViewState {
   /** Сколько сообщений чата не прочитано (на экран не выводится: значок выдал бы мафию). */
   unreadChat: number;
   notes: Note[];
+  /** Личные визуальные метки по игрокам (сторона и возможная роль). */
+  tags: Record<PlayerId, SuspectTag>;
   /** Выбранная способность ночи, если их несколько (зелья Ведьмы). Выбирается в «Блокноте». */
   nightChoice: AbilityId | null;
   /** Счётчик просьб открыть «Блокнот» (после ночного хода — у всех одинаково). */
@@ -90,6 +98,7 @@ export class RoomStore {
       presentation: null,
       unreadChat: 0,
       notes: loadNotes(code),
+      tags: loadTags(code),
       nightChoice: null,
       notebookRequest: 0,
     };
@@ -339,10 +348,24 @@ export class RoomStore {
     this.set({ notes });
   }
 
+  setTag(playerId: PlayerId, tag: SuspectTag | null): void {
+    const next = { ...this.state.tags };
+    if (tag) next[playerId] = tag;
+    else delete next[playerId];
+    saveTags(this.state.code, next);
+    this.set({ tags: next });
+  }
+
   private clearNotes(): void {
-    if (this.state.notes.length === 0) return;
-    saveNotes(this.state.code, []);
-    this.set({ notes: [] });
+    if (this.state.notes.length > 0) {
+      saveNotes(this.state.code, []);
+    }
+    if (Object.keys(this.state.tags).length > 0) {
+      saveTags(this.state.code, {});
+    }
+    if (this.state.notes.length > 0 || Object.keys(this.state.tags).length > 0) {
+      this.set({ notes: [], tags: {} });
+    }
   }
 
   setChatOpen(open: boolean): void {
@@ -383,6 +406,39 @@ function saveNotes(code: string, notes: Note[]): void {
   try {
     if (notes.length === 0) localStorage.removeItem(notesKey(code));
     else localStorage.setItem(notesKey(code), JSON.stringify(notes));
+  } catch {
+    // без сохранения
+  }
+}
+
+function tagsKey(code: string): string {
+  return `mafia.tags.${code}`;
+}
+
+function loadTags(code: string): Record<PlayerId, SuspectTag> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(tagsKey(code)) ?? '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<PlayerId, SuspectTag> = {};
+    for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const team = (value as { team?: unknown }).team;
+        const role = (value as { role?: unknown }).role;
+        if (team === 'red' || team === 'black' || team === 'neutral') {
+          out[id] = { team, role: typeof role === 'string' ? (role as RoleId) : null };
+        }
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveTags(code: string, tags: Record<PlayerId, SuspectTag>): void {
+  try {
+    if (Object.keys(tags).length === 0) localStorage.removeItem(tagsKey(code));
+    else localStorage.setItem(tagsKey(code), JSON.stringify(tags));
   } catch {
     // без сохранения
   }

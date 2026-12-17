@@ -28,8 +28,8 @@ import type { Client, Table } from './harness';
 /** Строки, которых не должно быть ни в одном сообщении клиенту. */
 const FORBIDDEN_FRAGMENTS = ['"tokenHash"', '"salt"', '"rng"', '"visibility"', '"attempts"', '"password"'];
 
-/** Способности-нападения: их автор не раскрывается никому и никогда. */
-const ATTACKS = ['kill', 'potionKill'];
+/** Способности-нападения и скрытая подготовка атак: их автор не раскрывается никому и никогда. */
+const ATTACKS = ['kill', 'potionKill', 'snipe', 'ignite', 'poison', 'douse'];
 /** Способности, которые не считаются приходом к игроку. */
 const NOT_VISITS = ['watch'];
 
@@ -39,8 +39,10 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
  * Какие личные сцены положены игроку по этим событиям. Написано независимо от сервера:
  * сцена — это применённая к игроку способность (не нападение), роль её автора и признак спасения.
  */
-/** В «Скрытном» режиме эти действия сценами не становятся (выдали бы информационные роли). */
-const STEALTH_HIDDEN = ['check', 'investigate', 'scout', 'compare', 'stay'];
+/** В «Скрытном» режиме эти действия сценами не становятся (выдали бы информационные роли или подмену). */
+const STEALTH_HIDDEN = ['check', 'investigate', 'scout', 'compare', 'stay', 'swap'];
+/** В «Скрытном» режиме защитные визиты без реального спасения скрываются. */
+const STEALTH_SAVE_ONLY = ['heal', 'potionHeal', 'guard', 'bless', 'cover'];
 
 export function expectedScenes(
   game: GameState,
@@ -59,6 +61,7 @@ export function expectedScenes(
     const saved = game.log.some(
       (e) => e.type === 'saved' && e.round === event.round && e.actors[0] === actor.id && e.targets[0] === playerId,
     );
+    if (display === 'stealth' && STEALTH_SAVE_ONLY.includes(ability) && !saved) continue;
     scenes.push({ id: event.id, round: event.round, ability, role: display === 'stealth' ? null : actor.role, saved });
   }
   return scenes;

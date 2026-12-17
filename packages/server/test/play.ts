@@ -46,7 +46,10 @@ export async function playBots(table: Table, options: PlayOptions): Promise<Play
         mem = newBotMemory();
         memory.set(client, mem);
       }
-      const move = botMove(client.game, mem, random, { isHost: client.room?.hostId === client.memberId });
+      const move = botMove(client.game, mem, random, {
+        isHost: client.room?.hostId === client.memberId,
+        events: client.events,
+      });
       if (!move) continue;
       let reply = await client.request(move);
       if (!reply.ok && reply.code === 'RATE_LIMITED') {

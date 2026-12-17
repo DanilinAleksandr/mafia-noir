@@ -23,16 +23,23 @@ export function compositionOf(game: GameState): RoleCount[] {
   return ROLE_IDS.filter((role) => counts.has(role)).map((role) => ({ role, count: counts.get(role) as number }));
 }
 
-/** Способности, которые в режиме «Скрытный» сценами не становятся: они выдали бы информационные роли. */
-export const STEALTH_HIDDEN_ABILITIES: readonly AbilityId[] = ['check', 'investigate', 'scout', 'compare', 'stay'];
+/** Способности, которые в режиме «Скрытный» сценами не становятся: они выдали бы информационные роли или подмену. */
+export const STEALTH_HIDDEN_ABILITIES: readonly AbilityId[] = ['check', 'investigate', 'scout', 'compare', 'stay', 'swap'];
+
+/** Подготовительные/скрытые способности, которые не становятся личными сценами ни в одном режиме. */
+export const NO_SCENE_ABILITIES: readonly AbilityId[] = ['poison', 'douse'];
+
+/** Защитные и скрытные способности, которые в режиме «Скрытный» видны только при реальном спасении. */
+export const STEALTH_SAVE_ONLY_ABILITIES: readonly AbilityId[] = ['heal', 'potionHeal', 'guard', 'bless', 'cover'];
 
 /**
  * Личные сцены игрока: какие роли ночью подействовали на него.
  *
  * Сцена строится по событию `abilityUsed`, если игрок — цель способности, а не её автор.
  * В сцену попадает роль применившего (в «Скрытном» — null), но не его id. Нападения (Маньяк,
- * яд Ведьмы) и убийство мафии сценами не становятся никогда: убийца не раскрывается.
- * Наблюдение Патрульного — тоже: он следит со стороны и к игроку не приходит.
+ * яд Ведьмы, Снайпер, Поджигатель, Отравитель) и убийство мафии сценами не становятся никогда:
+ * убийца не раскрывается. Наблюдение Патрульного — тоже: он следит со стороны и к игроку не приходит.
+ * В режиме «Скрытный» пустые визиты защиты (`saved === false`) скрываются, остаётся только реальное спасение.
  *
  * @param events события, по которым строить сцены (шаг или весь журнал)
  */
@@ -49,7 +56,7 @@ export function personalScenes(
     if (actorId === undefined || actorId === playerId || !event.targets.includes(playerId)) continue;
     const actor = game.players.find((p) => p.id === actorId);
     const ability = actor ? findAbility(actor.role, event.data.ability) : undefined;
-    if (!actor || !ability || ability.step === 'attack' || !ability.visit) continue;
+    if (!actor || !ability || ability.step === 'attack' || !ability.visit || NO_SCENE_ABILITIES.includes(ability.id)) continue;
     if (display === 'stealth' && STEALTH_HIDDEN_ABILITIES.includes(ability.id)) continue;
     const saved = game.log.some(
       (e) =>
@@ -59,6 +66,7 @@ export function personalScenes(
         e.actors[0] === actorId &&
         e.targets[0] === playerId,
     );
+    if (display === 'stealth' && STEALTH_SAVE_ONLY_ABILITIES.includes(ability.id) && !saved) continue;
     scenes.push({
       id: event.id,
       round: event.round,

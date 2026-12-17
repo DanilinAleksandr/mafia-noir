@@ -21,7 +21,7 @@ import type {
   RoomSnapshot,
   ServerMessage,
 } from '@mafia/protocol';
-import { type BotMemory, botMove, newBotMemory, seededRandom } from './bot';
+import { type BotMemory, botMove, newBotMemory, resetBotMemory, seededRandom } from './bot';
 
 interface Options {
   url: string | null;
@@ -123,7 +123,11 @@ class Bot {
         break;
       case 'room':
         this.room = message.room;
-        if (message.room.stage === 'lobby') this.game = null;
+        if (message.room.stage === 'lobby') {
+          this.game = null;
+          this.events = [];
+          resetBotMemory(this.memory);
+        }
         this.rev = Math.max(this.rev, message.room.rev);
         break;
       case 'game':
@@ -297,7 +301,10 @@ async function playGame(base: string, options: Options, gameIndex: number): Prom
     let acted = false;
     for (const bot of bots) {
       if (!bot.game || bot.game.stage === 'ended') continue;
-      const move = botMove(bot.game, bot.memory, random, { isHost: bot.memberId === bot.room?.hostId });
+      const move = botMove(bot.game, bot.memory, random, {
+        isHost: bot.memberId === bot.room?.hostId,
+        events: bot.events,
+      });
       if (!move) continue;
       log(`      ${bot.name} → ${describeMove(move, nameOf)}`);
       await send(bot, move);
@@ -320,7 +327,7 @@ async function playGame(base: string, options: Options, gameIndex: number): Prom
   const view = host.game?.view;
   const result = view?.result;
   if (!view || !result) throw new Error('Партия закончилась без итога');
-  const outcomes: Record<string, string> = { red: 'красные', black: 'чёрные', maniac: 'Маньяк', jester: 'Шут', draw: 'ничья' };
+  const outcomes: Record<string, string> = { red: 'красные', black: 'чёрные', maniac: 'Маньяк', arsonist: 'Поджигатель', jester: 'Шут', draw: 'ничья' };
   console.log(`  Итог: ${outcomes[result.outcome]} (${result.reason}). Победители: ${result.winners.map(nameOf).join(', ') || 'нет'}`);
   console.log(
     `  Роли: ${view.players.map((p) => `${p.name} — ${ROLES[p.role as RoleId].name}${p.alive ? '' : ' †'}`).join('; ')}`,
@@ -360,7 +367,10 @@ async function joinRoom(base: string, options: Options): Promise<void> {
       for (;;) {
         if (bot.closed || !bot.game || bot.game.stage === 'ended') return;
         // в чужой комнате голосование открывает хост-человек, но если права перешли к боту — открывает он
-        const move = botMove(bot.game, bot.memory, random, { isHost: bot.memberId === bot.room?.hostId });
+        const move = botMove(bot.game, bot.memory, random, {
+          isHost: bot.memberId === bot.room?.hostId,
+          events: bot.events,
+        });
         if (!move) return;
         // небольшая пауза, чтобы за ходами можно было следить
         await new Promise((resolve) => setTimeout(resolve, 400 + Math.floor(random() * 600)));

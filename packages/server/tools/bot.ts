@@ -1,8 +1,9 @@
 /**
- * «Мозг» бота: по снимку партии решает, какое сообщение отправить.
+ * «Мозг» бота: по снимку партии и журналу событий решает, какое сообщение отправить.
  * Чистая функция без сети — используется и в интеграционных тестах, и в скрипте `npm run bots`.
- * Бот знает ровно то, что знает обычный клиент: свой снимок.
+ * Бот знает ровно то, что знает обычный клиент: свой снимок и свои события (без подглядывания).
  */
+import type { AbilityOption, PlayerId, RoleId, ViewEvent } from '@mafia/engine';
 import type { ClientMessage, GameSnapshot } from '@mafia/protocol';
 
 /** Источник случайности: число в [0, 1). */
@@ -42,13 +43,425 @@ export interface BotMemory {
   chatRound: number;
   /** Шаг, на котором бот-хост уже открыл голосование. */
   voteStep: number;
+  /** Последний обработанный id события. */
+  processedEventId: number;
+  /** Игроки, о которых бот точно (или по проверке) знает, что они мафия. */
+  knownMafia: Set<PlayerId>;
+  /** Проверенные/спасённые/мирные игроки, которым бот доверяет. */
+  knownClean: Set<PlayerId>;
+  /** Точно известные роли других игроков. */
+  knownRoles: Map<PlayerId, RoleId>;
+  /** Кого бот уже проверял/разведывал. */
+  checked: Set<PlayerId>;
+  /** Кого бот-поджигатель уже облил бензином. */
+  doused: Set<PlayerId>;
+  /** Оценка подозрительности (чем выше, тем вероятнее угроза). */
+  suspicion: Map<PlayerId, number>;
+  /** Гости игроков по ночам (раунд -> хозяин -> гости) для анализа слежки. */
+  roundVisitors: Map<number, Map<PlayerId, PlayerId[]>>;
 }
 
 export function newBotMemory(): BotMemory {
-  return { readyStep: -1, chatRound: 0, voteStep: -1 };
+  return {
+    readyStep: -1,
+    chatRound: 0,
+    voteStep: -1,
+    processedEventId: 0,
+    knownMafia: new Set(),
+    knownClean: new Set(),
+    knownRoles: new Map(),
+    checked: new Set(),
+    doused: new Set(),
+    suspicion: new Map(),
+    roundVisitors: new Map(),
+  };
 }
 
-const CHAT_LINES = ['кого берём?', 'предлагаю того, кто слева', 'только не меня', 'согласен', 'тихо, за нами следят'];
+export function resetBotMemory(memory: BotMemory): void {
+  Object.assign(memory, newBotMemory());
+}
+
+const CHAT_LINES = ['кого берём?', 'берём активного', 'поддержу голос', 'аккуратнее днём', 'тихо, работаем'];
+
+const RED_PRIORITY_ROLES: ReadonlySet<RoleId> = new Set([
+  'commissioner',
+  'doctor',
+  'detective',
+  'sniper',
+  'bodyguard',
+  'witch',
+  'magician',
+  'patrol',
+  'priest',
+]);
+
+function addSuspicion(memory: BotMemory, id: PlayerId, delta: number): void {
+  memory.suspicion.set(id, (memory.suspicion.get(id) ?? 0) + delta);
+}
+
+/** Прочитать новые собственные события и обновить дедукцию бота. */
+function ingestEvents(game: GameSnapshot, memory: BotMemory, events: readonly ViewEvent[]): void {
+  if (events.length > 0 && events[0]!.id <= memory.processedEventId && events.some((e) => e.type === 'gameStarted')) {
+    const freshStart = events.filter((e) => e.type === 'gameStarted').at(-1);
+    if (freshStart && freshStart.id <= memory.processedEventId) resetBotMemory(memory);
+  }
+  const view = game.view;
+  const me = view.you?.id ?? null;
+
+  for (const p of view.players) {
+    if (p.team === 'black') memory.knownMafia.add(p.id);
+    else if (p.team === 'red') memory.knownClean.add(p.id);
+    if (p.role) memory.knownRoles.set(p.id, p.role);
+    if (p.lover) memory.knownClean.add(p.id);
+  }
+
+  for (const event of events) {
+    if (event.id <= memory.processedEventId) continue;
+    memory.processedEventId = event.id;
+
+    switch (event.type) {
+      case 'gameStarted':
+        if (event.round <= 1) {
+          memory.knownMafia.clear();
+          memory.knownClean.clear();
+          memory.knownRoles.clear();
+          memory.checked.clear();
+          memory.doused.clear();
+          memory.suspicion.clear();
+          memory.roundVisitors.clear();
+          for (const p of view.players) {
+            if (p.team === 'black') memory.knownMafia.add(p.id);
+            else if (p.team === 'red') memory.knownClean.add(p.id);
+            if (p.role) memory.knownRoles.set(p.id, p.role);
+          }
+        }
+        break;
+      case 'checked': {
+        const target = event.targets[0];
+        if (!target) break;
+        memory.checked.add(target);
+        if (event.data.isMafia) {
+          memory.knownMafia.add(target);
+          addSuspicion(memory, target, 10);
+        } else {
+          memory.knownClean.add(target);
+          addSuspicion(memory, target, -5);
+        }
+        break;
+      }
+      case 'roleLearned': {
+        const target = event.targets[0];
+        const role = event.data.role;
+        if (!target || !role) break;
+        memory.checked.add(target);
+        memory.knownRoles.set(target, role);
+        const vp = view.players.find((p) => p.id === target);
+        if (vp?.team === 'black' || role === 'mafia' || role === 'don' || role === 'lawyer' || role === 'blackmailer' || role === 'consigliere' || role === 'poisoner') {
+          memory.knownMafia.add(target);
+          addSuspicion(memory, target, 10);
+        } else if (role === 'maniac' || role === 'arsonist') {
+          memory.knownMafia.add(target); // для города тоже приоритетная цель на казнь
+          addSuspicion(memory, target, 10);
+        } else if (role === 'jester' || role === 'bomber') {
+          addSuspicion(memory, target, -3);
+        } else {
+          memory.knownClean.add(target);
+          addSuspicion(memory, target, -5);
+        }
+        break;
+      }
+      case 'saved': {
+        const target = event.targets[0];
+        if (!event.redacted && target && me && event.actors.includes(me)) {
+          memory.knownClean.add(target);
+          addSuspicion(memory, target, -3);
+        }
+        break;
+      }
+      case 'doused':
+        for (const id of event.targets) memory.doused.add(id);
+        break;
+      case 'ignited':
+        memory.doused.clear();
+        break;
+      case 'visitorsSeen': {
+        const host = event.targets[0];
+        if (!host) break;
+        let byHost = memory.roundVisitors.get(event.round);
+        if (!byHost) {
+          byHost = new Map();
+          memory.roundVisitors.set(event.round, byHost);
+        }
+        byHost.set(host, [...(event.data.visitors ?? [])]);
+        break;
+      }
+      case 'death': {
+        const victim = event.targets[0];
+        if (!victim) break;
+        const visitors = memory.roundVisitors.get(event.round)?.get(victim);
+        if (visitors) {
+          for (const guest of visitors) addSuspicion(memory, guest, 3);
+        }
+        break;
+      }
+      case 'teamsCompared': {
+        const [a, b] = event.targets;
+        if (!a || !b || event.data.sameTeam === undefined) break;
+        if (event.data.sameTeam) {
+          if (memory.knownMafia.has(a)) memory.knownMafia.add(b);
+          else if (memory.knownMafia.has(b)) memory.knownMafia.add(a);
+          else if (memory.knownClean.has(a)) memory.knownClean.add(b);
+          else if (memory.knownClean.has(b)) memory.knownClean.add(a);
+        } else {
+          if (memory.knownClean.has(a)) addSuspicion(memory, b, 2);
+          else if (memory.knownClean.has(b)) addSuspicion(memory, a, 2);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+}
+
+function scoreMax(random: Random, ids: readonly PlayerId[], score: (id: PlayerId) => number): PlayerId {
+  let best = ids[0] as PlayerId;
+  let bestScore = -Infinity;
+  for (const id of shuffled(random, ids)) {
+    const val = score(id);
+    if (val > bestScore) {
+      bestScore = val;
+      best = id;
+    }
+  }
+  return best;
+}
+
+function pickAbilityMove(game: GameSnapshot, memory: BotMemory, random: Random, options: AbilityOption[]): ClientMessage {
+  const view = game.view;
+  const me = view.you!;
+  const isLover = (id: PlayerId): boolean => view.players.find((p) => p.id === id)?.lover ?? false;
+  const isJester = (id: PlayerId): boolean => {
+    const role = memory.knownRoles.get(id);
+    return role === 'jester' || role === 'bomber';
+  };
+
+  // Поджигатель: сжигает, если облиты ≥ 2 живых или облиты почти все остальные живые
+  if (me.role === 'arsonist') {
+    const ignite = options.find((o) => o.id === 'ignite');
+    const douse = options.find((o) => o.id === 'douse');
+    const aliveOthers = view.players.filter((p) => p.alive && p.id !== me.id).length;
+    const aliveDoused = [...memory.doused].filter((id) => id !== me.id && view.players.some((p) => p.alive && p.id === id));
+    if (ignite && (aliveDoused.length >= 2 || (aliveDoused.length >= 1 && aliveOthers <= 2))) {
+      return { t: 'night', action: { kind: 'ability', ability: 'ignite', targets: [me.id] } };
+    }
+    if (douse && douse.candidates.length > 0) {
+      const target = scoreMax(random, douse.candidates, (id) => (isLover(id) ? -10 : 0) + (isJester(id) ? -2 : 1));
+      return { t: 'night', action: { kind: 'ability', ability: 'douse', targets: [target] } };
+    }
+  }
+
+  // Ведьма: яд при наличии известного врага, зелье спасения со 2-й ночи на проверенного
+  if (me.role === 'witch') {
+    const killOpt = options.find((o) => o.id === 'potionKill');
+    const healOpt = options.find((o) => o.id === 'potionHeal');
+    if (killOpt) {
+      const knownEnemy = killOpt.candidates.find((id) => memory.knownMafia.has(id) && !isLover(id));
+      if (knownEnemy) {
+        return { t: 'night', action: { kind: 'ability', ability: 'potionKill', targets: [knownEnemy] } };
+      }
+    }
+    if (healOpt && view.round >= 2) {
+      const clean = healOpt.candidates.filter((id) => memory.knownClean.has(id) && !memory.knownMafia.has(id));
+      if (clean.length > 0) {
+        return { t: 'night', action: { kind: 'ability', ability: 'potionHeal', targets: [pick(random, clean)] } };
+      }
+      if (random() < 0.35) {
+        return { t: 'night', action: { kind: 'ability', ability: 'potionHeal', targets: [pick(random, healOpt.candidates)] } };
+      }
+    }
+    if (killOpt && view.round >= 3) {
+      const suspect = scoreMax(random, killOpt.candidates, (id) => (memory.knownClean.has(id) || isLover(id) ? -10 : memory.suspicion.get(id) ?? 0));
+      if ((memory.suspicion.get(suspect) ?? 0) >= 2) {
+        return { t: 'night', action: { kind: 'ability', ability: 'potionKill', targets: [suspect] } };
+      }
+    }
+    return { t: 'night', action: { kind: 'pass' } };
+  }
+
+  // Снайпер: в 1-ю ночь не стреляет вслепую; стреляет в известную мафию или самого подозрительного
+  if (me.role === 'sniper') {
+    const snipe = options.find((o) => o.id === 'snipe');
+    if (!snipe || snipe.candidates.length === 0) return { t: 'night', action: { kind: 'pass' } };
+    const knownEnemy = snipe.candidates.find((id) => memory.knownMafia.has(id) && !isLover(id));
+    if (knownEnemy) {
+      return { t: 'night', action: { kind: 'ability', ability: 'snipe', targets: [knownEnemy] } };
+    }
+    if (view.round === 1) return { t: 'night', action: { kind: 'pass' } };
+    const best = scoreMax(random, snipe.candidates, (id) =>
+      memory.knownClean.has(id) || isLover(id) ? -100 : memory.suspicion.get(id) ?? 0,
+    );
+    const aliveCount = view.players.filter((p) => p.alive).length;
+    if ((memory.suspicion.get(best) ?? 0) >= 2 || aliveCount <= 5) {
+      return { t: 'night', action: { kind: 'ability', ability: 'snipe', targets: [best] } };
+    }
+    return { t: 'night', action: { kind: 'pass' } };
+  }
+
+  // Фокусник: меняет местами себя/чистого с мафией/подозрительным
+  if (me.role === 'magician') {
+    const swap = options.find((o) => o.id === 'swap');
+    if (swap && swap.candidates.length >= 2) {
+      const targetA = scoreMax(random, swap.candidates, (id) =>
+        id === me.id ? 6 : memory.knownClean.has(id) ? 5 : memory.knownMafia.has(id) ? -5 : 0,
+      );
+      const rest = swap.candidates.filter((id) => id !== targetA);
+      const targetB = scoreMax(random, rest, (id) =>
+        memory.knownMafia.has(id) ? 10 : (memory.suspicion.get(id) ?? 0) - (memory.knownClean.has(id) ? 5 : 0),
+      );
+      return { t: 'night', action: { kind: 'ability', ability: 'swap', targets: [targetA, targetB] } };
+    }
+  }
+
+  const opt = options[0];
+  if (!opt) return { t: 'night', action: { kind: 'pass' } };
+
+  // Информационные роли: не проверять уже проверенных
+  if (opt.id === 'check' || opt.id === 'investigate' || opt.id === 'scout') {
+    const unchecked = opt.candidates.filter((id) => !memory.checked.has(id) && !memory.knownRoles.has(id) && !memory.knownMafia.has(id));
+    const pool = unchecked.length > 0 ? unchecked : opt.candidates;
+    if (opt.id === 'investigate' && pool.length === 0) return { t: 'night', action: { kind: 'pass' } };
+    const target = scoreMax(random, pool, (id) => (memory.suspicion.get(id) ?? 0) + random());
+    return { t: 'night', action: { kind: 'ability', ability: opt.id, targets: [target] } };
+  }
+
+  // Защитные роли: предпочитать известных мирных, не лечить мафию
+  if (opt.id === 'heal' || opt.id === 'guard' || opt.id === 'bless') {
+    const safePool = opt.candidates.filter((id) => !memory.knownMafia.has(id));
+    const pool = safePool.length > 0 ? safePool : opt.candidates;
+    const target = scoreMax(random, pool, (id) =>
+      (memory.knownClean.has(id) ? 5 : 0) + (id === me.id ? 2 : 0) - (memory.suspicion.get(id) ?? 0),
+    );
+    return { t: 'night', action: { kind: 'ability', ability: opt.id, targets: [target] } };
+  }
+
+  // Отравитель: травит красного (желательно важного), стараясь не совпасть с текущей целью мафии
+  if (opt.id === 'poison') {
+    const teamTargets = new Set(Object.values(view.night?.teamVotes ?? {}).filter(Boolean));
+    const target = scoreMax(random, opt.candidates, (id) => {
+      const role = memory.knownRoles.get(id);
+      const priority = role && RED_PRIORITY_ROLES.has(role) ? 6 : 1;
+      const duplicatePenalty = teamTargets.has(id) ? -4 : 0;
+      const jesterPenalty = isJester(id) ? -3 : 0;
+      return priority + duplicatePenalty + jesterPenalty;
+    });
+    return { t: 'night', action: { kind: 'ability', ability: 'poison', targets: [target] } };
+  }
+
+  // По умолчанию для остальных способностей (Патрульный, Бомж, Журналист, Купидон, Маньяк, Любовница, Адвокат, Шантажист)
+  if (opt.targets === 2) {
+    const sorted = shuffled(random, opt.candidates).sort(
+      (a, b) => (memory.suspicion.get(b) ?? 0) - (memory.suspicion.get(a) ?? 0),
+    );
+    return { t: 'night', action: { kind: 'ability', ability: opt.id, targets: sorted.slice(0, 2) } };
+  }
+
+  if (opt.id === 'kill') {
+    const target = scoreMax(random, opt.candidates, (id) =>
+      (isLover(id) ? -50 : 0) + (isJester(id) ? -5 : 0) + (memory.suspicion.get(id) ?? 0) * 0.5 + random(),
+    );
+    return { t: 'night', action: { kind: 'ability', ability: opt.id, targets: [target] } };
+  }
+
+  const target = scoreMax(random, opt.candidates, (id) => {
+    if (me.team === 'black' && opt.id === 'silence') {
+      return isLover(id) ? -10 : memory.knownRoles.get(id) === 'commissioner' ? 5 : 1 + random();
+    }
+    if (opt.id === 'block') {
+      return (memory.knownMafia.has(id) ? 6 : 0) + (memory.suspicion.get(id) ?? 0) + random();
+    }
+    return random();
+  });
+  return { t: 'night', action: { kind: 'ability', ability: opt.id, targets: [target] } };
+}
+
+function pickMafiaVote(game: GameSnapshot, memory: BotMemory, random: Random, candidates: readonly PlayerId[]): PlayerId | null {
+  if (candidates.length === 0) return null;
+  const view = game.view;
+  const teamVotes = view.night?.teamVotes ?? {};
+
+  // 1. Если Дон уже проголосовал за допустимую цель — поддерживаем Дона
+  const don = view.players.find((p) => p.alive && p.team === 'black' && p.role === 'don');
+  if (don && teamVotes[don.id] && candidates.includes(teamVotes[don.id] as PlayerId)) {
+    return teamVotes[don.id] as PlayerId;
+  }
+
+  // 2. Иначе если кто-то из мафии уже проголосовал за допустимую цель — координируемся
+  const tally = new Map<PlayerId, number>();
+  for (const target of Object.values(teamVotes)) {
+    if (target && candidates.includes(target)) tally.set(target, (tally.get(target) ?? 0) + 1);
+  }
+  if (tally.size > 0) {
+    return [...tally.entries()].sort((a, b) => b[1] - a[1])[0]![0];
+  }
+
+  // 3. Выбираем наиболее опасную для мафии цель (избегаем влюблённых и известных Шутов)
+  return scoreMax(random, candidates, (id) => {
+    const vp = view.players.find((p) => p.id === id);
+    if (vp?.lover) return -50;
+    const role = memory.knownRoles.get(id);
+    if (role && RED_PRIORITY_ROLES.has(role)) return 10;
+    if (role === 'jester' || role === 'bomber' || role === 'survivor') return -3;
+    return random();
+  });
+}
+
+function pickDayVote(game: GameSnapshot, memory: BotMemory, random: Random, candidates: readonly PlayerId[]): PlayerId | null {
+  if (candidates.length === 0) return null;
+  const view = game.view;
+  const me = view.you!;
+
+  // Любовники никогда не голосуют друг против друга; известного Шута тоже берегут
+  const safeScore = (id: PlayerId): number => {
+    const vp = view.players.find((p) => p.id === id);
+    const loverPenalty = vp?.lover ? -100 : 0;
+    const role = memory.knownRoles.get(id);
+    const jesterPenalty = role === 'jester' || role === 'bomber' ? -20 : 0;
+    return loverPenalty + jesterPenalty;
+  };
+
+  if (me.team === 'black') {
+    const nonBlack = candidates.filter((id) => view.players.find((p) => p.id === id)?.team !== 'black');
+    const pool = nonBlack.length > 0 ? nonBlack : candidates;
+    // в открытом голосовании поддерживаем голос напарника
+    const ballots = view.day?.ballots ?? {};
+    for (const p of view.players) {
+      if (p.alive && p.team === 'black' && ballots[p.id] && pool.includes(ballots[p.id] as PlayerId)) {
+        return ballots[p.id] as PlayerId;
+      }
+    }
+    return scoreMax(random, pool, (id) => safeScore(id) + (memory.knownRoles.get(id) === 'commissioner' ? 5 : 0) + random());
+  }
+
+  if (me.role === 'arsonist') {
+    // Поджигатель старается голосовать в необлитых, чтобы не сжечь свои уже облитые цели на казни
+    return scoreMax(random, candidates, (id) => safeScore(id) + (memory.doused.has(id) ? -3 : 2) + random());
+  }
+
+  if (me.team === 'neutral') {
+    return random() < 0.85 ? scoreMax(random, candidates, (id) => safeScore(id) + random()) : null;
+  }
+
+  // Красная команда: точное знание мафии -> максимальное подозрение -> случайность
+  const knownEnemy = candidates.find((id) => memory.knownMafia.has(id) && !(view.players.find((p) => p.id === id)?.lover));
+  if (knownEnemy) return knownEnemy;
+
+  const nonClean = candidates.filter((id) => !memory.knownClean.has(id));
+  const pool = nonClean.length > 0 ? nonClean : candidates;
+  if (pool.length === 0 || (view.round === 1 && random() < 0.15)) return null;
+
+  return scoreMax(random, pool, (id) => safeScore(id) + (memory.suspicion.get(id) ?? 0) + random());
+}
 
 /**
  * Следующее сообщение бота или null, если сейчас от него ничего не требуется.
@@ -58,8 +471,9 @@ export function botMove(
   game: GameSnapshot,
   memory: BotMemory,
   random: Random,
-  options: { isHost?: boolean } = {},
+  options: { isHost?: boolean; events?: readonly ViewEvent[] } = {},
 ): ClientMessage | null {
+  if (options.events) ingestEvents(game, memory, options.events);
   const view = game.view;
 
   // обсуждение днём: голосование открывает хост
@@ -81,39 +495,47 @@ export function botMove(
     const decision = view.decision;
     if (!decision) return null;
     if (decision.kind === 'hunterShot') {
-      const target = random() < 0.8 && decision.options.length > 0 ? pick(random, decision.options) : null;
-      return { t: 'decision', decision: { kind: 'hunterShot', target } };
+      if (decision.options.length === 0) return { t: 'decision', decision: { kind: 'hunterShot', target: null } };
+      const enemy = decision.options.find((id) => memory.knownMafia.has(id));
+      if (enemy) return { t: 'decision', decision: { kind: 'hunterShot', target: enemy } };
+      const best = scoreMax(random, decision.options, (id) => {
+        const vp = view.players.find((p) => p.id === id);
+        if (vp?.lover || memory.knownClean.has(id)) return -50;
+        return (memory.suspicion.get(id) ?? 0) + random();
+      });
+      return { t: 'decision', decision: { kind: 'hunterShot', target: best } };
     }
     if (decision.kind === 'bomberBlast') {
-      return { t: 'decision', decision: { kind: 'bomberBlast', target: pick(random, decision.options) } };
+      const target = scoreMax(random, decision.options, (id) => (view.players.find((p) => p.id === id)?.lover ? -50 : random()));
+      return { t: 'decision', decision: { kind: 'bomberBlast', target } };
     }
-    return { t: 'decision', decision: { kind: 'judgeVeto', veto: random() < 0.5 } };
+    // Судья отменяет казнь, если приговорён проверенный мирный или возлюбленный
+    const condemned = decision.condemned;
+    const isAlly =
+      condemned !== null &&
+      !memory.knownMafia.has(condemned) &&
+      (memory.knownClean.has(condemned) || Boolean(view.players.find((p) => p.id === condemned)?.lover));
+    return { t: 'decision', decision: { kind: 'judgeVeto', veto: isAlly } };
   }
 
   if (!view.you || !view.you.alive) return null;
 
   if (game.stage === 'night' && view.night) {
-    const { options, submitted } = view.night;
-    if (!options) return null;
+    const { options: nightOpts, submitted } = view.night;
+    if (!nightOpts) return null;
     // мафия иногда переговаривается в ночном чате (не чаще раза за ночь)
-    if (view.you.team === 'black' && memory.chatRound !== view.round && random() < 0.5) {
+    if (view.you.team === 'black' && memory.chatRound !== view.round && random() < 0.35) {
       memory.chatRound = view.round;
       return { t: 'chat', text: pick(random, CHAT_LINES) };
     }
-    if (options.abilities.length > 0 && submitted.ability === undefined) {
-      if (random() < 0.85) {
-        const option = pick(random, options.abilities);
-        const targets = shuffled(random, option.candidates).slice(0, option.targets);
-        return { t: 'night', action: { kind: 'ability', ability: option.id, targets } };
-      }
-      return { t: 'night', action: { kind: 'pass' } };
+    if (nightOpts.abilities.length > 0 && submitted.ability === undefined) {
+      return pickAbilityMove(game, memory, random, nightOpts.abilities);
     }
-    if (options.mafiaVote && submitted.mafiaVote === undefined) {
-      const target = random() < 0.9 && options.mafiaVote.candidates.length > 0 ? pick(random, options.mafiaVote.candidates) : null;
-      return { t: 'night', action: { kind: 'mafiaVote', target } };
+    if (nightOpts.mafiaVote && submitted.mafiaVote === undefined) {
+      return { t: 'night', action: { kind: 'mafiaVote', target: pickMafiaVote(game, memory, random, nightOpts.mafiaVote.candidates) } };
     }
     // «пустой» ход: делать нечего, но ход сделать нужно
-    if (options.abilities.length === 0 && !options.mafiaVote && submitted.ability === undefined) {
+    if (nightOpts.abilities.length === 0 && !nightOpts.mafiaVote && submitted.ability === undefined) {
       return { t: 'night', action: { kind: 'pass' } };
     }
     return null;
@@ -124,8 +546,7 @@ export function botMove(
     const pool = (view.day.candidates ?? view.players.filter((p) => p.alive).map((p) => p.id)).filter(
       (id) => id !== view.you?.id,
     );
-    const target = pool.length > 0 && random() < 0.85 ? pick(random, pool) : null;
-    return { t: 'vote', target };
+    return { t: 'vote', target: pickDayVote(game, memory, random, pool) };
   }
   return null;
 }
