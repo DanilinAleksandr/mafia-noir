@@ -343,7 +343,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
           onClick={hide}
           className="h-14 flex-1 rounded-2xl bg-gradient-to-b from-gold-300 to-gold-500 font-semibold text-ink shadow-[0_8px_24px_-10px_rgb(212_173_79/0.7)] active:scale-[0.98]"
         >
-          Положить на стол
+          Я ознакомился с ролью
         </button>
       </div>
     </div>
