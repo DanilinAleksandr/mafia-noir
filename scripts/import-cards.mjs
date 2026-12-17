@@ -52,6 +52,14 @@ const DEFAULT_SOURCES = {
   jester: 'd:\\Mafia_cards\\Gemini_Generated_Image_pe1jtqpe1jtqpe1j.jfif',
   survivor: 'd:\\Mafia_cards\\Gemini_Generated_Image_vk3pc2vk3pc2vk3p.jfif',
   bomber: 'd:\\Mafia_cards\\Gemini_Generated_Image_gd40tmgd40tmgd40.jfif',
+  magician:
+    'C:\\Users\\Александр\\.gemini\\antigravity\\brain\\b05d91f8-f9a4-4b1a-b057-a5d91361f340\\.user_uploaded\\media_1797527889776_1ab4f86e.jpg',
+  sniper:
+    'C:\\Users\\Александр\\.gemini\\antigravity\\brain\\b05d91f8-f9a4-4b1a-b057-a5d91361f340\\.user_uploaded\\media_1797527524772_970ac46b.jpg',
+  poisoner:
+    'C:\\Users\\Александр\\.gemini\\antigravity\\brain\\b05d91f8-f9a4-4b1a-b057-a5d91361f340\\.user_uploaded\\media_1797527524757_c6f10ff6.jpg',
+  arsonist:
+    'C:\\Users\\Александр\\.gemini\\antigravity\\brain\\b05d91f8-f9a4-4b1a-b057-a5d91361f340\\.user_uploaded\\media_1797527524751_03a6edb2.jpg',
   back: 'd:\\Mafia_cards\\Gemini_Generated_Image_f34c3ef34c3ef34c.jfif',
 };
 
