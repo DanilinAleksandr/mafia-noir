@@ -5,26 +5,16 @@
  * TableSeats — опциональная раскладка карт по кругу (оставлена для совместимости).
  */
 import type { PlayerId, ViewPlayer } from '@mafia/engine';
-import { createContext, type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
-import lampOffUrl from '../assets/table/lamp-off.mp4';
-import lampOnUrl from '../assets/table/lamp-on.mp4';
-import tableDayUrl from '../assets/table/table-day.webp';
-import tableNightUrl from '../assets/table/table-night.webp';
+import { createContext, type MutableRefObject, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { roleName } from '../i18n';
 import { usePrefs } from '../settings/prefs';
 import { IconCheck } from './icons';
 import { CardBack, CardFace } from './RoleCard';
+import { TableThemeContext, applyVideoDuration, pickRandom } from './tableThemes';
 import { cx } from './ui';
 
 /** Показывает вложенным сценам (`DeckScene`, `TableMorningScene`), что общий `TableBackdrop` уже смонтирован экраном. */
 export const TableBackdropOwnedContext = createContext(false);
-
-const LAMP_OFF_VIDEOS = [lampOffUrl];
-const LAMP_ON_VIDEOS = [lampOnUrl];
-
-function pickRandom(urls: readonly string[]): string {
-  return urls[Math.floor(Math.random() * urls.length)] ?? urls[0]!;
-}
 
 export function TableBackdrop({
   lit,
@@ -45,6 +35,7 @@ export function TableBackdrop({
   skipRef?: MutableRefObject<(() => void) | null>;
 }) {
   const prefs = usePrefs();
+  const theme = useContext(TableThemeContext);
   const prevLit = useRef(lit);
   const videoRef = useRef<HTMLVideoElement>(null);
   const onTransitionRef = useRef(onTransitionState);
@@ -67,11 +58,11 @@ export function TableBackdrop({
       return;
     }
     const nextKind = lit ? 'on' : 'off';
-    const nextUrl = pickRandom(lit ? LAMP_ON_VIDEOS : LAMP_OFF_VIDEOS);
+    const nextUrl = pickRandom(lit ? theme.lampOnVideos : theme.lampOffVideos);
     setVideoVisible(false);
     setVideoState({ kind: nextKind, url: nextUrl });
     onTransitionRef.current?.(nextKind);
-  }, [lit, transition, prefs.reduceMotion, finishTransition]);
+  }, [lit, transition, prefs.reduceMotion, finishTransition, theme]);
 
   useEffect(() => {
     if (skipRef) skipRef.current = videoState ? finishTransition : null;
@@ -84,37 +75,39 @@ export function TableBackdrop({
     }
 
     video.currentTime = 0;
+    applyVideoDuration(video, prefs.videoDuration);
     const attempt = video.play();
-    if (attempt && typeof attempt.catch === 'function') {
-      attempt.catch(() => {
-        // политика автозапуска без жеста: повторяем без звука, чтобы анимация точно прошла
-        video.muted = true;
-        const retry = video.play();
-        if (retry && typeof retry.catch === 'function') {
-          retry.catch(() => finishTransition());
-        }
-      });
+    if (!attempt || typeof attempt.catch !== 'function') {
+      finishTransition();
+      return;
     }
+    attempt.catch(() => {
+      // политика автозапуска без жеста: повторяем без звука, чтобы анимация точно прошла
+      video.muted = true;
+      const retry = video.play();
+      if (retry && typeof retry.catch === 'function') retry.catch(() => finishTransition());
+      else finishTransition();
+    });
 
-    const fallback = window.setTimeout(finishTransition, 4600);
+    const fallback = window.setTimeout(finishTransition, Math.round(prefs.videoDuration * 1000) + 1200);
     return () => {
       window.clearTimeout(fallback);
       if (skipRef) skipRef.current = null;
     };
-  }, [videoState, finishTransition, skipRef]);
+  }, [videoState, finishTransition, skipRef, prefs.videoDuration]);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-black" aria-hidden>
       <div className="relative mx-auto h-full w-full max-w-[540px] overflow-hidden">
         <img
-          src={tableNightUrl}
+          src={theme.nightImage}
           alt=""
           className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500"
           style={{ opacity: lit ? 0 : 1 }}
           draggable={false}
         />
         <img
-          src={tableDayUrl}
+          src={theme.dayImage}
           alt=""
           className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500"
           style={{ opacity: lit ? 1 : 0 }}
@@ -128,10 +121,12 @@ export function TableBackdrop({
             playsInline
             preload="auto"
             muted={!prefs.sound}
+            onLoadedMetadata={(e) => applyVideoDuration(e.currentTarget, prefs.videoDuration)}
             onPlaying={() => setVideoVisible(true)}
             onTimeUpdate={(e) => {
               const el = e.currentTarget;
-              if (Number.isFinite(el.duration) && el.duration > 0 && el.currentTime >= el.duration - 0.35) {
+              const fadeWindow = 0.32 * (el.playbackRate || 1);
+              if (Number.isFinite(el.duration) && el.duration > 0 && el.currentTime >= el.duration - fadeWindow) {
                 setVideoVisible(false);
               }
             }}

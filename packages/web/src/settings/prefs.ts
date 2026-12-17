@@ -6,6 +6,9 @@
  */
 import { useSyncExternalStore } from 'react';
 
+export type VideoDuration = 2 | 3 | 4;
+export type TableThemePref = 'auto' | 'granite' | 'casino';
+
 export interface Prefs {
   sound: boolean;
   vibration: boolean;
@@ -15,6 +18,14 @@ export interface Prefs {
   softEffects: boolean;
   /** Сразу открывать свою карту без плавного подъёма со стола. */
   quickPeek: boolean;
+  /** Длительность видео-переходов (смена света и взятие/укладка карты), с. */
+  videoDuration: VideoDuration;
+  /** Локация стола: случайная на каждую партию или фиксированная. */
+  tableTheme: TableThemePref;
+  /** Показывать видео вытягивания карты со стола в начале партии. */
+  pickupAnim: boolean;
+  /** Показывать видео обратной укладки карты на стол. */
+  putdownAnim: boolean;
 }
 
 /** Уровень эффектов: full — всё; lite — меньше частиц, без размытия; reduced — только простые переходы. */
@@ -31,7 +42,17 @@ function systemReducedMotion(): boolean {
 }
 
 function defaults(): Prefs {
-  return { sound: true, vibration: true, reduceMotion: systemReducedMotion(), softEffects: false, quickPeek: false };
+  return {
+    sound: true,
+    vibration: true,
+    reduceMotion: systemReducedMotion(),
+    softEffects: false,
+    quickPeek: false,
+    videoDuration: 2,
+    tableTheme: 'auto',
+    pickupAnim: true,
+    putdownAnim: true,
+  };
 }
 
 function load(): Prefs {
