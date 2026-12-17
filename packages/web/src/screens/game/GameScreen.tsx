@@ -114,43 +114,45 @@ function PlayerGame() {
         />
         <div className="pointer-events-none relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col px-4">
           <header
-            className={`safe-top sticky top-0 z-20 -mx-4 bg-gradient-to-b from-black/80 via-black/45 to-transparent px-3 pb-2 transition-opacity duration-200 ${
+            className={`safe-top relative z-20 -mx-4 bg-gradient-to-b from-black/75 via-black/35 to-transparent px-3 pb-2 transition-opacity duration-200 ${
               sceneOpen || hideForLamp ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'
             }`}
           >
-          <div className="flex items-center gap-1">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="text-phase-accent">{phase === 'night' ? <IconMoon /> : <IconSun />}</span>
-              <div className="min-w-0">
-                <div className="truncate font-display text-xl leading-tight" data-testid="stage-title">
+            <div className="flex items-center gap-1">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="text-phase-accent">{phase === 'night' ? <IconMoon /> : <IconSun />}</span>
+                <span className="sr-only" data-testid="stage-title">
                   {game.stage === 'decision' && view.decision ? 'Ваше решение' : t.stages[game.stage]}
-                </div>
-                <div className="text-[11px] tracking-[0.16em] text-muted uppercase">{t.game.round(view.round)}</div>
+                </span>
+                <span className="text-xs font-semibold tracking-[0.16em] text-muted uppercase">{t.game.round(view.round)}</span>
               </div>
+              {/* блокнот — у всех: у чёрных за ним чат команды, у остальных заметки */}
+              {you && game.stage !== 'ended' ? (
+                <IconButton label={t.game.notebook.title} onClick={() => openSheet('chat')}>
+                  <IconChat />
+                </IconButton>
+              ) : null}
+              <IconButton label={t.game.journal} onClick={() => openSheet('journal')}>
+                <IconScroll />
+              </IconButton>
+              <IconButton label={t.game.reference} onClick={() => openSheet('roles')}>
+                <IconBook />
+              </IconButton>
+              <IconButton label="Эффекты и звук" onClick={() => openSheet('prefs')}>
+                <IconCog />
+              </IconButton>
+              {isHost ? (
+                <IconButton label={t.game.hostMenu} onClick={() => openSheet('host')}>
+                  <IconCrown className="text-gold-300" />
+                </IconButton>
+              ) : null}
             </div>
-            <Countdown deadline={game.deadline} clockOffset={state.clockOffset} />
-            {/* блокнот — у всех: у чёрных за ним чат команды, у остальных заметки */}
-            {you && game.stage !== 'ended' ? (
-              <IconButton label={t.game.notebook.title} onClick={() => openSheet('chat')}>
-                <IconChat />
-              </IconButton>
+            {game.deadline !== null ? (
+              <div className="mt-1 flex justify-center">
+                <Countdown deadline={game.deadline} clockOffset={state.clockOffset} />
+              </div>
             ) : null}
-            <IconButton label={t.game.journal} onClick={() => openSheet('journal')}>
-              <IconScroll />
-            </IconButton>
-            <IconButton label={t.game.reference} onClick={() => openSheet('roles')}>
-              <IconBook />
-            </IconButton>
-            <IconButton label="Эффекты и звук" onClick={() => openSheet('prefs')}>
-              <IconCog />
-            </IconButton>
-            {isHost ? (
-              <IconButton label={t.game.hostMenu} onClick={() => openSheet('host')}>
-                <IconCrown className="text-gold-300" />
-              </IconButton>
-            ) : null}
-          </div>
-        </header>
+          </header>
 
         {you && !you.alive && game.stage !== 'ended' && !sceneOpen && !hideForLamp ? (
           <div className="pointer-events-auto relative z-10 mt-1 rounded-2xl border border-white/10 bg-black/55 px-4 py-3 text-center backdrop-blur-sm" data-testid="spectator">
@@ -166,13 +168,12 @@ function PlayerGame() {
               : 'pointer-events-auto opacity-100'
           }`}
         >
-          <AnimatePresence mode="wait">
+          <AnimatePresence>
             <motion.div
-              key={`${game.stage}-${game.step}`}
-              initial={{ opacity: 0, y: 12 }}
+              key={game.stage}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.3 }}
+              transition={{ duration: 0.18 }}
               className="flex flex-1 flex-col"
             >
               <StagePanel isHost={isHost} />
