@@ -105,23 +105,26 @@ export default function TableMorningScene({ presentation, view, name, display, q
     <div ref={root} data-scene="morning" data-testid="night-report" className="fixed inset-0 z-30 overflow-y-auto select-none">
       {!backdropOwned ? <TableBackdrop lit transition={false} dim /> : <div className="pointer-events-none fixed inset-0 bg-black/45" aria-hidden />}
       {showCinema ? (
-        <div
-          className="safe-top safe-bottom relative z-20 mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-between px-4 py-8"
-          onClick={() => setCinemaDone(true)}
-        >
-          <p className="text-[11px] font-bold tracking-[0.28em] text-gold-300/80 uppercase">
-            {t.log.night(plan.round)}
-          </p>
-          <CardCinemaScene
-            effect={cinemaTarget.effect}
-            role={view.you!.role}
-            team={view.you!.team}
-            hintText={cinemaTarget.hint}
-            onComplete={() => setCinemaDone(true)}
-          />
-          <Button tone="quiet" size="sm" onClick={() => setCinemaDone(true)}>
-            Дальше
-          </Button>
+        <div className="relative min-h-dvh w-full">
+          <div className="absolute inset-0 z-10">
+            <CardCinemaScene
+              effect={cinemaTarget.effect}
+              role={view.you!.role}
+              team={view.you!.team}
+              hintText={cinemaTarget.hint}
+              onComplete={() => setCinemaDone(true)}
+            />
+          </div>
+          <div className="pointer-events-none relative z-20 mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between">
+            <p className="safe-top bg-gradient-to-b from-black/80 to-transparent px-4 pt-5 pb-8 text-center text-[11px] font-bold tracking-[0.28em] text-gold-300/80 uppercase">
+              {t.log.night(plan.round)}
+            </p>
+            <div className="safe-bottom pointer-events-auto flex justify-center bg-gradient-to-t from-black/85 to-transparent px-4 pt-8 pb-5">
+              <Button tone="quiet" size="sm" onClick={() => setCinemaDone(true)}>
+                Дальше
+              </Button>
+            </div>
+          </div>
         </div>
       ) : (
       <div className="safe-top safe-bottom relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between px-4 py-6">
