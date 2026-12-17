@@ -146,6 +146,15 @@ export class Presenter {
     if (done) this.onDone(done);
   }
 
+  private digestContext(input: PresenterInput) {
+    const view = input.game.view;
+    return {
+      myTeam: view.you?.team ?? null,
+      rules: view.rules,
+      blackIds: new Set(view.players.filter((p) => p.team === 'black').map((p) => p.id)),
+    };
+  }
+
   private nightReport(input: PresenterInput, me: PlayerId | null, step: number | null): Draft {
     const events = segment(input.events, 'nightStarted');
     const round = events.find((e) => e.phase === 'night')?.round ?? input.game.view.round;
@@ -153,14 +162,19 @@ export class Presenter {
       kind: 'nightReport',
       round,
       step,
-      report: digest(events, { me, scenes: scenesOfRound(input.scenes, round), night: true }),
+      report: digest(events, {
+        me,
+        scenes: scenesOfRound(input.scenes, round),
+        night: true,
+        ...this.digestContext(input),
+      }),
     };
   }
 
   private verdict(input: PresenterInput, me: PlayerId | null, step: number | null): Draft {
     const events = segment(input.events, 'dayStarted');
     const round = events[0]?.round ?? Math.max(1, input.game.view.round - 1);
-    return { kind: 'verdict', round, step, report: digest(events, { me }) };
+    return { kind: 'verdict', round, step, report: digest(events, { me, ...this.digestContext(input) }) };
   }
 
   private push(draft: Draft): void {

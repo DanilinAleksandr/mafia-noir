@@ -11,7 +11,9 @@ import type {
   GameResult,
   PlayerId,
   RoleId,
+  Rules,
   SaveKind,
+  Team,
   ViewEvent,
 } from '@mafia/engine';
 import type { Scene } from '@mafia/protocol';
@@ -44,12 +46,12 @@ export type Beat =
       stage: 'vote' | 'revote';
       tally: Record<PlayerId, number>;
       abstained: number;
-      outcome: 'condemned' | 'tie' | 'noVotes';
+      outcome: 'condemned' | 'tie' | 'noVotes' | 'abstained';
       leaders: PlayerId[];
     }
   | { kind: 'ballots'; ballots: Record<PlayerId, PlayerId | null> }
   | { kind: 'revote'; candidates: PlayerId[] }
-  | { kind: 'noExecution'; reason: 'noVotes' | 'tie' }
+  | { kind: 'noExecution'; reason: 'noVotes' | 'tie' | 'abstained' }
   | { kind: 'prevented'; target: PlayerId }
   | { kind: 'cancelled'; target: PlayerId }
   | { kind: 'personalWin'; player: PlayerId; role: RoleId | null }
@@ -100,9 +102,17 @@ export function lastPhaseMarker(events: readonly ViewEvent[]): 'nightStarted' | 
  */
 export function digest(
   events: readonly ViewEvent[],
-  options: { me: PlayerId | null; scenes?: readonly Scene[]; night?: boolean },
+  options: {
+    me: PlayerId | null;
+    scenes?: readonly Scene[];
+    night?: boolean;
+    myTeam?: Team | null;
+    rules?: Rules;
+    blackIds?: ReadonlySet<PlayerId>;
+  },
 ): Report {
-  const { me, scenes = [], night = false } = options;
+  const { me, scenes = [], night = false, myTeam, rules, blackIds } = options;
+  const isBlack = myTeam === 'black';
   const pub: Beat[] = [];
   const priv: Beat[] = [];
   const deaths = new Map<PlayerId, Extract<Beat, { kind: 'death' }>>();
@@ -112,18 +122,23 @@ export function digest(
       case 'death': {
         const player = event.targets[0];
         if (!player) break;
+        const showCause = !rules || event.data.cause === 'execution' || rules.revealDeathCause;
+        const showBy =
+          !event.redacted &&
+          (me === null || myTeam === undefined || event.actors.includes(me) || (isBlack && event.data.cause === 'mafiaKill'));
         const beat: Extract<Beat, { kind: 'death' }> = {
           kind: 'death',
           player,
-          cause: event.data.cause ?? null,
+          cause: showCause ? (event.data.cause ?? null) : null,
           role: null,
-          by: event.redacted ? [] : event.actors,
+          by: showBy ? event.actors : [],
         };
         deaths.set(player, beat);
         pub.push(beat);
         break;
       }
       case 'roleRevealed': {
+        if (rules && !rules.revealRoleOnDeath) break;
         const player = event.targets[0];
         const role = event.data.role;
         if (!player || !role) break;
@@ -141,7 +156,7 @@ export function digest(
           mine,
         };
         if (mine) priv.push(beat);
-        else pub.push({ kind: 'saved', target: null, by: null, mine: false });
+        else if (!rules || rules.announceSaves) pub.push({ kind: 'saved', target: null, by: null, mine: false });
         break;
       }
       case 'silenced': {
@@ -150,8 +165,13 @@ export function digest(
         break;
       }
       case 'blocked':
-        if (event.redacted) priv.push({ kind: 'blockedMe' });
-        else if (event.targets[0]) priv.push({ kind: 'myAction', ability: 'block', targets: event.targets });
+        if (me === null) {
+          if (!event.redacted && event.targets[0]) priv.push({ kind: 'myAction', ability: 'block', targets: event.targets });
+        } else if (event.targets.includes(me) || (event.redacted && !event.actors.includes(me))) {
+          priv.push({ kind: 'blockedMe' });
+        } else if (!event.redacted && event.actors.includes(me) && event.targets[0]) {
+          priv.push({ kind: 'myAction', ability: 'block', targets: event.targets });
+        }
         break;
       case 'abilityUsed':
         // свой ход — напоминание «что вы сделали ночью» (блокировку описывает событие blocked)
@@ -160,11 +180,14 @@ export function digest(
         }
         break;
       case 'checked': {
+        if (me !== null && !event.actors.includes(me)) break;
         const target = event.targets[0];
         if (target && event.data.isMafia !== undefined) priv.push({ kind: 'checked', target, isMafia: event.data.isMafia });
         break;
       }
       case 'roleLearned': {
+        const fromBlackTeam = isBlack && (!blackIds || event.actors.some((a) => blackIds.has(a)));
+        if (me !== null && !event.actors.includes(me) && (myTeam !== undefined ? !fromBlackTeam : false)) break;
         const target = event.targets[0];
         if (target && event.data.role) {
           priv.push({ kind: 'roleLearned', target, role: event.data.role, byTeam: me !== null && !event.actors.includes(me) });
@@ -172,23 +195,29 @@ export function digest(
         break;
       }
       case 'visitorsSeen': {
+        if (me !== null && !event.actors.includes(me)) break;
         const target = event.targets[0];
         if (target) priv.push({ kind: 'visitors', target, visitors: event.data.visitors ?? [] });
         break;
       }
       case 'teamsCompared':
+        if (me !== null && !event.actors.includes(me)) break;
         if (event.data.sameTeam !== undefined) priv.push({ kind: 'compared', targets: event.targets, sameTeam: event.data.sameTeam });
         break;
       case 'loversLinked':
+        if (me !== null && !event.actors.includes(me) && !event.targets.includes(me)) break;
         priv.push({ kind: 'lovers', targets: event.targets });
         break;
       case 'mafiaTargetChosen':
+        if (me !== null && myTeam !== undefined && !isBlack) break;
         priv.push({ kind: 'mafiaTarget', target: event.targets[0] ?? null, decidedBy: event.data.decidedBy ?? null });
         break;
       case 'covered':
+        if (me !== null && myTeam !== undefined && !isBlack) break;
         if (event.targets[0]) priv.push({ kind: 'covered', target: event.targets[0] });
         break;
       case 'blessed':
+        if (me !== null && !event.actors.includes(me)) break;
         if (event.targets[0]) priv.push({ kind: 'blessedBy', target: event.targets[0] });
         break;
       case 'voteResult':
@@ -204,6 +233,7 @@ export function digest(
         }
         break;
       case 'ballotsRevealed':
+        if (rules && rules.votingMode === 'secret') break;
         if (event.data.ballots) pub.push({ kind: 'ballots', ballots: event.data.ballots });
         break;
       case 'revoteStarted':

@@ -435,13 +435,13 @@ export interface EventDataMap {
     /** Сумма голосов по кандидатам (с учётом двойного голоса Мэра). */
     tally: Record<PlayerId, number>;
     abstained: number;
-    outcome: 'condemned' | 'tie' | 'noVotes';
+    outcome: 'condemned' | 'tie' | 'noVotes' | 'abstained';
   };
   /** Кто за кого голосовал. В режиме secret не виден никому до конца игры. */
   ballotsRevealed: { ballots: Record<PlayerId, PlayerId | null> };
   /** targets: кандидаты переголосования. */
   revoteStarted: NoData;
-  noExecution: { reason: 'noVotes' | 'tie' };
+  noExecution: { reason: 'noVotes' | 'tie' | 'abstained' };
   /** actors: [Священник], targets: [приговорённый]. Все видят скрытный вид. */
   executionPrevented: { reason: 'blessing' };
   /** actors: [Судья], targets: [приговорённый]. Все видят скрытный вид. */

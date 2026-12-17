@@ -188,16 +188,16 @@ function votesWord(n: number): string {
 
 function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteResult' }>; view: ClientView; name: NameOf; index: number }) {
   const entries = Object.entries(beat.tally).sort((a, b) => b[1] - a[1]);
-  const cols = entries.length <= 4 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3';
   return (
     <motion.div custom={index} variants={item} initial="hidden" animate="show" className="rounded-2xl border border-white/10 bg-black/45 p-4 backdrop-blur-sm">
       <p className="mb-3 text-center text-xs font-bold tracking-[0.18em] text-gold-300 uppercase">
         {beat.stage === 'revote' ? t.game.day.revote : t.game.evening.tally}
       </p>
       {entries.length > 0 ? (
-        <div className={cx('grid gap-2.5', cols)}>
+        <div className="grid grid-cols-2 gap-2.5">
           {entries.map(([id, n], i) => {
             const leader = beat.leaders.includes(id);
+            const spanLast = entries.length % 2 === 1 && i === entries.length - 1;
             return (
               <motion.div
                 key={id}
@@ -206,6 +206,7 @@ function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteR
                 transition={{ delay: 0.35 + i * 0.06, duration: 0.3 }}
                 className={cx(
                   'flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-center',
+                  spanLast && 'col-span-2',
                   leader
                     ? 'border-wine-300/65 bg-wine-950/45 shadow-[0_0_20px_-8px_rgba(240,138,143,0.6)]'
                     : 'border-white/10 bg-black/45',

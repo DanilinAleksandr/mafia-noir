@@ -76,18 +76,27 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
   const completedRef = useRef(false);
   const pickupTimerRef = useRef<number | null>(null);
   const putdownTimerRef = useRef<number | null>(null);
+  const putdownFrameCleanupRef = useRef<(() => void) | null>(null);
 
-  const stopPickupVideo = useCallback(() => {
+  const pausePickupAtEnd = useCallback(() => {
     if (pickupTimerRef.current !== null) {
       window.clearTimeout(pickupTimerRef.current);
       pickupTimerRef.current = null;
     }
     const v = pickupVideoRef.current;
     if (v && typeof v.pause === 'function') v.pause();
-    setPickupActive(false);
   }, []);
 
+  const stopPickupVideo = useCallback(() => {
+    pausePickupAtEnd();
+    setPickupActive(false);
+  }, [pausePickupAtEnd]);
+
   const stopPutdownVideo = useCallback(() => {
+    if (putdownFrameCleanupRef.current) {
+      putdownFrameCleanupRef.current();
+      putdownFrameCleanupRef.current = null;
+    }
     if (putdownTimerRef.current !== null) {
       window.clearTimeout(putdownTimerRef.current);
       putdownTimerRef.current = null;
@@ -95,6 +104,16 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
     const v = putdownVideoRef.current;
     if (v && typeof v.pause === 'function') v.pause();
     setPutdownActive(false);
+  }, []);
+
+  const coverTableForReveal = useCallback(() => {
+    const pv = putdownVideoRef.current;
+    if (pv && pv.readyState >= 2) {
+      if (pv.currentTime !== 0) pv.currentTime = 0;
+      if (typeof pv.pause === 'function') pv.pause();
+      setPutdownActive(true);
+      setPickupActive(false);
+    }
   }, []);
 
   const finishPutdown = useCallback(() => {
@@ -105,18 +124,23 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
   }, [onComplete, stopPutdownVideo]);
 
   const finishVideoToFlip = useCallback(() => {
-    stopPickupVideo();
+    pausePickupAtEnd();
+    const pv = pickupVideoRef.current;
+    if (!prefs.pickupAnim || !pv || pv.readyState < 2) {
+      coverTableForReveal();
+    }
     const tl = timelineRef.current;
     if (tl && tl.time() < T.land) {
       tl.time(T.land);
       tl.play();
     }
-  }, [stopPickupVideo]);
+  }, [coverTableForReveal, pausePickupAtEnd, prefs.pickupAnim]);
 
   const startPickupVideo = useCallback(() => {
     const v = pickupVideoRef.current;
     if (!prefs.pickupAnim || reduced || !v || typeof v.play !== 'function') {
       stopPickupVideo();
+      coverTableForReveal();
       const tl = timelineRef.current;
       if (tl && tl.time() < T.land - 0.35) tl.time(T.land - 0.35);
       return;
@@ -138,7 +162,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
     });
     if (pickupTimerRef.current !== null) window.clearTimeout(pickupTimerRef.current);
     pickupTimerRef.current = window.setTimeout(finishVideoToFlip, Math.round(prefs.videoDuration * 1000) + 1200);
-  }, [finishVideoToFlip, prefs.pickupAnim, prefs.sound, prefs.videoDuration, reduced, stopPickupVideo]);
+  }, [coverTableForReveal, finishVideoToFlip, prefs.pickupAnim, prefs.sound, prefs.videoDuration, reduced, stopPickupVideo]);
 
   const startPutdownVideo = useCallback(() => {
     const v = putdownVideoRef.current;
@@ -147,9 +171,52 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
       return;
     }
     setPutdownActive(true);
-    v.currentTime = 0;
+    if (v.currentTime !== 0) v.currentTime = 0;
     v.muted = !prefs.sound;
     applyVideoDuration(v, prefs.videoDuration);
+
+    const handoffToVideo = () => {
+      if (putdownFrameCleanupRef.current) {
+        putdownFrameCleanupRef.current();
+        putdownFrameCleanupRef.current = null;
+      }
+      const flyer = root.current?.querySelectorAll('.dk-flyer');
+      if (flyer && flyer.length > 0) gsap.set(flyer, { autoAlpha: 0 });
+      setPickupActive(false);
+    };
+
+    type VideoWithFrameCb = HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: () => void) => number;
+      cancelVideoFrameCallback?: (handle: number) => void;
+    };
+    const vf = v as VideoWithFrameCb;
+    let frameHandle: number | null = null;
+    let rafHandle: number | null = null;
+    let done = false;
+    const onFirstFrame = () => {
+      if (done) return;
+      done = true;
+      handoffToVideo();
+    };
+    const onPlaying = () => {
+      rafHandle = window.requestAnimationFrame(onFirstFrame);
+    };
+    const safetyFrameTimer = window.setTimeout(onFirstFrame, 160);
+    if (typeof vf.requestVideoFrameCallback === 'function') {
+      frameHandle = vf.requestVideoFrameCallback(onFirstFrame);
+    } else {
+      v.addEventListener('playing', onPlaying, { once: true });
+    }
+    putdownFrameCleanupRef.current = () => {
+      done = true;
+      window.clearTimeout(safetyFrameTimer);
+      if (frameHandle !== null && typeof vf.cancelVideoFrameCallback === 'function') {
+        vf.cancelVideoFrameCallback(frameHandle);
+      }
+      v.removeEventListener('playing', onPlaying);
+      if (rafHandle !== null) window.cancelAnimationFrame(rafHandle);
+    };
+
     const p = v.play();
     if (!p || typeof p.catch !== 'function') {
       finishPutdown();
@@ -203,7 +270,8 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
       T.fly,
     );
     // Без видео плавно поднимаем 3D-карту сами в конце окна `[T.land - 0.35 .. T.land]`
-    tl.to('.dk-dim', { autoAlpha: 0.6, duration: 0.5, ease: 'power2.out' }, T.land - 0.5);
+    const dimOpacity = prefs.pickupAnim && !reduced ? 0.6 : 0.88;
+    tl.to('.dk-dim', { autoAlpha: dimOpacity, duration: 0.5, ease: 'power2.out' }, T.land - 0.5);
     if (reduced || !prefs.pickupAnim) {
       tl.set('.dk-flyer', { autoAlpha: 1 }, T.land - 0.34);
       tl.to('.dk-flyer', { x: 0, y: 0, scale: 1, rotationX: 0, duration: 0.34, ease: 'power2.out' }, T.land - 0.34);
@@ -257,6 +325,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
           tl.play(T.wait + 0.001);
         } else if (time < T.shown) {
           stopPickupVideo();
+          coverTableForReveal();
           tl.progress(1);
         }
       },
@@ -270,23 +339,26 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
   const hide = useCallback(() => {
     if (hiding.current) return;
     hiding.current = true;
-    stopPickupVideo();
+    pausePickupAtEnd();
     sfx.play('hide');
     vibrate('tap');
     const q = gsap.utils.selector(root);
     const pv = putdownVideoRef.current;
     const canPutdownVideo = prefs.putdownAnim && !reduced && Boolean(pv && typeof pv.play === 'function');
 
-    if (canPutdownVideo) {
+    if (canPutdownVideo && pv) {
+      if (pv.currentTime !== 0) pv.currentTime = 0;
+      if (typeof pv.pause === 'function') pv.pause();
+      setPutdownActive(true);
       const back = gsap.timeline();
       back.to(q('.dk-buttons, .dk-desc, .dk-letter, .dk-team, .dk-mate, .dk-title'), { autoAlpha: 0, duration: 0.16 }, 0);
       back.to(q('.dk-dim'), { autoAlpha: 0, duration: 0.24 }, 0.04);
       back.to(q('.dk-flipper'), { rotationY: 360, duration: 0.28, ease: 'power2.inOut' }, 0.04);
-      back.set(q('.dk-flyer'), { autoAlpha: 0 }, 0.3);
-      back.call(() => startPutdownVideo(), undefined, 0.3);
+      back.call(() => startPutdownVideo(), undefined, 0.28);
       return;
     }
 
+    stopPickupVideo();
     const restY = Math.round(size.h * 0.492) - centerY;
     const restScale = Math.round(size.h * 0.168) / cardW;
     const back = gsap.timeline({ onComplete: finishPutdown });
@@ -295,7 +367,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
     back.to(q('.dk-flipper'), { rotationY: 360, duration: reduced ? 0.18 : 0.38, ease: 'power2.inOut' }, 0.05);
     back.to(q('.dk-flyer'), { x: 0, y: restY, scale: restScale, rotationX: 52, duration: reduced ? 0.22 : 0.46, ease: 'power3.inOut' }, 0.12);
     back.to(root.current, { autoAlpha: 0, duration: 0.2 }, reduced ? 0.38 : 0.56);
-  }, [cardW, centerY, finishPutdown, prefs.putdownAnim, reduced, size.h, startPutdownVideo, stopPickupVideo]);
+  }, [cardW, centerY, finishPutdown, pausePickupAtEnd, prefs.putdownAnim, reduced, size.h, startPutdownVideo, stopPickupVideo]);
 
   if (!you) return null;
   return (
@@ -304,7 +376,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
 
       {/* Видео вытягивания карты со стола */}
       <div
-        className={`pointer-events-none fixed inset-0 overflow-hidden transition-opacity duration-200 ${
+        className={`pointer-events-none fixed inset-0 overflow-hidden ${
           pickupActive ? 'opacity-100' : 'opacity-0'
         }`}
       >
@@ -327,7 +399,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
 
       {/* Видео обратной укладки карты на стол */}
       <div
-        className={`pointer-events-none fixed inset-0 overflow-hidden transition-opacity duration-200 ${
+        className={`pointer-events-none fixed inset-0 overflow-hidden ${
           putdownActive ? 'opacity-100' : 'opacity-0'
         }`}
       >

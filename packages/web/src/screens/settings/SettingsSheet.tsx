@@ -5,15 +5,16 @@
  * сервер проверяет их и присылает итоговые настройки всем. Пока своих неотправленных правок нет,
  * черновик совпадает с тем, что прислал сервер.
  */
-import { DEFAULT_RULES, ROLES, ROLE_LIST, categoryOf, teamOf } from '@mafia/engine';
+import { ROLES, ROLE_LIST, categoryOf, teamOf } from '@mafia/engine';
 import type { Category, Quota, QuotaKey, RoleId, Rules } from '@mafia/engine';
-import { LIMITS, QUOTA_KEYS, applySettingsPatch } from '@mafia/protocol';
+import { LIMITS, QUOTA_KEYS, applySettingsPatch, defaultRoomSettings } from '@mafia/protocol';
 import type { DisplayMode, HostMode, RoomSettings, RoomSnapshot, SettingsPatch, TimerSettings } from '@mafia/protocol';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { RoleEmblem } from '../../components/RoleEmblem';
 import { IconX } from '../../components/icons';
 import { Button, Segmented, Sheet, Stepper, Toggle, cx } from '../../components/ui';
 import { t } from '../../i18n';
+import { type TableThemePref, setPrefs, usePrefs } from '../../settings/prefs';
 import { useRoomState, useStore } from '../../store/context';
 import { TEAM_CLASS } from '../../theme/tokens';
 import { BUILT_IN_SETS, type RoleSet, loadSavedSets, patchFromSet, saveSets, setFromSettings } from './presets';
@@ -150,6 +151,7 @@ export function SettingsSheet({ open, onClose, editable }: { open: boolean; onCl
         <ManualSection settings={draft} editable={editable} onChange={change} playerCount={playerCount} presetHidden={room.presetHidden} />
         <RulesSection rules={draft.rules} editable={editable} onChange={(rules) => change({ rules })} />
         <TimersSection timers={draft.timers} editable={editable} onChange={(timers) => change({ timers })} />
+        <TableThemeSection />
       </div>
     </Sheet>
   );
@@ -164,13 +166,7 @@ function sameRoles(set: RoleSet, settings: RoomSettings): boolean {
 }
 
 function defaultish(): RoomSettings {
-  return {
-    hostMode: 'player',
-    display: 'stealth',
-    timers: { night: null, discussion: null, day: null, decision: null },
-    rules: { ...DEFAULT_RULES },
-    composition: { roles: {}, quotas: {}, preset: null, minCiviliansShare: null },
-  };
+  return defaultRoomSettings();
 }
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -651,6 +647,24 @@ function TimersSection({
           );
         })}
       </ul>
+    </Section>
+  );
+}
+
+function TableThemeSection() {
+  const prefs = usePrefs();
+  return (
+    <Section title="Локация стола" hint="Личная настройка этого устройства (не зависит от хоста).">
+      <Segmented<TableThemePref>
+        label="Локация стола"
+        value={prefs.tableTheme}
+        onChange={(tableTheme) => setPrefs({ tableTheme })}
+        options={[
+          { value: 'auto', label: 'Случайная' },
+          { value: 'granite', label: 'Гранит' },
+          { value: 'casino', label: 'Казино' },
+        ]}
+      />
     </Section>
   );
 }

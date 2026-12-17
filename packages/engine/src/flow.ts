@@ -84,7 +84,7 @@ export function applyDeaths(ctx: Ctx, kills: Kill[]): void {
     let visibility: Visibility;
     if (kill.cause === 'mafiaKill') visibility = toTeam('black');
     else if (kill.killer) visibility = toPlayers(kill.killer);
-    else if (rules.revealDeathCause) visibility = ALL;
+    else if (kill.cause === 'execution' || rules.revealDeathCause) visibility = ALL;
     else visibility = toPlayers();
 
     emit(ctx, 'death', {
