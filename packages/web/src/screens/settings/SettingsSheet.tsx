@@ -10,7 +10,7 @@ import type { Category, Quota, QuotaKey, RoleId, Rules } from '@mafia/engine';
 import { LIMITS, QUOTA_KEYS, applySettingsPatch, defaultRoomSettings } from '@mafia/protocol';
 import type { DisplayMode, HostMode, RoomSettings, RoomSnapshot, SettingsPatch, TimerSettings } from '@mafia/protocol';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { RoleEmblem } from '../../components/RoleEmblem';
+import { RoleCard } from '../../components/RoleCard';
 import { IconX } from '../../components/icons';
 import { Button, Segmented, Sheet, Stepper, Toggle, cx } from '../../components/ui';
 import { t } from '../../i18n';
@@ -320,9 +320,9 @@ function RolesSection({
                   return (
                     <li key={r.id} className="py-1" data-testid={`role-${r.id}`}>
                       <div className="flex items-start gap-2.5">
-                        <span className={cx('mt-2.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border', TEAM_CLASS[team])}>
-                          <RoleEmblem role={r.id} size={17} />
-                        </span>
+                        <div className="mt-1.5 shrink-0">
+                          <RoleCard role={r.id} team={team} faceUp width={40} />
+                        </div>
                         <div className="min-w-0 flex-1">
                           <Toggle
                             checked={enabled}
@@ -334,7 +334,7 @@ function RolesSection({
                         </div>
                       </div>
                       {enabled ? (
-                        <div className="mb-1.5 ml-[42px] flex items-center justify-between text-xs text-muted">
+                        <div className="mb-1.5 ml-[50px] flex items-center justify-between text-xs text-muted">
                           <span>{t.settings.copies}</span>
                           <Stepper
                             label={`${t.settings.copies}: ${t.roles[r.id].name}`}
@@ -519,8 +519,13 @@ function ManualSection({
           </p>
           <ul className="divide-y divide-white/6 rounded-2xl border border-white/8 bg-black/20 px-3">
             {ROLE_LIST.map((r) => (
-              <li key={r.id} className="flex items-center justify-between py-1.5 text-sm">
-                <span className={cx((counts.get(r.id) ?? 0) === 0 && 'text-muted')}>{t.roles[r.id].name}</span>
+              <li key={r.id} className="flex items-center justify-between gap-2 py-1.5 text-sm">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="shrink-0">
+                    <RoleCard role={r.id} team={teamOf(r.id, settings.rules)} faceUp width={28} />
+                  </div>
+                  <span className={cx('truncate', (counts.get(r.id) ?? 0) === 0 && 'text-muted')}>{t.roles[r.id].name}</span>
+                </div>
                 <Stepper
                   label={`${t.settings.manual}: ${t.roles[r.id].name}`}
                   value={counts.get(r.id) ?? 0}
