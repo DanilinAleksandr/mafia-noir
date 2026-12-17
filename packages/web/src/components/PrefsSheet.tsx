@@ -1,8 +1,10 @@
 /**
  * Личные настройки устройства: звук, вибрация, скорость анимаций, локация стола.
  */
+import { useState } from 'react';
+import { CinemaPreview } from '../scenes/cinema/CinemaPreview';
 import { type TableThemePref, type VideoDuration, setPrefs, usePrefs, weakDevice } from '../settings/prefs';
-import { Sheet, Toggle, cx } from './ui';
+import { Button, Sheet, Toggle, cx } from './ui';
 
 const DURATIONS: readonly { value: VideoDuration; label: string }[] = [
   { value: 2, label: '2 с' },
@@ -62,8 +64,10 @@ function SegmentedRow<T extends string | number>({
 
 export function PrefsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const prefs = usePrefs();
+  const [cinemaOpen, setCinemaOpen] = useState(false);
   return (
-    <Sheet open={open} onClose={onClose} title="Эффекты и звук">
+    <>
+      <Sheet open={open} onClose={onClose} title="Эффекты и звук">
       <div className="divide-y divide-white/6 pb-2">
         <Toggle checked={prefs.sound} onChange={(sound) => setPrefs({ sound })} label="Звук" description="Звуки сцен: карты, выстрелы, печати." />
         <Toggle checked={prefs.vibration} onChange={(vibration) => setPrefs({ vibration })} label="Вибрация" description="Отклик на ключевых моментах и о новых записях в блокноте." />
@@ -112,7 +116,14 @@ export function PrefsSheet({ open, onClose }: { open: boolean; onClose: () => vo
           description="Сразу открывать свою карту без плавного подъёма со стола."
         />
       </div>
+      <div className="pt-2 pb-1">
+        <Button tone="quiet" block size="sm" onClick={() => setCinemaOpen(true)}>
+          Проверить эффекты кинорежима
+        </Button>
+      </div>
       {weakDevice() ? <p className="pb-3 text-xs text-muted">На этом устройстве эффекты автоматически облегчены.</p> : null}
     </Sheet>
+    {cinemaOpen ? <CinemaPreview onClose={() => setCinemaOpen(false)} /> : null}
+    </>
   );
 }
