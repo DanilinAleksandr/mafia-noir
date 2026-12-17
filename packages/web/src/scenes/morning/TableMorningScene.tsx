@@ -5,7 +5,7 @@
  */
 import type { PlayerId } from '@mafia/engine';
 import { teamOf } from '@mafia/engine';
-import { useContext, useMemo, useRef } from 'react';
+import { useContext, useMemo, useRef, useState } from 'react';
 import { TONE_CLASS } from '../../components/Journal';
 import { CardBack, RoleCard } from '../../components/RoleCard';
 import { TableBackdrop, TableBackdropOwnedContext } from '../../components/TableStage';
@@ -14,9 +14,35 @@ import { Button, Ornament, cx } from '../../components/ui';
 import { roleName, t } from '../../i18n';
 import { describeBeat } from '../../lib/describe';
 import type { Beat } from '../../presenter/digest';
+import { CardCinemaScene, type CinemaEffect } from '../cinema/CardCinemaScene';
 import type { SceneOf } from '../types';
 import { useSceneTimeline } from '../useSceneTimeline';
 import { morningPlan } from './plan';
+
+function personalCinemaEffect(
+  report: SceneOf<'nightReport'>['presentation']['report'],
+  me: PlayerId | null,
+): { effect: CinemaEffect; hint: string } | null {
+  if (!me) return null;
+  const myDeath = report.public.find((b): b is Extract<Beat, { kind: 'death' }> => b.kind === 'death' && b.player === me);
+  if (myDeath) {
+    if (myDeath.cause === 'maniacKill') return { effect: 'maniac', hint: 'Ночью к вам пришёл Маньяк…' };
+    if (myDeath.cause === 'delayedPoison' || myDeath.cause === 'witchPoison') return { effect: 'poisoner', hint: 'Смертельный яд подействовал…' };
+    if (myDeath.cause === 'arsonBurn') return { effect: 'arsonist', hint: 'Ваша карта вспыхнула в огне…' };
+    return { effect: 'mafia', hint: 'Этой ночью вас не стало…' };
+  }
+  const healed = report.private.find(
+    (b): b is Extract<Beat, { kind: 'scene' }> =>
+      b.kind === 'scene' && (b.scene.ability === 'heal' || b.scene.ability === 'potionHeal'),
+  );
+  if (healed) {
+    return {
+      effect: 'doctor',
+      hint: healed.scene.saved ? 'Вас вытащили с того света!' : 'Этой ночью вас лечили.',
+    };
+  }
+  return null;
+}
 
 export default function TableMorningScene({ presentation, view, name, display, quality, live, onComplete }: SceneOf<'nightReport'>) {
   const backdropOwned = useContext(TableBackdropOwnedContext);
@@ -24,6 +50,13 @@ export default function TableMorningScene({ presentation, view, name, display, q
   const me = view.you?.id ?? null;
   const reduced = quality === 'reduced';
   const report = presentation.report;
+
+  const cinemaTarget = useMemo(
+    () => (display === 'cinema' && !reduced && view.you ? personalCinemaEffect(report, me) : null),
+    [display, reduced, view.you, report, me],
+  );
+  const [cinemaDone, setCinemaDone] = useState(false);
+  const showCinema = cinemaTarget !== null && !cinemaDone && view.you !== null;
 
   const plan = useMemo(() => morningPlan(report, presentation.round, me, display), [report, presentation.round, me, display]);
 
@@ -47,6 +80,7 @@ export default function TableMorningScene({ presentation, view, name, display, q
   useSceneTimeline(
     root,
     (tl) => {
+      if (showCinema) return;
       if (reduced) {
         tl.set(['.tm-head', '.tm-body', '.tm-ready'], { autoAlpha: 1 }, 0);
         tl.set({}, {}, 0.15);
@@ -58,7 +92,7 @@ export default function TableMorningScene({ presentation, view, name, display, q
       tl.set({}, {}, 0.75);
       return { skip: () => tl.progress(1) };
     },
-    [reduced],
+    [reduced, showCinema],
   );
 
   const playerTeam = (id: PlayerId) => {
@@ -67,9 +101,29 @@ export default function TableMorningScene({ presentation, view, name, display, q
     return null;
   };
 
-  return (
+    return (
     <div ref={root} data-scene="morning" data-testid="night-report" className="fixed inset-0 z-30 overflow-y-auto select-none">
       {!backdropOwned ? <TableBackdrop lit transition={false} dim /> : <div className="pointer-events-none fixed inset-0 bg-black/45" aria-hidden />}
+      {showCinema ? (
+        <div
+          className="safe-top safe-bottom relative z-20 mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-between px-4 py-8"
+          onClick={() => setCinemaDone(true)}
+        >
+          <p className="text-[11px] font-bold tracking-[0.28em] text-gold-300/80 uppercase">
+            {t.log.night(plan.round)}
+          </p>
+          <CardCinemaScene
+            effect={cinemaTarget.effect}
+            role={view.you!.role}
+            team={view.you!.team}
+            hintText={cinemaTarget.hint}
+            onComplete={() => setCinemaDone(true)}
+          />
+          <Button tone="quiet" size="sm" onClick={() => setCinemaDone(true)}>
+            Дальше
+          </Button>
+        </div>
+      ) : (
       <div className="safe-top safe-bottom relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between px-4 py-6">
         <header className="tm-head text-center">
           <p className="text-[11px] font-bold tracking-[0.32em] text-gold-300/85 uppercase">
@@ -150,6 +204,7 @@ export default function TableMorningScene({ presentation, view, name, display, q
           </Button>
         </div>
       </div>
+      )}
     </div>
   );
 }

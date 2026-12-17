@@ -146,3 +146,9 @@ export const IconDoor = (p: IconProps) => (
     <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
   </svg>
 );
+export const IconRefresh = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M21 12a9 9 0 11-3-6.7L21 8" />
+    <path d="M21 3v5h-5" />
+  </svg>
+);
