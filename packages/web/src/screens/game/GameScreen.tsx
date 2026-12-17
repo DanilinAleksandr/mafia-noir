@@ -11,6 +11,7 @@ import { MyCardDock } from '../../components/MyCardDock';
 import { PrefsSheet } from '../../components/PrefsSheet';
 import { RoleReference } from '../../components/RoleReference';
 import { TableBackdrop, TableBackdropOwnedContext } from '../../components/TableStage';
+import { TableThemeContext, resolveTableTheme } from '../../components/tableThemes';
 import { IconBook, IconChat, IconCog, IconCrown, IconMoon, IconScroll, IconSun } from '../../components/icons';
 import { Button, IconButton, Sheet, Spinner, useConfirm } from '../../components/ui';
 import { t } from '../../i18n';
@@ -88,6 +89,9 @@ function PlayerGame() {
   };
 
   const teammates = view.players.filter((p) => p.team === 'black' && p.id !== you?.id && you?.team === 'black');
+  const [baseThemeSeed] = useState(() => Math.floor(Math.random() * 1000));
+  const gameStarts = state.events.filter((e) => e.type === 'gameStarted').length;
+  const tableTheme = resolveTableTheme(prefs.tableTheme, baseThemeSeed + gameStarts);
   const sceneOpen = state.presentation !== null;
   const isRoleReveal = state.presentation?.kind === 'roleReveal';
   const lit = isRoleReveal || phase !== 'night';
@@ -100,7 +104,8 @@ function PlayerGame() {
   const dimTable = sheet !== null || cardOpen || game.stage === 'ended' || (game.stage === 'night' && !isRoleReveal && !hideForLamp);
 
   return (
-    <TableBackdropOwnedContext.Provider value={true}>
+    <TableThemeContext.Provider value={tableTheme}>
+      <TableBackdropOwnedContext.Provider value={true}>
       <div data-phase={phase} className="relative min-h-dvh bg-black" data-stage={game.stage}>
         <TableBackdrop
           lit={lit}
@@ -234,6 +239,7 @@ function PlayerGame() {
       {confirmNode}
       </div>
     </TableBackdropOwnedContext.Provider>
+    </TableThemeContext.Provider>
   );
 }
 

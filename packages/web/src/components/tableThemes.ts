@@ -1,0 +1,82 @@
+/**
+ * Реестр локаций стола (Гранит и Казино) и утилиты для видео-переходов.
+ */
+import { createContext } from 'react';
+import granitePickupUrl from '../assets/table/card-pickup.mp4';
+import granitePutdownSpinUrl from '../assets/table/card-putdown-spin.mp4';
+import granitePutdownStraightUrl from '../assets/table/card-putdown-straight.mp4';
+import graniteLampOffUrl from '../assets/table/lamp-off.mp4';
+import graniteLampOnUrl from '../assets/table/lamp-on.mp4';
+import graniteDayUrl from '../assets/table/table-day.webp';
+import graniteNightUrl from '../assets/table/table-night.webp';
+import casinoPickupUrl from '../assets/table/casino/card-pickup.mp4';
+import casinoPutdownUrl from '../assets/table/casino/card-putdown.mp4';
+import casinoLampOffUrl from '../assets/table/casino/lamp-off.mp4';
+import casinoLampOnUrl from '../assets/table/casino/lamp-on.mp4';
+import casinoDayUrl from '../assets/table/casino/table-day.webp';
+import casinoNightUrl from '../assets/table/casino/table-night.webp';
+import type { TableThemePref, VideoDuration } from '../settings/prefs';
+
+export type TableThemeId = 'granite' | 'casino';
+
+export interface TableThemeAssets {
+  id: TableThemeId;
+  dayImage: string;
+  nightImage: string;
+  lampOffVideos: readonly string[];
+  lampOnVideos: readonly string[];
+  pickupVideos: readonly string[];
+  putdownVideos: readonly string[];
+}
+
+export const TABLE_THEMES: Record<TableThemeId, TableThemeAssets> = {
+  granite: {
+    id: 'granite',
+    dayImage: graniteDayUrl,
+    nightImage: graniteNightUrl,
+    lampOffVideos: [graniteLampOffUrl],
+    lampOnVideos: [graniteLampOnUrl],
+    pickupVideos: [granitePickupUrl],
+    putdownVideos: [granitePutdownStraightUrl, granitePutdownSpinUrl],
+  },
+  casino: {
+    id: 'casino',
+    dayImage: casinoDayUrl,
+    nightImage: casinoNightUrl,
+    lampOffVideos: [casinoLampOffUrl],
+    lampOnVideos: [casinoLampOnUrl],
+    pickupVideos: [casinoPickupUrl],
+    putdownVideos: [casinoPutdownUrl],
+  },
+};
+
+const THEME_IDS: readonly TableThemeId[] = ['granite', 'casino'];
+
+export const TableThemeContext = createContext<TableThemeAssets>(TABLE_THEMES.granite);
+
+export function pickRandom<T>(items: readonly T[]): T {
+  return items[Math.floor(Math.random() * items.length)] ?? items[0]!;
+}
+
+export function resolveTableTheme(pref: TableThemePref, seed: number): TableThemeAssets {
+  if (pref === 'granite' || pref === 'casino') return TABLE_THEMES[pref];
+  const id = THEME_IDS[Math.abs(seed) % THEME_IDS.length] ?? 'granite';
+  return TABLE_THEMES[id];
+}
+
+/**
+ * Подгоняет скорость воспроизведения `<video>` под выбранную пользователем длительность (2 / 3 / 4 с)
+ * и возвращает фактическое время проигрывания в секундах.
+ */
+export function applyVideoDuration(video: HTMLVideoElement, targetSec: VideoDuration): number {
+  const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 4;
+  const rate = Math.max(0.75, Math.min(2.6, dur / targetSec));
+  if (typeof video.playbackRate === 'number') {
+    try {
+      video.playbackRate = rate;
+    } catch {
+      // jsdom или среда без поддержки playbackRate
+    }
+  }
+  return dur / rate;
+}
