@@ -8,10 +8,10 @@
  */
 import type { PlayerId } from '@mafia/engine';
 import { gsap } from 'gsap';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HoloCard } from '../../components/HoloCard';
 import { CardBack, CardFace } from '../../components/RoleCard';
-import { TableBackdrop, TableSeats } from '../../components/TableStage';
+import { TableBackdrop, TableBackdropOwnedContext, TableSeats } from '../../components/TableStage';
 import { roleName, t } from '../../i18n';
 import { vibrate } from '../../settings/haptics';
 import { TEAM_PALETTE } from '../../theme/tokens';
@@ -34,6 +34,7 @@ const T = {
 };
 
 export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'roleReveal'>) {
+  const backdropOwned = useContext(TableBackdropOwnedContext);
   const you = view.you;
   const root = useRef<HTMLDivElement>(null);
   const [size] = useState(() => ({ w: Math.min(window.innerWidth, 480), h: window.innerHeight }));
@@ -52,8 +53,8 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
   const cardW = Math.round(cardH / 1.5);
   const centerY = TOP + cardH / 2;
   const titleTop = TOP + cardH + 10;
-  // центр сланцевого стола под светом лампы (~62% высоты экрана)
-  const tableCenterY = Math.round(size.h * 0.62);
+  // центр сланцевого стола под светом лампы (~63% высоты экрана)
+  const tableCenterY = Math.round(size.h * 0.63);
   const team = you?.team ?? 'red';
   const palette = TEAM_PALETTE[team];
   const roleTitle = you ? roleName(you.role) : '';
@@ -66,8 +67,8 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
     const startY = tableCenterY - centerY;
     const startScale = DECK_W / cardW;
 
-    // исходное положение: карта лежит на центре стола под углом 45°
-    tl.set('.dk-flyer', { x: 0, y: startY, scale: startScale, rotationX: 46, rotation: 0, autoAlpha: 0 }, 0);
+    // исходное положение: карта лежит на центре стола в одной плоскости с камнем
+    tl.set('.dk-flyer', { x: 0, y: startY, scale: startScale, rotationX: 58, rotation: 0, autoAlpha: 0 }, 0);
     tl.set('.dk-flipper', { rotationY: 0 }, 0);
     tl.set(['.dk-flash', '.dk-ring'], { autoAlpha: 0 }, 0);
     tl.set(['.dk-letter', '.dk-desc', '.dk-team', '.dk-buttons', '.dk-mate'], { autoAlpha: 0 }, 0);
@@ -175,12 +176,12 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
   if (!you) return null;
   return (
     <div ref={root} data-testid="role-reveal" data-scene="deck" className="fixed inset-0 z-30 overflow-hidden select-none">
-      <TableBackdrop lit transition={false} />
+      {!backdropOwned ? <TableBackdrop lit transition={false} /> : null}
       <div className="dk-dim pointer-events-none fixed inset-0 bg-black/75 opacity-0" />
 
       {/* игроки вокруг стола — видны сразу с картами на камне */}
-      <div className="dk-seats pointer-events-none fixed inset-x-0 top-[34%] h-[46%]">
-        <TableSeats players={view.players} me={you.id} showNames={false} className="h-full" />
+      <div className="dk-seats pointer-events-none fixed inset-0">
+        <TableSeats players={view.players} me={you.id} showNames={false} />
       </div>
 
       {/* мягкий ореол и вспышка раскрытия */}
@@ -202,7 +203,8 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
           marginLeft: -DECK_W / 2,
           width: DECK_W,
           height: DECK_W * 1.5,
-          transform: 'perspective(800px) rotateX(46deg)',
+          transform: 'perspective(800px) rotateX(58deg)',
+          boxShadow: '0 4px 10px rgba(0,0,0,0.92)',
         }}
       >
         {[2, 1].map((offset) => (
@@ -216,7 +218,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
         ))}
       </div>
 
-      <p className="dk-prompt pointer-events-none fixed inset-x-0 text-center" style={{ top: tableCenterY - 82 }}>
+      <p className="dk-prompt pointer-events-none fixed inset-x-0 text-center" style={{ top: tableCenterY + 52 }}>
         <span className="inline-flex animate-pulse items-center gap-2 rounded-full border border-gold-400/40 bg-black/75 px-4 py-1.5 text-sm font-medium text-gold-100 backdrop-blur-sm">
           Возьмите вашу карту
         </span>

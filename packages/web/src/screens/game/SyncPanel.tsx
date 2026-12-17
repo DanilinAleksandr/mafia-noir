@@ -33,11 +33,11 @@ export function SyncPanel({ isHost }: { isHost: boolean }) {
           block
           onClick={() => store.presenter.replay({ game, events: state.events, scenes: state.scenes })}
         >
-          {morning ? 'Итоги ночи' : 'Итоги дня'}
+          {morning ? 'Посмотреть итоги ночи' : 'Посмотреть итоги дня'}
         </Button>
         {isHost ? (
           <Button tone="quiet" block onClick={() => void store.advance()}>
-            {t.game.dontWait}
+            {morning ? 'Перейти к обсуждению' : 'Начать ночь сейчас'}
           </Button>
         ) : null}
       </div>

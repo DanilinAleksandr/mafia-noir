@@ -13,7 +13,7 @@ import { quality, usePrefs } from '../settings/prefs';
 import { useRoomState, useStore } from '../store/context';
 import { sceneClock } from '../scenes/clock';
 
-export function PresenterHost() {
+export function PresenterHost({ holdNightReport = false }: { holdNightReport?: boolean } = {}) {
   const store = useStore();
   const { presentation, game, room, memberId } = useRoomState();
   const name = useNames();
@@ -36,9 +36,10 @@ export function PresenterHost() {
   if (!game) return null;
   const Scene = presentation ? SCENES[presentation.kind] : null;
   const isHost = room?.hostId === memberId;
+  const visible = Boolean(presentation && Scene && !(holdNightReport && presentation.kind === 'nightReport'));
   return (
     <AnimatePresence mode="wait">
-      {presentation && Scene ? (
+      {visible && presentation && Scene ? (
         <motion.div
           key={presentation.id}
           initial={{ opacity: 0 }}

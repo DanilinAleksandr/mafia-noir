@@ -5,10 +5,10 @@
  */
 import type { PlayerId } from '@mafia/engine';
 import { teamOf } from '@mafia/engine';
-import { useMemo, useRef } from 'react';
+import { useContext, useMemo, useRef } from 'react';
 import { TONE_CLASS } from '../../components/Journal';
 import { CardBack, RoleCard } from '../../components/RoleCard';
-import { TableBackdrop } from '../../components/TableStage';
+import { TableBackdrop, TableBackdropOwnedContext } from '../../components/TableStage';
 import { Button, Panel, cx } from '../../components/ui';
 import { roleName, t } from '../../i18n';
 import { describeBeat } from '../../lib/describe';
@@ -18,6 +18,7 @@ import { useSceneTimeline } from '../useSceneTimeline';
 import { morningPlan } from './plan';
 
 export default function TableMorningScene({ presentation, view, name, display, quality, onComplete }: SceneOf<'nightReport'>) {
+  const backdropOwned = useContext(TableBackdropOwnedContext);
   const root = useRef<HTMLDivElement>(null);
   const me = view.you?.id ?? null;
   const reduced = quality === 'reduced';
@@ -67,7 +68,7 @@ export default function TableMorningScene({ presentation, view, name, display, q
 
   return (
     <div ref={root} data-scene="morning" data-testid="night-report" className="fixed inset-0 z-30 overflow-y-auto select-none">
-      <TableBackdrop lit transition={false} dim />
+      {!backdropOwned ? <TableBackdrop lit transition={false} dim /> : <div className="pointer-events-none fixed inset-0 bg-black/45" aria-hidden />}
       <div className="safe-top safe-bottom relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between px-4 py-6">
         <header className="tm-head text-center">
           <p className="text-[11px] font-bold tracking-[0.35em] text-gold-300/85 uppercase">{t.game.morning.title}</p>
