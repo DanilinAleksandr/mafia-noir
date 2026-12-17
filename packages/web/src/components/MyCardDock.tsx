@@ -1,11 +1,15 @@
 /**
- * Карта игрока на ближнем крае сланцевого стола.
+ * Кнопка «Моя карта» и кинематографичный просмотр своей роли по ходу игры.
  *
- * В покое лежит рубашкой вверх у нижнего края экрана; по нажатию плавно поднимается к центру,
- * выравнивается и переворачивается лицом к игроку (если не включён «Быстрый просмотр роли»).
+ * В обычном режиме при нажатии «Моя карта» проигрывается видео вытягивания карты с гранита
+ * (`card-pickup.mp4`, можно тапнуть для мгновенного пропуска), после чего `HoloCard`
+ * переворачивается лицом к игроку. При включённом «Быстром просмотре» или reduced-motion
+ * роль открывается сразу.
  */
 import type { RoleId, Team, ViewPlayer } from '@mafia/engine';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
+import cardPickupUrl from '../assets/table/card-pickup.mp4';
 import { roleName, t } from '../i18n';
 import { vibrate } from '../settings/haptics';
 import { usePrefs } from '../settings/prefs';
@@ -35,6 +39,40 @@ export function MyCardDock({
   const prefs = usePrefs();
   const fast = prefs.quickPeek || prefs.reduceMotion;
   const palette = TEAM_PALETTE[team];
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [stage, setStage] = useState<'video' | 'reveal'>('reveal');
+
+  useEffect(() => {
+    if (!open) {
+      setStage('reveal');
+      return;
+    }
+    if (fast) {
+      setStage('reveal');
+      return;
+    }
+    setStage('video');
+  }, [open, fast]);
+
+  useEffect(() => {
+    if (!open || stage !== 'video') return;
+    const v = videoRef.current;
+    if (!v || typeof v.play !== 'function') {
+      setStage('reveal');
+      return;
+    }
+    v.currentTime = 0;
+    const attempt = v.play();
+    if (attempt && typeof attempt.catch === 'function') {
+      attempt.catch(() => {
+        v.muted = true;
+        const retry = v.play();
+        if (retry && typeof retry.catch === 'function') retry.catch(() => setStage('reveal'));
+      });
+    }
+    const timer = window.setTimeout(() => setStage('reveal'), 4500);
+    return () => window.clearTimeout(timer);
+  }, [open, stage]);
 
   const openCard = () => {
     vibrate('tap');
@@ -48,40 +86,58 @@ export function MyCardDock({
   return (
     <>
       {!open ? (
-        <div className="safe-bottom fixed bottom-0 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center">
+        <div className="safe-bottom fixed bottom-4 left-1/2 z-20 -translate-x-1/2">
           <button
             type="button"
             data-testid="my-card-dock"
             aria-label={t.game.myRole}
             onClick={openCard}
-            className="group relative flex flex-col items-center outline-none focus-visible:ring-2 focus-visible:ring-gold-300"
+            className="flex items-center gap-2 rounded-full border border-gold-400/50 bg-black/85 px-5 py-2 text-xs font-semibold tracking-wider text-gold-200 uppercase shadow-[0_6px_22px_rgba(0,0,0,0.9)] backdrop-blur-sm transition outline-none hover:border-gold-300 active:scale-95 focus-visible:ring-2 focus-visible:ring-gold-300"
           >
-            <div
-              className="relative -mb-10 transition-transform duration-200 group-hover:-translate-y-1.5 group-active:scale-95"
-              style={{
-                width: 82,
-                height: 123,
-                transform: 'perspective(650px) rotateX(40deg)',
-                filter: 'drop-shadow(0 14px 20px rgba(0,0,0,0.9))',
-              }}
-            >
-              <CardBack width={82} />
-            </div>
-            <span className="relative z-10 rounded-full border border-gold-400/45 bg-black/85 px-3.5 py-1 text-xs font-semibold tracking-wide text-gold-200 shadow-[0_6px_18px_rgba(0,0,0,0.85)] backdrop-blur-sm transition group-hover:border-gold-300">
-              Моя карта
-            </span>
+            Моя карта
           </button>
         </div>
       ) : null}
 
       <AnimatePresence>
-        {open ? (
+        {open && stage === 'video' ? (
+          <motion.div
+            key="my-card-pickup-video"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setStage('reveal')}
+            className="fixed inset-0 z-40 overflow-hidden bg-black"
+            data-testid="my-card-video"
+          >
+            <div className="relative mx-auto h-full w-full max-w-[540px] overflow-hidden">
+              <video
+                ref={videoRef}
+                src={cardPickupUrl}
+                playsInline
+                preload="auto"
+                muted={!prefs.sound}
+                onEnded={() => setStage('reveal')}
+                onError={() => setStage('reveal')}
+                className="absolute inset-0 h-full w-full object-cover object-center"
+              />
+              <div className="absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-black to-transparent" />
+              <div className="absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-black to-transparent" />
+            </div>
+            <span className="pointer-events-none safe-bottom fixed inset-x-0 bottom-8 text-center text-[11px] uppercase tracking-[0.2em] text-paper/65">
+              Нажмите, чтобы пропустить
+            </span>
+          </motion.div>
+        ) : null}
+
+        {open && stage === 'reveal' ? (
           <motion.div
             key="my-card-peek"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: fast ? 0.16 : 0.28 }}
+            transition={{ duration: fast ? 0.16 : 0.24 }}
             onClick={closeCard}
             className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-black/75 px-5 py-8 backdrop-blur-[3px]"
             data-testid="my-card-peek"
@@ -89,19 +145,19 @@ export function MyCardDock({
             <motion.div
               onClick={(e) => e.stopPropagation()}
               className="flex flex-col items-center text-center"
-              initial={fast ? { opacity: 0, scale: 0.94, y: 16 } : { opacity: 0.4, y: 270, scale: 0.38 }}
+              initial={fast ? { opacity: 0, scale: 0.94, y: 16 } : { opacity: 0.85, y: 0, scale: 1.02 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={fast ? { opacity: 0, scale: 0.94, y: 16 } : { opacity: 0, y: 270, scale: 0.38 }}
-              transition={fast ? { duration: 0.18 } : { duration: 0.56, ease: [0.22, 0.8, 0.2, 1] }}
+              exit={fast ? { opacity: 0, scale: 0.94, y: 16 } : { opacity: 0, y: 120, scale: 0.55 }}
+              transition={fast ? { duration: 0.18 } : { duration: 0.35, ease: [0.22, 0.8, 0.2, 1] }}
               style={{ perspective: 1100 }}
             >
               <motion.div
                 className="relative"
                 style={{ width: CARD_W, height: CARD_H, transformStyle: 'preserve-3d' }}
-                initial={{ rotateX: fast ? 0 : 42, rotateY: fast ? 180 : 0 }}
-                animate={{ rotateX: 0, rotateY: 180 }}
-                exit={{ rotateX: fast ? 0 : 42, rotateY: 0 }}
-                transition={fast ? { duration: 0.18 } : { duration: 0.58, ease: [0.22, 0.8, 0.2, 1] }}
+                initial={{ rotateY: fast ? 180 : 0 }}
+                animate={{ rotateY: 180 }}
+                exit={{ rotateY: 0 }}
+                transition={fast ? { duration: 0.18 } : { duration: 0.52, ease: [0.22, 0.8, 0.2, 1] }}
               >
                 <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden' }}>
                   <CardBack width={CARD_W} />
@@ -117,7 +173,7 @@ export function MyCardDock({
                 className="mt-4 max-w-xs"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: fast ? 0.04 : 0.25, duration: 0.28 }}
+                transition={{ delay: fast ? 0.04 : 0.2, duration: 0.28 }}
               >
                 <p className="text-[11px] font-bold tracking-[0.28em] uppercase" style={{ color: palette.trim }}>
                   {t.teams[team].name} · {t.teams[team].plural}
