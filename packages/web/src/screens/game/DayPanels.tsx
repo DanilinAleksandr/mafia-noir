@@ -56,28 +56,16 @@ function Table({ players, me, marks }: { players: ViewPlayer[]; me: PlayerId | n
 export function DiscussionPanel({ isHost }: { isHost: boolean }) {
   const store = useStore();
   const { game } = useRoomState();
-  const [showList, setShowList] = useState(true);
   const view = game!.view;
   return (
     <div className="space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex-1 text-center">
-          <DayTitle subtitle={t.game.day.discussionHint} />
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowList((v) => !v)}
-          className="mt-1 shrink-0 rounded-full border border-white/15 bg-black/60 px-2.5 py-1 text-[11px] font-medium text-muted hover:text-paper"
-        >
-          {showList ? 'Скрыть' : 'Игроки'}
-        </button>
-      </div>
+      <DayTitle subtitle={t.game.day.discussionHint} />
       {view.you?.alive && view.you.silenced ? (
         <div className="flex items-center gap-3 rounded-2xl border border-wine-400/40 bg-wine-700/30 px-4 py-3 text-sm" data-testid="silenced-me">
           <IconMute size={20} className="shrink-0" /> {t.game.day.silencedYou}
         </div>
       ) : null}
-      {showList ? <Table players={view.players} me={view.you?.id ?? null} /> : null}
+      <Table players={view.players} me={view.you?.id ?? null} />
       {isHost ? (
         <div className="safe-bottom fixed inset-x-0 bottom-16 z-10 mx-auto max-w-md px-4">
           <Button block size="lg" onClick={() => void store.advance()} data-testid="start-vote">
