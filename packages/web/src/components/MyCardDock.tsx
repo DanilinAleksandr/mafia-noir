@@ -12,7 +12,6 @@ import { usePrefs } from '../settings/prefs';
 import { TEAM_PALETTE } from '../theme/tokens';
 import { HoloCard } from './HoloCard';
 import { CardBack, CardFace } from './RoleCard';
-import { Button } from './ui';
 
 const CARD_W = 228;
 const CARD_H = Math.round(CARD_W * 1.5);
@@ -74,7 +73,6 @@ export function MyCardDock({
             data-testid="my-card-peek"
           >
             <motion.div
-              onClick={(e) => e.stopPropagation()}
               className="flex flex-col items-center text-center"
               initial={fast ? { opacity: 0, scale: 0.94, y: 16 } : { opacity: 0.6, y: 40, scale: 0.92 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -117,11 +115,7 @@ export function MyCardDock({
                   </p>
                 ) : null}
                 {lovers.length > 0 ? <p className="mt-2 text-sm text-team-red">Вы связаны с: {lovers.join(', ')}</p> : null}
-                <div className="mt-4">
-                  <Button tone="ghost" onClick={closeCard} data-testid="my-card-put-down">
-                    Положить на стол
-                  </Button>
-                </div>
+                <p className="mt-4 text-xs tracking-wide text-muted">Нажмите в любое место, чтобы закрыть</p>
               </motion.div>
             </motion.div>
           </motion.div>

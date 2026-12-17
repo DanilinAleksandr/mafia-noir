@@ -51,12 +51,26 @@ const ENUM_RULES = {
 
 const TIMER_KEYS = ['night', 'discussion', 'day', 'decision'] as const satisfies readonly (keyof TimerSettings)[];
 
+export const DEFAULT_ROOM_RULES: Rules = {
+  ...DEFAULT_RULES,
+  revealRoleOnDeath: false,
+  revealDeathCause: false,
+  announceSaves: false,
+  deadSeeAllRoles: false,
+  doctorSelfHeal: false,
+  commissionerSeesDonAsMafia: true,
+  commissionerSeesManiacAsMafia: false,
+  jesterWinEndsGame: true,
+  mistressMode: 'red',
+  votingMode: 'secret',
+};
+
 export function defaultRoomSettings(hostMode: HostMode = 'player'): RoomSettings {
   return {
     hostMode,
     display: 'stealth',
-    timers: { night: null, discussion: null, day: null, decision: null },
-    rules: { ...DEFAULT_RULES },
+    timers: { night: null, discussion: 15, day: null, decision: null },
+    rules: { ...DEFAULT_ROOM_RULES },
     composition: { roles: {}, quotas: {}, preset: null, minCiviliansShare: null },
   };
 }

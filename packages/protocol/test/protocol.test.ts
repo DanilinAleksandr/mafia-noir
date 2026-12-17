@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RULES } from '@mafia/engine';
 import {
+  DEFAULT_ROOM_RULES,
   ERROR_MESSAGES,
   LIMITS,
   PROTOCOL_VERSION,
@@ -143,12 +143,12 @@ describe('Имена, чат, создание комнаты', () => {
 });
 
 describe('Настройки комнаты', () => {
-  it('по умолчанию: скрытный режим, таймеры выключены, правила движка по умолчанию', () => {
+  it('по умолчанию: скрытный режим, обсуждение 15 с, правила комнаты по умолчанию', () => {
     expect(defaultRoomSettings()).toEqual({
       hostMode: 'player',
       display: 'stealth',
-      timers: { night: null, discussion: null, day: null, decision: null },
-      rules: DEFAULT_RULES,
+      timers: { night: null, discussion: 15, day: null, decision: null },
+      rules: DEFAULT_ROOM_RULES,
       composition: { roles: {}, quotas: {}, preset: null, minCiviliansShare: null },
     });
     expect(defaultRoomSettings('narrator').hostMode).toBe('narrator');
@@ -168,10 +168,10 @@ describe('Настройки комнаты', () => {
     expect(JSON.stringify(before)).toBe(snapshot);
     expect(after).toMatchObject({
       display: 'open',
-      timers: { night: null, discussion: null, day: 120, decision: null },
+      timers: { night: null, discussion: 15, day: 120, decision: null },
       composition: { roles: { maniac: { enabled: false }, doctor: { max: 2 } }, quotas: {}, preset: ['mafia', 'civilian'] },
     });
-    expect(after.rules).toEqual({ ...DEFAULT_RULES, votingMode: 'open' });
+    expect(after.rules).toEqual({ ...DEFAULT_ROOM_RULES, votingMode: 'open' });
 
     // roles и quotas заменяются целиком, остальное сохраняется
     const next = applySettingsPatch(after, { composition: { roles: {}, preset: null }, timers: { day: null } });

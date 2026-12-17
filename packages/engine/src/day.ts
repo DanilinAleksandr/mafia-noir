@@ -78,10 +78,18 @@ export function resolveVote(state: GameState): StepResult {
     tally[vote] = (tally[vote] ?? 0) + (hasPassive(voter.role, 'doubleVote') ? 2 : 1);
   }
   const top = Math.max(0, ...Object.values(tally));
-  const leaders = Object.keys(tally)
+  const rawLeaders = Object.keys(tally)
     .filter((id) => tally[id] === top)
     .sort(bySeat);
-  const outcome = leaders.length === 0 ? 'noVotes' : leaders.length === 1 ? 'condemned' : 'tie';
+  const outcome =
+    rawLeaders.length === 0
+      ? 'noVotes'
+      : abstained > top
+        ? 'abstained'
+        : rawLeaders.length === 1
+          ? 'condemned'
+          : 'tie';
+  const leaders = outcome === 'abstained' ? [] : rawLeaders;
 
   emit(ctx, 'voteResult', {
     targets: leaders,
@@ -98,8 +106,8 @@ export function resolveVote(state: GameState): StepResult {
     advance(ctx);
   };
 
-  if (outcome === 'noVotes') {
-    emit(ctx, 'noExecution', { data: { reason: 'noVotes' }, visibility: ALL });
+  if (outcome === 'noVotes' || outcome === 'abstained') {
+    emit(ctx, 'noExecution', { data: { reason: outcome }, visibility: ALL });
     endDay();
     return finish(ctx);
   }

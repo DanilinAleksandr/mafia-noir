@@ -385,7 +385,7 @@ describe('Убийца не раскрывается', () => {
   it('взрыв Подрывника: кто взорвал, видит только он сам', () => {
     const g = new Sim(['bomber', 'mafia', 'civilian', 'civilian', 'civilian', 'civilian']);
     g.night();
-    g.vote('p3', 'bomber').vote('p4', 'bomber');
+    g.vote('p3', 'bomber').vote('p4', 'bomber').vote('p5', 'p3').vote('p6', 'p4');
     g.tally();
     g.decide('bomber', { kind: 'bomberBlast', target: 'p3' });
     const seen = g.view('p5').events.find((e) => e.type === 'death' && e.targets[0] === 'p3');

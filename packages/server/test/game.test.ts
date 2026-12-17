@@ -169,8 +169,9 @@ describe('Утро: синхронизация перед днём', () => {
 
     await (table.clients[4] as Client).ok({ t: 'ready', step });
     await table.settle();
-    // день начинается с обсуждения: голоса ещё не принимаются
-    expect(table.host.game).toMatchObject({ stage: 'discussion', step: step + 1, deadline: null, progress: null });
+    // день начинается с обсуждения: голоса ещё не принимаются; по умолчанию обсуждение 15 с
+    expect(table.host.game).toMatchObject({ stage: 'discussion', step: step + 1, progress: null });
+    expectDeadline(table.host.game, 15_000);
     expect(await table.host.request({ t: 'vote', target: 'm2' })).toMatchObject({ ok: false, code: 'WRONG_STAGE' });
     // голосование открывает хост
     expect(await (table.clients[1] as Client).request({ t: 'advance', step: step + 1 })).toMatchObject({

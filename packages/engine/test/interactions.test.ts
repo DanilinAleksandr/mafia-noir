@@ -86,7 +86,7 @@ describe('Охотник и Подрывник', () => {
   it('Подрывник забирает Охотника, Охотник забирает мафию', () => {
     const g = new Sim(['bomber', 'hunter', 'mafia', 'civilian', 'civilian', 'civilian', 'civilian']);
     g.night();
-    g.vote('hunter', 'bomber').vote('p4', 'bomber').vote('p5', 'bomber');
+    g.vote('hunter', 'bomber').vote('p4', 'bomber').vote('p5', 'bomber').vote('p6', 'bomber');
     g.tally();
     g.decide('bomber', { kind: 'bomberBlast', target: 'hunter' });
     expect(g.alive('hunter')).toBe(false);
@@ -243,7 +243,7 @@ describe('Голосование', () => {
 
     // при переголосовании можно выбирать только из кандидатов
     expect(() => g.vote('p1', 'p5')).toThrow(EngineError);
-    g.vote('p1', 'p2').vote('p4', 'p3');
+    g.vote('p1', 'p2').vote('p5', 'p2').vote('p4', 'p3').vote('p6', 'p3');
     g.tally();
     expect(g.ev('voteResult')[0]?.data).toMatchObject({ stage: 'revote', outcome: 'tie' });
     expect(g.ev('noExecution')[0]?.data.reason).toBe('tie');
@@ -255,9 +255,9 @@ describe('Голосование', () => {
   it('переголосование может закончиться казнью', () => {
     const g = new Sim(['mafia', 'civilian', 'civilian', 'civilian', 'civilian', 'civilian']);
     g.night();
-    g.vote('p1', 'p2').vote('p2', 'p3');
+    g.vote('p1', 'p2').vote('p4', 'p2').vote('p2', 'p3').vote('p5', 'p3');
     g.tally();
-    g.vote('p1', 'p2').vote('p4', 'p2').vote('p5', 'p3');
+    g.vote('p1', 'p2').vote('p4', 'p2').vote('p6', 'p2').vote('p5', 'p3');
     g.tally();
     expect(g.alive('p2')).toBe(false);
   });
@@ -269,6 +269,53 @@ describe('Голосование', () => {
     expect(g.ev('voteResult')[0]?.data).toMatchObject({ outcome: 'noVotes', abstained: 5, tally: {} });
     expect(g.ev('noExecution')[0]?.data.reason).toBe('noVotes');
     expect(g.state.phase).toBe('night');
+  });
+
+  it('строгое большинство воздержалось — казни нет', () => {
+    const g = new Sim(['mafia', 'civilian', 'civilian', 'civilian', 'civilian', 'civilian']);
+    g.night();
+    g.vote('p1', 'p2').vote('p3', 'p2');
+    g.vote('p2', null).vote('p4', null).vote('p5', null).vote('p6', null);
+    g.tally();
+    expect(g.ev('voteResult')[0]?.data).toMatchObject({ outcome: 'abstained', abstained: 4, tally: { p2: 2 } });
+    expect(g.ev('voteResult')[0]?.targets).toEqual([]);
+    expect(g.ev('noExecution')[0]?.data.reason).toBe('abstained');
+    expect(g.alive('p2')).toBe(true);
+    expect(g.state.phase).toBe('night');
+  });
+
+  it('воздержавшихся больше, чем у лидера при распылении голосов — казни и переголосования нет', () => {
+    const g = new Sim(['mafia', 'civilian', 'civilian', 'civilian', 'civilian', 'civilian']);
+    g.night();
+    g.vote('p1', 'p2').vote('p3', 'p2').vote('p2', 'p3');
+    g.vote('p4', null).vote('p5', null).vote('p6', null);
+    g.tally();
+    expect(g.ev('voteResult')[0]?.data).toMatchObject({ outcome: 'abstained', abstained: 3 });
+    expect(g.ev('noExecution')[0]?.data.reason).toBe('abstained');
+    expect(g.alive('p2')).toBe(true);
+    expect(g.state.phase).toBe('night');
+  });
+
+  it('меньшинство воздержалось и ничья поровну — начинается переголосование', () => {
+    const g = new Sim(['mafia', 'civilian', 'civilian', 'civilian', 'civilian', 'civilian']);
+    g.night();
+    g.vote('p1', 'p2').vote('p3', 'p2').vote('p2', 'p3').vote('p4', 'p3');
+    g.vote('p5', null).vote('p6', null);
+    g.tally();
+    expect(g.ev('voteResult')[0]?.data).toMatchObject({ outcome: 'tie', abstained: 2 });
+    expect(g.state.day?.stage).toBe('revote');
+  });
+
+  it('причина казни видна даже при выключенном revealDeathCause', () => {
+    const g = new Sim(['mafia', 'civilian', 'civilian', 'civilian', 'civilian'], {
+      rules: { revealDeathCause: false, revealRoleOnDeath: false },
+    });
+    g.night();
+    g.voteAll('p1');
+    g.tally();
+    const view = g.view('p2');
+    expect(view.players.find((p) => p.id === 'p1')?.deathCause).toBe('execution');
+    expect(view.events.find((e) => e.type === 'death')?.data).toEqual({ cause: 'execution' });
   });
 
   it('нельзя голосовать против себя, против мёртвого, мёртвому и ночью', () => {

@@ -136,7 +136,7 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
     alive: p.alive,
     role: known.has(p.id) ? p.role : null,
     team: known.has(p.id) ? p.team : null,
-    deathCause: p.death && (rules.revealDeathCause || everything) ? p.death.cause : null,
+    deathCause: p.death && (p.death.cause === 'execution' || rules.revealDeathCause || everything) ? p.death.cause : null,
     silenced: silencedToday.includes(p.id),
     lover: lovers.includes(p.id),
   }));

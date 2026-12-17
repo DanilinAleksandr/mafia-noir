@@ -234,7 +234,7 @@ describe('Подрывник', () => {
   it('по таймауту забирает случайного из голосовавших против', () => {
     const g = new Sim(['bomber', 'mafia', 'civilian', 'civilian', 'civilian', 'civilian', 'civilian']);
     g.night();
-    g.vote('p3', 'bomber').vote('p4', 'bomber');
+    g.vote('p3', 'bomber').vote('p4', 'bomber').vote('p5', 'p3').vote('p6', 'p4').vote('p7', 'p5');
     g.tally();
     const a = resolvePendingDefault(g.state);
     const b = resolvePendingDefault(g.state);

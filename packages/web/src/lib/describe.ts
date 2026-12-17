@@ -107,7 +107,12 @@ export function describeEvent(event: ViewEvent, name: NameOf): Line | null {
       return { text: `Ничья — переголосование между: ${list(event.targets, name)}.`, tone: 'vote' };
     case 'noExecution':
       return {
-        text: event.data.reason === 'tie' ? 'Голоса разделились — казни нет.' : 'Никто не голосовал — казни нет.',
+        text:
+          event.data.reason === 'tie'
+            ? 'Голоса разделились — казни нет.'
+            : event.data.reason === 'abstained'
+              ? 'Большинство воздержалось — казни нет.'
+              : 'Никто не голосовал — казни нет.',
         tone: 'vote',
       };
     case 'executionPrevented':
@@ -201,7 +206,15 @@ export function describeBeat(beat: Beat, name: NameOf): Line | null {
     case 'revote':
       return { text: t.game.evening.revote, tone: 'vote' };
     case 'noExecution':
-      return { text: beat.reason === 'tie' ? t.game.evening.tie : t.game.evening.noVotes, tone: 'vote' };
+      return {
+        text:
+          beat.reason === 'tie'
+            ? t.game.evening.tie
+            : beat.reason === 'abstained'
+              ? t.game.evening.abstainedWin
+              : t.game.evening.noVotes,
+        tone: 'vote',
+      };
     case 'prevented':
       return { text: t.game.evening.blessed(name(beat.target)), tone: 'save' };
     case 'cancelled':

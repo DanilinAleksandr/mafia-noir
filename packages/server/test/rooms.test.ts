@@ -488,15 +488,26 @@ describe('Хост', () => {
 });
 
 describe('Настройки комнаты', () => {
-  it('по умолчанию: скрытный режим, таймеры выключены, хост играет', async () => {
+  it('по умолчанию: скрытный режим, обсуждение 15 с, хост играет', async () => {
     const table = await Table.create(0);
     expect(table.host.room?.settings).toMatchObject({
       hostMode: 'player',
       display: 'stealth',
-      timers: { night: null, discussion: null, day: null, decision: null },
+      timers: { night: null, discussion: 15, day: null, decision: null },
       composition: { roles: {}, quotas: {}, preset: null, minCiviliansShare: null },
     });
-    expect(table.host.room?.settings.rules.votingMode).toBe('secret');
+    expect(table.host.room?.settings.rules).toMatchObject({
+      votingMode: 'secret',
+      revealRoleOnDeath: false,
+      revealDeathCause: false,
+      announceSaves: false,
+      deadSeeAllRoles: false,
+      doctorSelfHeal: false,
+      commissionerSeesDonAsMafia: true,
+      commissionerSeesManiacAsMafia: false,
+      jesterWinEndsGame: true,
+      mistressMode: 'red',
+    });
     await table.closeAll();
   });
 
@@ -508,17 +519,17 @@ describe('Настройки комнаты', () => {
       patch: {
         display: 'cinema',
         timers: { night: 60 },
-        rules: { votingMode: 'open', revealRoleOnDeath: false },
+        rules: { votingMode: 'open', revealRoleOnDeath: true },
         composition: { roles: { maniac: { enabled: false } }, quotas: { black: { exact: 1 } }, minCiviliansShare: 0.5 },
       },
     });
     await table.settle();
     expect(guest.room?.settings).toMatchObject({
       display: 'cinema',
-      timers: { night: 60, discussion: null, day: null, decision: null },
+      timers: { night: 60, discussion: 15, day: null, decision: null },
       composition: { roles: { maniac: { enabled: false } }, quotas: { black: { exact: 1 } }, minCiviliansShare: 0.5 },
     });
-    expect(guest.room?.settings.rules).toMatchObject({ votingMode: 'open', revealRoleOnDeath: false, announceSaves: true });
+    expect(guest.room?.settings.rules).toMatchObject({ votingMode: 'open', revealRoleOnDeath: true, announceSaves: false });
     expect(await guest.request({ t: 'settings', patch: { display: 'open' } })).toMatchObject({ ok: false, code: 'NOT_HOST' });
     await table.closeAll();
   });

@@ -1,4 +1,4 @@
-import { castVote, resolveVote, submitNightAction, resolveNight } from '@mafia/engine';
+import { castVote, createGame, resolveVote, submitNightAction, resolveNight } from '@mafia/engine';
 import { describe, expect, it, vi } from 'vitest';
 import { eventsFor, newGame, nightKill, snapshot } from '../test/fixtures';
 import { digest, lastPhaseMarker, segment } from './digest';
@@ -142,5 +142,46 @@ describe('Presenter — очередь представлений', () => {
       roleSeen: true,
     });
     expect(presenter.current).toBeNull();
+  });
+
+  it('предфинальный ночной отчёт не раскрывает секреты чужих ролей при победе мафии', () => {
+    let s = createGame(
+      { rules: { revealRoleOnDeath: false, revealDeathCause: false, announceSaves: false } },
+      [
+        { id: 'm1', name: 'Аня', role: 'priest' },
+        { id: 'm2', name: 'Борис', role: 'lawyer' },
+        { id: 'm3', name: 'Вера', role: 'mafia' },
+        { id: 'm4', name: 'Гоша', role: 'commissioner' },
+      ],
+      'seed-leak',
+    ).state;
+    s = submitNightAction(s, 'm1', { kind: 'ability', ability: 'bless', targets: ['m4'] }).state;
+    s = submitNightAction(s, 'm2', { kind: 'ability', ability: 'cover', targets: ['m3'] }).state;
+    s = submitNightAction(s, 'm2', { kind: 'mafiaVote', target: 'm4' }).state;
+    s = submitNightAction(s, 'm3', { kind: 'mafiaVote', target: 'm4' }).state;
+    s = submitNightAction(s, 'm4', { kind: 'ability', ability: 'check', targets: ['m3'] }).state;
+    s = resolveNight(s).state;
+    expect(s.phase).toBe('ended');
+
+    const presenter = new Presenter();
+    presenter.update({
+      game: snapshot(s, 'm1', 'ended', { step: 2 }),
+      events: eventsFor(s, 'm1'),
+      scenes: [],
+      fresh: [],
+      initial: false,
+      readyStep: -1,
+      narrator: false,
+      roleSeen: true,
+    });
+    const report = presenter.current;
+    expect(report?.kind).toBe('nightReport');
+    if (!report || report.kind !== 'nightReport') throw new Error('expected nightReport');
+    expect(report.report.private.some((b) => b.kind === 'mafiaTarget')).toBe(false);
+    expect(report.report.private.some((b) => b.kind === 'covered')).toBe(false);
+    expect(report.report.private.some((b) => b.kind === 'checked')).toBe(false);
+    expect(report.report.private).toContainEqual({ kind: 'blessedBy', target: 'm4' });
+    expect(report.report.public[0]).toEqual({ kind: 'death', player: 'm4', cause: null, role: null, by: [] });
+    expect(report.report.public.some((b) => b.kind === 'saved')).toBe(false);
   });
 });
