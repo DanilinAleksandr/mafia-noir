@@ -175,11 +175,18 @@ export function PlayerPicker({
     else onChange([...selected.slice(1), id]);
   };
   const shown = players.filter((p) => p.alive);
+  const rem = shown.length % 3;
   return (
-    <div className="grid grid-cols-3 gap-2.5" role="listbox" aria-multiselectable={max > 1}>
-      {shown.map((p) => {
+    <div className="grid grid-cols-6 gap-2.5" role="listbox" aria-multiselectable={max > 1}>
+      {shown.map((p, i) => {
         const can = candidates.includes(p.id);
         const on = selected.includes(p.id);
+        const span =
+          rem === 1 && i === shown.length - 1
+            ? 'col-span-6'
+            : rem === 2 && i >= shown.length - 2
+              ? 'col-span-3'
+              : 'col-span-2';
         return (
           <motion.button
             key={p.id}
@@ -194,6 +201,7 @@ export function PlayerPicker({
             onClick={() => toggle(p.id)}
             className={cx(
               'relative flex flex-col items-center gap-1.5 rounded-2xl border px-1.5 pt-3 pb-2.5 text-center transition',
+              span,
               on ? 'border-phase-accent bg-phase-soft shadow-[0_0_0_1px_var(--phase-accent)]' : 'border-white/8 bg-black/25',
               !can && !uniform && 'opacity-35',
             )}

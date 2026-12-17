@@ -100,9 +100,7 @@ export default function TableMorningScene({ presentation, view, name, display, q
                           {roleName(role)}
                         </span>
                       ) : null}
-                      <span className="mt-1 text-xs text-muted">
-                        {death.cause ? t.deathCauses[death.cause] : 'Выбыл из игры'}
-                      </span>
+                      {death.cause ? <span className="mt-1 text-xs text-muted">{t.deathCauses[death.cause]}</span> : null}
                     </div>
                   );
                 })}
