@@ -53,7 +53,7 @@ export function JoinForm({
       {fixedCode ? (
         <div className="text-center">
           <span className="text-xs tracking-[0.2em] text-muted uppercase">{t.entry.code}</span>
-          <div className="gold-text font-display text-5xl font-bold tracking-[0.18em]">{fixedCode}</div>
+          <div className="gold-text font-sans text-5xl font-extrabold tracking-[0.18em] lining-nums tabular-nums">{fixedCode}</div>
         </div>
       ) : (
         <Field
@@ -63,7 +63,7 @@ export function JoinForm({
           autoCapitalize="characters"
           autoComplete="off"
           maxLength={8}
-          className="text-center font-display text-2xl tracking-[0.3em] uppercase"
+          className="text-center font-sans text-2xl font-bold tracking-[0.3em] uppercase lining-nums tabular-nums"
           onChange={(e) => setCode(e.target.value.toUpperCase())}
         />
       )}

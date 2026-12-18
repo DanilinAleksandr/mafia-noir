@@ -12,7 +12,7 @@
  */
 import { ROLES } from '@mafia/engine';
 import type { RoleId, ViewEvent } from '@mafia/engine';
-import { PROTOCOL_VERSION } from '@mafia/protocol';
+import { CLOSE_CODES, PROTOCOL_VERSION } from '@mafia/protocol';
 import type {
   ClientMessage,
   CreateRoomResponse,
@@ -76,7 +76,15 @@ class Bot {
   received = 0;
   private ws!: WebSocket;
   private nextId = 1;
-  private replies = new Map<number, (message: ServerMessage) => void>();
+  private base = '';
+  private code = '';
+  private readonly autoReconnect: boolean;
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private reconnecting: Promise<void> | null = null;
+  private replies = new Map<
+    number,
+    { resolve: (message: ServerMessage) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
+  >();
   private watchers: (() => void)[] = [];
   private failure: string | null = null;
   /** Вызывается после каждого сообщения сервера. */
@@ -86,29 +94,125 @@ class Bot {
     return this.failure !== null;
   }
 
-  constructor(name: string) {
+  get readyState(): number {
+    return this.ws?.readyState ?? 3;
+  }
+
+  constructor(name: string, options: { autoReconnect?: boolean } = {}) {
     this.name = name;
+    this.autoReconnect = options.autoReconnect ?? false;
+  }
+
+  private clearPing(): void {
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
+  }
+
+  private rejectAllReplies(reason: string): void {
+    for (const [id, entry] of this.replies) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error(`${this.name}: ${reason}`));
+      this.replies.delete(id);
+    }
   }
 
   connect(base: string, code: string, hello: { token: string } | { name: string; password: string }): Promise<void> {
+    this.base = base;
+    this.code = code;
+    this.clearPing();
     const url = `${base.replace(/^http/, 'ws')}/api/rooms/${code}/ws`;
-    this.ws = new WebSocket(url);
+    const ws = new WebSocket(url);
+    this.ws = ws;
     return new Promise<void>((resolve, reject) => {
-      this.ws.addEventListener('open', () => this.ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, ...hello })));
-      this.ws.addEventListener('error', () => reject(new Error(`${this.name}: не удалось подключиться к ${url}`)));
-      this.ws.addEventListener('close', (event) => {
-        this.failure = `соединение закрыто (${event.code} ${event.reason})`;
-        reject(new Error(`${this.name}: ${this.failure}`));
+      let settled = false;
+      const succeed = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      const failConnect = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        reject(err);
+      };
+      ws.addEventListener('open', () => {
+        if (this.ws !== ws) return;
+        ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, ...hello }));
+        this.pingTimer = setInterval(() => {
+          if (this.ws === ws && ws.readyState === 1) ws.send('ping');
+        }, 25_000);
+      });
+      ws.addEventListener('error', () => {
+        if (this.ws !== ws) return;
+        failConnect(new Error(`${this.name}: не удалось подключиться к ${url}`));
+      });
+      ws.addEventListener('close', (event) => {
+        if (this.ws !== ws) return;
+        this.clearPing();
+        this.rejectAllReplies(`соединение закрыто (${event.code} ${event.reason})`);
+        const fatal =
+          this.failure !== null ||
+          event.code === CLOSE_CODES.REJECTED ||
+          event.code === CLOSE_CODES.REMOVED ||
+          event.code === CLOSE_CODES.REPLACED ||
+          event.code === CLOSE_CODES.ROOM_CLOSED;
+        if (!fatal && this.autoReconnect && this.token && settled) {
+          void this.reconnect();
+          return;
+        }
+        if (this.failure === null) this.failure = `соединение закрыто (${event.code} ${event.reason})`;
+        failConnect(new Error(`${this.name}: ${this.failure}`));
         this.notify();
       });
-      this.ws.addEventListener('message', (event) => {
-        const message = JSON.parse(String(event.data)) as ServerMessage;
+      ws.addEventListener('message', (event) => {
+        if (this.ws !== ws) return;
+        const raw = String(event.data);
+        if (raw === 'pong') return;
+        const message = JSON.parse(raw) as ServerMessage;
         this.received++;
         this.onMessage(message);
-        if (message.t === 'welcome') resolve();
-        if (message.t === 'error' && this.memberId === '') reject(new Error(`${this.name}: ${message.code} ${message.message}`));
+        if (message.t === 'welcome') succeed();
+        if (message.t === 'error' && this.memberId === '') failConnect(new Error(`${this.name}: ${message.code} ${message.message}`));
       });
     });
+  }
+
+  reconnect(): Promise<void> {
+    if (this.closed) return Promise.resolve();
+    if (!this.token) return Promise.resolve();
+    if (this.reconnecting) return this.reconnecting;
+    this.reconnecting = (async () => {
+      const delays = [300, 700, 1500, 3000, 5000];
+      const stale = this.ws;
+      this.clearPing();
+      this.rejectAllReplies('переподключение');
+      try {
+        if (stale && stale.readyState <= 1) stale.close(1000, 'reconnect');
+      } catch {
+        // уже закрыто
+      }
+      for (const delay of delays) {
+        if (this.closed) return;
+        await new Promise((r) => setTimeout(r, delay));
+        if (this.closed) return;
+        try {
+          await this.connect(this.base, this.code, { token: this.token });
+          return;
+        } catch (err) {
+          if (this.closed) return;
+          void err;
+        }
+      }
+      if (!this.closed) {
+        this.failure = 'не удалось переподключиться';
+        this.notify();
+      }
+    })().finally(() => {
+      this.reconnecting = null;
+    });
+    return this.reconnecting;
   }
 
   private onMessage(message: ServerMessage): void {
@@ -138,8 +242,12 @@ class Bot {
       case 'ack':
       case 'error':
         if (message.re !== null) {
-          this.replies.get(message.re)?.(message);
-          this.replies.delete(message.re);
+          const entry = this.replies.get(message.re);
+          if (entry) {
+            clearTimeout(entry.timer);
+            this.replies.delete(message.re);
+            entry.resolve(message);
+          }
         }
         break;
       default:
@@ -155,13 +263,14 @@ class Bot {
 
   /** Отправить сообщение и дождаться подтверждения или ошибки. */
   request(message: ClientMessage): Promise<ServerMessage> {
+    if (this.ws.readyState !== 1) return Promise.reject(new Error(`${this.name}: нет соединения`));
     const id = this.nextId++;
     return new Promise<ServerMessage>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`${this.name}: нет ответа на ${message.t}`)), 10_000);
-      this.replies.set(id, (reply) => {
-        clearTimeout(timer);
-        resolve(reply);
-      });
+      const timer = setTimeout(() => {
+        this.replies.delete(id);
+        reject(new Error(`${this.name}: нет ответа на ${message.t}`));
+      }, 10_000);
+      this.replies.set(id, { resolve, reject, timer });
       this.ws.send(JSON.stringify({ ...message, id }));
     });
   }
@@ -184,6 +293,8 @@ class Bot {
 
   close(): void {
     this.failure = 'закрыто';
+    this.clearPing();
+    this.rejectAllReplies('закрыто');
     this.ws.close(1000, 'конец');
   }
 }
@@ -352,7 +463,7 @@ async function joinRoom(base: string, options: Options): Promise<void> {
   const random = seededRandom(options.seed);
   const bots: Bot[] = [];
   for (let i = 1; i <= options.count; i++) {
-    const bot = new Bot(`Бот ${i}`);
+    const bot = new Bot(`Бот ${i}`, { autoReconnect: true });
     await bot.connect(base, code, { name: bot.name, password: options.password });
     bots.push(bot);
   }
@@ -366,6 +477,10 @@ async function joinRoom(base: string, options: Options): Promise<void> {
     try {
       for (;;) {
         if (bot.closed || !bot.game || bot.game.stage === 'ended') return;
+        if (bot.readyState !== 1) {
+          await bot.reconnect();
+          if (bot.closed) return;
+        }
         // в чужой комнате голосование открывает хост-человек, но если права перешли к боту — открывает он
         const move = botMove(bot.game, bot.memory, random, {
           isHost: bot.memberId === bot.room?.hostId,
@@ -378,7 +493,18 @@ async function joinRoom(base: string, options: Options): Promise<void> {
         const nameOf = (id: string | null): string =>
           id === null ? 'никто' : (bot.room?.members.find((m) => m.id === id)?.name ?? id);
         if (!options.quiet) console.log(`  ${bot.name} → ${describeMove(move, nameOf)}`);
-        const reply = await bot.request(move);
+        let reply: ServerMessage;
+        try {
+          reply = await bot.request(move);
+        } catch (err) {
+          if (bot.closed) return;
+          // если сокет отвалился или не пришёл ack — сбрасываем шаг и повторяем после переподключения по токену
+          bot.memory.readyStep = -1;
+          bot.memory.voteStep = -1;
+          console.log(`  ${bot.name}: ${err instanceof Error ? err.message : String(err)}, переподключаюсь…`);
+          await bot.reconnect();
+          continue;
+        }
         if (reply.t === 'error' && reply.code !== 'STALE' && reply.code !== 'WRONG_STAGE') {
           console.log(`  ${bot.name}: сервер ответил ${reply.code} — ${reply.message}`);
           return;
