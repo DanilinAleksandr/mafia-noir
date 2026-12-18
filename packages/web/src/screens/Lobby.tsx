@@ -55,7 +55,7 @@ export function Lobby() {
 
       <section className="mt-2 text-center">
         <p className="text-xs tracking-[0.2em] text-muted uppercase">{t.lobby.code}</p>
-        <p data-testid="room-code" className="gold-text font-display text-[56px] leading-tight font-bold tracking-[0.16em]">
+        <p data-testid="room-code" className="gold-text font-sans text-[52px] leading-tight font-extrabold tracking-[0.18em] lining-nums tabular-nums">
           {room.code}
         </p>
         <Button tone="ghost" size="sm" className="mt-1" onClick={share}>
