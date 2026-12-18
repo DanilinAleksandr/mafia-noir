@@ -2,6 +2,7 @@
  * Личные настройки устройства: звук, вибрация, скорость анимаций, локация стола.
  */
 import { type TableThemePref, type VideoDuration, setPrefs, usePrefs, weakDevice } from '../settings/prefs';
+import { TABLE_THEME_OPTIONS } from './tableThemes';
 import { Sheet, Toggle, cx } from './ui';
 
 const DURATIONS: readonly { value: VideoDuration; label: string }[] = [
@@ -10,11 +11,33 @@ const DURATIONS: readonly { value: VideoDuration; label: string }[] = [
   { value: 4, label: '4 с' },
 ];
 
-const THEMES: readonly { value: TableThemePref; label: string }[] = [
-  { value: 'auto', label: 'Случайная' },
-  { value: 'granite', label: 'Гранит' },
-  { value: 'casino', label: 'Казино' },
-];
+export function TableThemeGrid({ value, onChange }: { value: TableThemePref; onChange: (next: TableThemePref) => void }) {
+  return (
+    <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-black/35 p-1" role="radiogroup" aria-label="Локация стола">
+      {TABLE_THEME_OPTIONS.map((opt) => {
+        const active = opt.value === value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(opt.value)}
+            className={cx(
+              'rounded-lg px-2 py-2 text-xs font-semibold transition',
+              opt.value === 'auto' && 'col-span-2',
+              active
+                ? 'border border-gold-300/60 bg-gold-400/20 text-gold-100 shadow-sm'
+                : 'border border-transparent text-muted hover:text-paper',
+            )}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function SegmentedRow<T extends string | number>({
   label,
@@ -74,13 +97,13 @@ export function PrefsSheet({ open, onClose }: { open: boolean; onClose: () => vo
           options={DURATIONS}
           onChange={(videoDuration) => setPrefs({ videoDuration })}
         />
-        <SegmentedRow
-          label="Локация стола"
-          description="Какой стол показывать в игре (случайный меняется каждую партию)."
-          value={prefs.tableTheme}
-          options={THEMES}
-          onChange={(tableTheme) => setPrefs({ tableTheme })}
-        />
+        <div className="py-3.5">
+          <div className="mb-2">
+            <p className="text-[15px] font-medium text-paper">Локация стола</p>
+            <p className="text-xs text-muted">Какой стол показывать в игре (случайная меняется каждую партию).</p>
+          </div>
+          <TableThemeGrid value={prefs.tableTheme} onChange={(tableTheme) => setPrefs({ tableTheme })} />
+        </div>
         <Toggle
           checked={prefs.pickupAnim}
           onChange={(pickupAnim) => setPrefs({ pickupAnim })}
