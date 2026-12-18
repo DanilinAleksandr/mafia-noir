@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from 'react';
 
 export type VideoDuration = 2 | 3 | 4;
-export type TableThemePref = 'auto' | 'granite' | 'casino';
+export type TableThemePref = 'auto' | 'granite' | 'casino' | 'marble' | 'mahogany';
 
 export interface Prefs {
   sound: boolean;

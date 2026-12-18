@@ -17,9 +17,23 @@ import casinoLampOnUrl from '../assets/table/casino/lamp-on.mp4';
 import casinoDayUrl from '../assets/table/casino/table-day.webp';
 import casinoEmptyUrl from '../assets/table/casino/table-empty.webp';
 import casinoNightUrl from '../assets/table/casino/table-night.webp';
+import marblePickupUrl from '../assets/table/marble/card-pickup.mp4';
+import marblePutdownUrl from '../assets/table/marble/card-putdown.mp4';
+import marbleLampOffUrl from '../assets/table/marble/lamp-off.mp4';
+import marbleLampOnUrl from '../assets/table/marble/lamp-on.mp4';
+import marbleDayUrl from '../assets/table/marble/table-day.webp';
+import marbleEmptyUrl from '../assets/table/marble/table-empty.webp';
+import marbleNightUrl from '../assets/table/marble/table-night.webp';
+import mahoganyPickupUrl from '../assets/table/mahogany/card-pickup.mp4';
+import mahoganyPutdownUrl from '../assets/table/mahogany/card-putdown.mp4';
+import mahoganyLampOffUrl from '../assets/table/mahogany/lamp-off.mp4';
+import mahoganyLampOnUrl from '../assets/table/mahogany/lamp-on.mp4';
+import mahoganyDayUrl from '../assets/table/mahogany/table-day.webp';
+import mahoganyEmptyUrl from '../assets/table/mahogany/table-empty.webp';
+import mahoganyNightUrl from '../assets/table/mahogany/table-night.webp';
 import type { TableThemePref, VideoDuration } from '../settings/prefs';
 
-export type TableThemeId = 'granite' | 'casino';
+export type TableThemeId = 'granite' | 'casino' | 'marble' | 'mahogany';
 
 export interface TableThemeAssets {
   id: TableThemeId;
@@ -57,9 +71,39 @@ export const TABLE_THEMES: Record<TableThemeId, TableThemeAssets> = {
     pickupVideos: [casinoPickupUrl],
     putdownVideos: [casinoPutdownUrl],
   },
+  marble: {
+    id: 'marble',
+    dayImage: marbleDayUrl,
+    nightImage: marbleNightUrl,
+    emptyImage: marbleEmptyUrl,
+    liftedCard: { top: 0.178, height: 0.408 },
+    lampOffVideos: [marbleLampOffUrl],
+    lampOnVideos: [marbleLampOnUrl],
+    pickupVideos: [marblePickupUrl],
+    putdownVideos: [marblePutdownUrl],
+  },
+  mahogany: {
+    id: 'mahogany',
+    dayImage: mahoganyDayUrl,
+    nightImage: mahoganyNightUrl,
+    emptyImage: mahoganyEmptyUrl,
+    liftedCard: { top: 0.176, height: 0.412 },
+    lampOffVideos: [mahoganyLampOffUrl],
+    lampOnVideos: [mahoganyLampOnUrl],
+    pickupVideos: [mahoganyPickupUrl],
+    putdownVideos: [mahoganyPutdownUrl],
+  },
 };
 
-const THEME_IDS: readonly TableThemeId[] = ['granite', 'casino'];
+export const TABLE_THEME_OPTIONS: readonly { value: TableThemePref; label: string }[] = [
+  { value: 'auto', label: 'Случайная' },
+  { value: 'granite', label: 'Гранит' },
+  { value: 'casino', label: 'Казино' },
+  { value: 'marble', label: 'Мрамор' },
+  { value: 'mahogany', label: 'Дерево' },
+];
+
+const THEME_IDS: readonly TableThemeId[] = ['granite', 'casino', 'marble', 'mahogany'];
 
 export const TableThemeContext = createContext<TableThemeAssets>(TABLE_THEMES.granite);
 
@@ -68,7 +112,7 @@ export function pickRandom<T>(items: readonly T[]): T {
 }
 
 export function resolveTableTheme(pref: TableThemePref, seed: number): TableThemeAssets {
-  if (pref === 'granite' || pref === 'casino') return TABLE_THEMES[pref];
+  if (pref !== 'auto' && pref in TABLE_THEMES) return TABLE_THEMES[pref];
   const id = THEME_IDS[Math.abs(seed) % THEME_IDS.length] ?? 'granite';
   return TABLE_THEMES[id];
 }
