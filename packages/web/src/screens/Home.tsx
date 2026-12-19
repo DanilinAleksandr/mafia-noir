@@ -29,7 +29,7 @@ export function Home() {
     <Screen className="safe-top safe-bottom justify-between">
       <header className="pt-10 text-center">
         <p className="text-[11px] font-bold tracking-[0.5em] text-gold-400/80 uppercase">Online</p>
-        <h1 className="gold-text font-display text-[64px] leading-none font-bold tracking-wide">{t.appName.toUpperCase()}</h1>
+        <h1 className="gold-text font-display text-[44px] leading-none font-bold tracking-[0.06em] sm:text-[54px]">{t.appName.toUpperCase()}</h1>
         <p className="mt-3 font-display text-lg text-paper/75 italic">{t.tagline}</p>
       </header>
 
