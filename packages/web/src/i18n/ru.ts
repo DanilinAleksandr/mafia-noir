@@ -318,7 +318,7 @@ const rules = {
 } as const;
 
 export const ru = {
-  appName: 'Мафия',
+  appName: 'Mafia-noir',
   tagline: 'Город засыпает. Просыпается мафия.',
   roles,
   abilities,

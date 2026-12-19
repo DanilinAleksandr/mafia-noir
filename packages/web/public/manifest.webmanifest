@@ -1,7 +1,7 @@
 {
-  "name": "Мафия Online",
-  "short_name": "Мафия",
-  "description": "Мафия для компании друзей: каждый видит свою роль на своём телефоне.",
+  "name": "Mafia-noir",
+  "short_name": "Mafia-noir",
+  "description": "Mafia-noir — онлайн-мафия для компании друзей: 29 ролей и живой стол на телефоне.",
   "lang": "ru",
   "start_url": "/",
   "scope": "/",
