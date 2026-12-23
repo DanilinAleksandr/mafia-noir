@@ -39,6 +39,10 @@ describe('Новые роли: Фокусник, Снайпер, Отравит�
     const checked = resolved.events.find((e) => e.type === 'checked');
     expect(checked?.targets).toEqual(['c2']);
 
+    // В личном журнале Доктора записана исходная цель (c2), чтобы не раскрывать подмену Фокусника
+    const docUsed = resolved.events.find((e) => e.type === 'abilityUsed' && e.actors.includes('doc'));
+    expect(docUsed?.targets).toEqual(['c2']);
+
     for (const p of players(state)) {
       expect(findLeaks(state, p.id)).toEqual([]);
     }

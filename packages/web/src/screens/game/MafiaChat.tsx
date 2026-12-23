@@ -3,7 +3,7 @@
  * (для всех, включая мафию), чат команды у живых чёрных (писать — только ночью) или
  * личные текстовые заметки у остальных. Ведущий читает чат мафии без права писать.
  */
-import { ROLE_LIST, type PlayerId, type RoleId, type Team } from '@mafia/engine';
+import { ROLE_LIST, teamOf, type PlayerId, type RoleId, type Team } from '@mafia/engine';
 import { LIMITS } from '@mafia/protocol';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button, cx } from '../../components/ui';
@@ -192,7 +192,7 @@ function SuspectNotes() {
           </div>
           {activeTeam ? (
             <div className="flex flex-wrap gap-1 pt-0.5" data-testid="tag-roles">
-              {ROLE_LIST.filter((r) => r.team === activeTeam).map((r) => {
+              {ROLE_LIST.filter((r) => (game ? teamOf(r.id, game.view.rules) : r.team) === activeTeam).map((r) => {
                 const chosen = activeTag?.role === r.id;
                 return (
                   <button

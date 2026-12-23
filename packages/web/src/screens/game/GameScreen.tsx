@@ -221,7 +221,7 @@ function PlayerGame() {
             >
               <h2 className="mb-3 font-display text-lg font-bold text-paper">{t.game.notebook.title}</h2>
               <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-                <Notebook />
+                <Notebook onOpenChange={setChatOpen} />
               </div>
             </aside>
           ) : null}

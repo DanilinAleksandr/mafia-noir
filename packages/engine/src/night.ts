@@ -274,7 +274,7 @@ export function resolveNight(state: GameState): StepResult {
     act.actor.last[act.def.id] = { round: s.round, targets: [...recordedTargets] };
     emit(ctx, 'abilityUsed', {
       actors: [act.actor.id],
-      targets: [...act.targets],
+      targets: [...recordedTargets],
       data: { ability: act.def.id },
       visibility: toPlayers(act.actor.id),
     });

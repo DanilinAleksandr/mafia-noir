@@ -1,9 +1,10 @@
 /**
  * Компонентные тесты ключевых экранов. Состояние партии строит настоящий движок.
  */
-import { ROLE_IDS, castVote, resolveVote, submitNightAction } from '@mafia/engine';
+import { ROLE_IDS, castVote, createGame, resolveVote, submitNightAction } from '@mafia/engine';
 import { t } from '../i18n';
 import { Notebook } from './game/MafiaChat';
+import { SettingsSummary } from './settings/SettingsSheet';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -145,7 +146,40 @@ describe('Ночь', () => {
     const store = storeWith({ memberId: 'm2', room: room(5, 'm1', { stage: 'game' }), game: snapshot(moved, 'm2', 'night') });
     renderWith(store, <NightPanel />);
     expect(screen.getByTestId('move-done')).toHaveTextContent('Проверить: Аня');
-    expect(store.getState().notebookRequest).toBe(0);
+    expect(screen.queryByTestId('notebook-log')).toBeNull();
+  });
+
+  it('Ведьма: при смене зелья выбранная цель сбрасывается', async () => {
+    const withWitch = newGame(['witch', 'mafia', 'doctor', 'civilian', 'civilian']);
+    const store = storeWith({ memberId: 'm1', room: room(5, 'm1', { stage: 'game' }), game: snapshot(withWitch, 'm1', 'night') });
+    renderWith(store, <NightPanel />);
+    // выбираем себя (Аня) для «Зелья спасения»
+    await userEvent.click(screen.getByRole('option', { name: 'Аня' }));
+    expect(screen.getByRole('button', { name: 'Зелье спасения' })).toBeEnabled();
+    // переключаемся на «Зелье убийства» — себя травить нельзя, выбор должен сброситься
+    await userEvent.click(screen.getByRole('radio', { name: 'Зелье убийства' }));
+    expect(screen.getByRole('button', { name: 'Зелье убийства' })).toBeDisabled();
+  });
+
+  it('заметки «Блокнота»: при mistressMode=red Любовница попадает в «Красный»', async () => {
+    const redMistress = createGame(
+      { rules: { mistressMode: 'red' } },
+      [
+        { id: 'm1', name: 'Аня', role: 'mafia' },
+        { id: 'm2', name: 'Борис', role: 'mistress' },
+        { id: 'm3', name: 'Вера', role: 'doctor' },
+        { id: 'm4', name: 'Гоша', role: 'civilian' },
+      ],
+      'mistress-red',
+    ).state;
+    const store = storeWith({ memberId: 'm4', room: room(4, 'm1', { stage: 'game' }), game: snapshot(redMistress, 'm4', 'night') });
+    renderWith(store, <Notebook />);
+    await userEvent.click(screen.getByTestId('tag-player-m1'));
+    const editor = screen.getByTestId('tag-editor');
+    await userEvent.click(within(editor).getByRole('button', { name: 'Красный' }));
+    expect(within(screen.getByTestId('tag-roles')).getByRole('button', { name: 'Любовница' })).toBeInTheDocument();
+    await userEvent.click(within(editor).getByRole('button', { name: 'Нейтрал' }));
+    expect(within(screen.getByTestId('tag-roles')).queryByRole('button', { name: 'Любовница' })).toBeNull();
   });
 
   it('визуальные заметки по игрокам: выбор команды, роли и удаление метки', async () => {
@@ -266,6 +300,42 @@ describe('День', () => {
     await userEvent.click(screen.getByRole('option', { name: 'Аня' }));
     await userEvent.click(screen.getByRole('button', { name: 'Проголосовать' }));
     expect(vote).toHaveBeenCalledWith('m1');
+  });
+
+  it('переголосование: сбрасывает старый выбор с первого круга', async () => {
+    // 1-й круг: Аня и Вера получают по 2 голоса → ничья и revote
+    let tied = castVote(day, 'm1', 'm3').state;
+    tied = castVote(tied, 'm2', 'm1').state;
+    tied = castVote(tied, 'm3', 'm1').state;
+    tied = castVote(tied, 'm5', 'm3').state;
+    const revoteState = resolveVote(tied).state;
+    expect(revoteState.day?.stage).toBe('revote');
+
+    const store = storeWith({ memberId: 'm2', room: room(5, 'm1', { stage: 'game' }), game: snapshot(day, 'm2', 'day') });
+    renderWith(store, <VotePanel isHost={false} />);
+    // в 1-м круге выделили Дашу (m5), которая не прошла в переголосование
+    await userEvent.click(screen.getByRole('option', { name: 'Даша' }));
+    expect(screen.getByRole('button', { name: 'Проголосовать' })).toBeEnabled();
+
+    act(() => {
+      store.inject({ game: snapshot(revoteState, 'm2', 'day') });
+    });
+    // после перехода в revote выбор должен сброситься
+    expect(screen.getByTestId('revote')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Проголосовать' })).toBeDisabled();
+  });
+
+  it('сводка настроек показывает темп и обязательные роли', () => {
+    const r = room(6, 'm1');
+    r.settings.composition.maxKillers = 1;
+    r.settings.composition.roles = {
+      ...r.settings.composition.roles,
+      commissioner: { min: 1 },
+    };
+    render(<SettingsSummary room={r} />);
+    const summary = screen.getByTestId('settings-summary');
+    expect(summary).toHaveTextContent('до 1 убийцы');
+    expect(summary).toHaveTextContent('★ Комиссар');
   });
 
   it('финал: роли открыты, хост может сыграть ещё раз', async () => {

@@ -2,7 +2,7 @@
  * День: обсуждение (голоса ещё не принимаются) и голосование.
  */
 import type { PlayerId, Team, ViewPlayer } from '@mafia/engine';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { PlayerPicker, PlayerRow } from '../../components/players';
 import { IconCheck, IconMute } from '../../components/icons';
 import { Button, Panel, Progress, SectionTitle, cx } from '../../components/ui';
@@ -89,7 +89,7 @@ export function DiscussionPanel({ isHost }: { isHost: boolean }) {
   const { game, tags } = useRoomState();
   const view = game!.view;
   return (
-    <div className="space-y-3">
+    <div className={cx('space-y-3', isHost && 'pb-16 lg:pb-0')}>
       <DayTitle subtitle={t.game.day.discussionHint} />
       {view.you?.alive && view.you.silenced ? (
         <div className="flex items-center gap-3 rounded-2xl border border-wine-400/40 bg-wine-700/30 px-4 py-3 text-sm" data-testid="silenced-me">
@@ -98,7 +98,7 @@ export function DiscussionPanel({ isHost }: { isHost: boolean }) {
       ) : null}
       <Table players={view.players} me={view.you?.id ?? null} tags={tags} />
       {isHost ? (
-        <div className="safe-bottom fixed inset-x-0 bottom-16 z-10 mx-auto max-w-md px-4">
+        <div className="safe-bottom fixed inset-x-0 bottom-[4.5rem] z-10 mx-auto max-w-md px-4 lg:static lg:mt-3 lg:max-w-none lg:px-0 lg:pb-0">
           <Button block size="lg" onClick={() => void store.advance()} data-testid="start-vote">
             {t.game.day.startVote}
           </Button>
@@ -120,6 +120,11 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
   const [selected, setSelected] = useState<PlayerId[]>([]);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const dayStage = day?.stage;
+  useEffect(() => {
+    setSelected([]);
+    setEditing(false);
+  }, [dayStage, view.round]);
   if (!day) return null;
 
   const me = view.you?.id ?? null;
@@ -189,7 +194,14 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
                 <p className="font-semibold">{day.myVote ? t.game.day.youVoted(name(day.myVote)) : t.game.day.youAbstained}</p>
                 <p className="text-xs text-muted">{t.game.day.canChange}</p>
               </div>
-              <Button tone="quiet" size="sm" onClick={() => setEditing(true)}>
+              <Button
+                tone="quiet"
+                size="sm"
+                onClick={() => {
+                  setSelected(day.myVote && candidates.includes(day.myVote) ? [day.myVote] : []);
+                  setEditing(true);
+                }}
+              >
                 {t.game.night.change}
               </Button>
             </div>

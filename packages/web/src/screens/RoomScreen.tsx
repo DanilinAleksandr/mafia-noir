@@ -34,6 +34,7 @@ export function RoomScreen({ code }: { code: string }) {
   const store = useMemo(() => new RoomStore(code), [code]);
   const [mode, setMode] = useState<'form' | 'room'>(() => (sessionFor(code) ? 'room' : 'form'));
   const [formError, setFormError] = useState<string | null>(null);
+  const [lastName, setLastName] = useState('');
 
   useEffect(() => {
     const join = takePendingJoin(code);
@@ -56,8 +57,10 @@ export function RoomScreen({ code }: { code: string }) {
           <div className="mt-4 flex flex-1 flex-col">
             <JoinForm
               fixedCode={code}
+              initialName={lastName}
               initialError={formError}
               onJoin={(join) => {
+                setLastName(join.name);
                 setFormError(null);
                 store.connect({ name: join.name, password: join.password });
                 setMode('room');

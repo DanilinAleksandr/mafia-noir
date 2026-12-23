@@ -3,7 +3,7 @@
  * журнал целиком, чат мафии (только чтение) и кнопки ведения партии.
  */
 import type { NightEntry, PlayerId } from '@mafia/engine';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Countdown } from '../../components/Countdown';
 import { Journal } from '../../components/Journal';
 import { PlayerRow } from '../../components/players';
@@ -18,6 +18,22 @@ import { MafiaChat } from './MafiaChat';
 import { useNames } from './useNames';
 
 type Tab = 'table' | 'log' | 'chat';
+type SideTab = 'log' | 'chat';
+
+function useDesktopLayout(): boolean {
+  const query = '(min-width: 1024px)';
+  const read = () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : false);
+  const [desktop, setDesktop] = useState(read);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(query);
+    const onChange = (e: MediaQueryListEvent) => setDesktop(e.matches);
+    setDesktop(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+  return desktop;
+}
 
 export function NarratorScreen() {
   const store = useStore();
@@ -26,7 +42,9 @@ export function NarratorScreen() {
   const view = game.view;
   const backstage = view.backstage!;
   const name = useNames();
+  const desktop = useDesktopLayout();
   const [tab, setTab] = useState<Tab>('table');
+  const [sideTab, setSideTab] = useState<SideTab>('log');
   const [confirmNode, confirm] = useConfirm();
   const isHost = state.room?.hostId === state.memberId;
   const advance = t.game.advance[game.stage];
@@ -45,9 +63,49 @@ export function NarratorScreen() {
     return `голос: ${target ? name(target) : 'воздержание'}`;
   };
 
+  const tableBlock =
+    game.stage === 'ended' ? (
+      <FinalPanel isHost={isHost} />
+    ) : (
+      <div className="space-y-4">
+        {game.progress ? <Progress done={game.progress.done} total={game.progress.total} label={`${t.stages[game.stage]}: ${game.progress.done} из ${game.progress.total}`} /> : null}
+        {backstage.decision ? (
+          <div className="rounded-2xl border border-gold-400/40 bg-gold-400/10 px-4 py-3 text-sm">
+            Ждём решения: <b>{name(backstage.decision.playerId)}</b> ({backstage.decision.kind === 'hunterShot' ? 'выстрел Охотника' : backstage.decision.kind === 'bomberBlast' ? 'взрыв Подрывника' : 'отмена Судьи'})
+          </div>
+        ) : null}
+        <Panel>
+          <SectionTitle>{t.game.players}</SectionTitle>
+          <ul className="divide-y divide-white/6">
+            {view.players.map((p) => {
+              const note = game.stage === 'night' ? moveText(backstage.nightMoves[p.id]) : game.stage === 'day' ? voteText(p.id) : null;
+              return <PlayerRow key={p.id} player={p} me={false} revealAlive note={note ? <span className="text-gold-200">{note}</span> : null} />;
+            })}
+          </ul>
+          {backstage.lovers.length > 0 ? (
+            <p className="mt-2 text-xs text-team-red">
+              Влюблённые: {backstage.lovers.map(([a, b]) => `${name(a)} и ${name(b)}`).join('; ')}
+            </p>
+          ) : null}
+        </Panel>
+      </div>
+    );
+
+  const logBlock = (
+    <Panel>
+      <Journal events={state.events} name={name} />
+    </Panel>
+  );
+
+  const chatBlock = (
+    <Panel>
+      <MafiaChat readOnly />
+    </Panel>
+  );
+
   return (
     <div data-phase={phaseOf(game.stage, view.phase)} className="scene-bg min-h-dvh" data-testid="narrator">
-      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-28">
+      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-28 lg:max-w-5xl">
         <header className="safe-top flex items-center gap-2 pb-2">
           <IconCrown className="text-gold-300" />
           <div className="flex-1">
@@ -59,59 +117,46 @@ export function NarratorScreen() {
           <Countdown deadline={game.deadline} clockOffset={state.clockOffset} />
         </header>
 
-        <Segmented<Tab>
-          label="Разделы"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'table', label: t.game.players },
-            { value: 'log', label: t.game.journal },
-            { value: 'chat', label: t.game.night.chat },
-          ]}
-        />
-
-        <div className="mt-4 space-y-4">
-          {game.stage === 'ended' && tab === 'table' ? <FinalPanel isHost={isHost} /> : null}
-          {tab === 'table' && game.stage !== 'ended' ? (
-            <>
-              {game.progress ? <Progress done={game.progress.done} total={game.progress.total} label={`${t.stages[game.stage]}: ${game.progress.done} из ${game.progress.total}`} /> : null}
-              {backstage.decision ? (
-                <div className="rounded-2xl border border-gold-400/40 bg-gold-400/10 px-4 py-3 text-sm">
-                  Ждём решения: <b>{name(backstage.decision.playerId)}</b> ({backstage.decision.kind === 'hunterShot' ? 'выстрел Охотника' : backstage.decision.kind === 'bomberBlast' ? 'взрыв Подрывника' : 'отмена Судьи'})
-                </div>
-              ) : null}
-              <Panel>
-                <SectionTitle>{t.game.players}</SectionTitle>
-                <ul className="divide-y divide-white/6">
-                  {view.players.map((p) => {
-                    const note = game.stage === 'night' ? moveText(backstage.nightMoves[p.id]) : game.stage === 'day' ? voteText(p.id) : null;
-                    return <PlayerRow key={p.id} player={p} me={false} revealAlive note={note ? <span className="text-gold-200">{note}</span> : null} />;
-                  })}
-                </ul>
-                {backstage.lovers.length > 0 ? (
-                  <p className="mt-2 text-xs text-team-red">
-                    Влюблённые: {backstage.lovers.map(([a, b]) => `${name(a)} и ${name(b)}`).join('; ')}
-                  </p>
-                ) : null}
-              </Panel>
-            </>
-          ) : null}
-          {tab === 'log' ? (
-            <Panel>
-              <Journal events={state.events} name={name} />
-            </Panel>
-          ) : null}
-          {tab === 'chat' ? (
-            <Panel>
-              <MafiaChat readOnly />
-            </Panel>
-          ) : null}
-        </div>
+        {desktop ? (
+          <div className="mt-4 grid grid-cols-12 items-start gap-6">
+            <div className="col-span-6">{tableBlock}</div>
+            <div className="col-span-6 space-y-4">
+              <Segmented<SideTab>
+                label="Разделы"
+                value={sideTab}
+                onChange={setSideTab}
+                options={[
+                  { value: 'log', label: t.game.journal },
+                  { value: 'chat', label: t.game.night.chat },
+                ]}
+              />
+              {sideTab === 'log' ? logBlock : chatBlock}
+            </div>
+          </div>
+        ) : (
+          <>
+            <Segmented<Tab>
+              label="Разделы"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: 'table', label: t.game.players },
+                { value: 'log', label: t.game.journal },
+                { value: 'chat', label: t.game.night.chat },
+              ]}
+            />
+            <div className="mt-4 space-y-4">
+              {tab === 'table' ? tableBlock : null}
+              {tab === 'log' ? logBlock : null}
+              {tab === 'chat' ? chatBlock : null}
+            </div>
+          </>
+        )}
       </div>
 
       {isHost && game.stage !== 'ended' ? (
         <footer className="safe-bottom fixed inset-x-0 bottom-0 z-10 bg-gradient-to-t from-ink via-ink/95 to-transparent px-4 pt-6">
-          <div className="mx-auto flex max-w-md gap-2">
+          <div className="mx-auto flex max-w-md gap-2 lg:max-w-5xl">
             <Button tone="danger" onClick={() => confirm(t.game.confirmToLobby, () => void store.toLobby())}>
               Лобби
             </Button>
