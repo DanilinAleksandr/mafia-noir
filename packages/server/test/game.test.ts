@@ -75,6 +75,7 @@ describe('Ночь', () => {
       submitted: {},
       ready: true,
       teamVotes: null,
+      teamConfirmed: null,
     });
     await table.closeAll();
   });
@@ -834,7 +835,7 @@ describe('Ведущий-наблюдатель видит всё', () => {
     for (const client of table.clients.slice(1)) expect(client.game?.view.backstage).toBeNull();
 
     await playNight(table, (p) => {
-      if (p.id === mafia.player.id) return [{ kind: 'mafiaVote', target: victim }];
+      if (p.role === 'mafia') return [{ kind: 'mafiaVote', target: victim }];
       if (p.role === 'commissioner') return [{ kind: 'ability', ability: 'check', targets: [mafia.player.id] }];
       return undefined;
     });

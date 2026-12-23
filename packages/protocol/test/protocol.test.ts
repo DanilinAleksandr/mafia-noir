@@ -149,7 +149,14 @@ describe('Настройки комнаты', () => {
       display: 'stealth',
       timers: { night: null, discussion: 15, day: null, decision: null },
       rules: DEFAULT_ROOM_RULES,
-      composition: { roles: {}, quotas: {}, preset: null, minCiviliansShare: null },
+      composition: {
+        roles: {},
+        quotas: {},
+        preset: null,
+        minCiviliansShare: null,
+        maxKillers: 'auto',
+        allowSoloKillerWithoutMafia: false,
+      },
     });
     expect(defaultRoomSettings('narrator').hostMode).toBe('narrator');
   });
@@ -175,7 +182,14 @@ describe('Настройки комнаты', () => {
 
     // roles и quotas заменяются целиком, остальное сохраняется
     const next = applySettingsPatch(after, { composition: { roles: {}, preset: null }, timers: { day: null } });
-    expect(next.composition).toEqual({ roles: {}, quotas: {}, preset: null, minCiviliansShare: null });
+    expect(next.composition).toEqual({
+      roles: {},
+      quotas: {},
+      preset: null,
+      minCiviliansShare: null,
+      maxKillers: 'auto',
+      allowSoloKillerWithoutMafia: false,
+    });
     expect(next.timers.day).toBeNull();
     expect(next.display).toBe('open');
   });
@@ -197,6 +211,8 @@ describe('Настройки комнаты', () => {
       { composition: { preset: ['mafia', 'unicorn'] } },
       { composition: { preset: 'mafia' } },
       { composition: { minCiviliansShare: -1 } },
+      { composition: { maxKillers: 9 } },
+      { composition: { allowSoloKillerWithoutMafia: 'yes' } },
       { composition: { seed: 1 } },
     ];
     for (const patch of invalid) {

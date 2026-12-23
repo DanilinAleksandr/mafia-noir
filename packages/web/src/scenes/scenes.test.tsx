@@ -160,19 +160,19 @@ describe('Блокнот вместо кнопки чата мафии', () => {
     expect(store.getState().notes).toHaveLength(1);
   });
 
-  it('у мафии — чат и голоса команды; на основной панели подписей голосов нет', async () => {
+  it('у мафии — чат в «Блокноте», а согласование голосов на основной панели ночи', async () => {
     const { submitNightAction } = await import('@mafia/engine');
-    const voted = submitNightAction(state, 'm2', { kind: 'mafiaVote', target: 'm4' }).state;
+    const voted = submitNightAction(state, 'm2', { kind: 'mafiaVote', target: 'm4', confirm: false }).state;
     const store = storeWith({ memberId: 'm1', room: room(5, 'm1', { stage: 'game' }), game: snapshot(voted, 'm1', 'night') });
     const chat = vi.spyOn(store, 'chat').mockResolvedValue({ ok: true });
     const { unmount } = renderWith(store, <Notebook />);
-    expect(screen.getByTestId('team-votes')).toHaveTextContent('Борис → Гоша');
     await userEvent.type(screen.getByLabelText('Написать…'), 'берём Гошу');
     await userEvent.click(screen.getByRole('button', { name: 'Отправить' }));
     expect(chat).toHaveBeenCalledWith('берём Гошу');
     unmount();
 
     renderWith(store, <NightPanel />);
-    expect(screen.queryByText(/← Борис/)).toBeNull();
+    expect(screen.getByTestId('mafia-consensus-status')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Гоша' })).toHaveAttribute('data-tone', 'yellow');
   });
 });

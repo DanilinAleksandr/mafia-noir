@@ -71,6 +71,8 @@ export interface SettingsPatch {
     quotas?: Partial<Record<QuotaKey, Quota>>;
     preset?: RoleId[] | null;
     minCiviliansShare?: number | null;
+    maxKillers?: 'auto' | number | null;
+    allowSoloKillerWithoutMafia?: boolean;
   };
 }
 

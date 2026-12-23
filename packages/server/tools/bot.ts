@@ -389,21 +389,36 @@ function pickAbilityMove(game: GameSnapshot, memory: BotMemory, random: Random, 
 function pickMafiaVote(game: GameSnapshot, memory: BotMemory, random: Random, candidates: readonly PlayerId[]): PlayerId | null {
   if (candidates.length === 0) return null;
   const view = game.view;
+  const me = view.you?.id ?? null;
   const teamVotes = view.night?.teamVotes ?? {};
+  const aliveBlack = view.players
+    .filter((p) => p.alive && p.team === 'black')
+    .sort((a, b) => a.seat - b.seat);
 
-  // 1. Если Дон уже проголосовал за допустимую цель — поддерживаем Дона
-  const don = view.players.find((p) => p.alive && p.team === 'black' && p.role === 'don');
-  if (don && teamVotes[don.id] && candidates.includes(teamVotes[don.id] as PlayerId)) {
-    return teamVotes[don.id] as PlayerId;
+  // 1. Если Дон уже проголосовал за допустимую цель — поддерживаем Дона (детерминированно)
+  const don = aliveBlack.find((p) => p.role === 'don');
+  if (don && teamVotes[don.id] !== undefined) {
+    const donTarget = teamVotes[don.id]!;
+    if (donTarget === null || candidates.includes(donTarget)) return donTarget;
   }
 
-  // 2. Иначе если кто-то из мафии уже проголосовал за допустимую цель — координируемся
-  const tally = new Map<PlayerId, number>();
-  for (const target of Object.values(teamVotes)) {
-    if (target && candidates.includes(target)) tally.set(target, (tally.get(target) ?? 0) + 1);
-  }
-  if (tally.size > 0) {
-    return [...tally.entries()].sort((a, b) => b[1] - a[1])[0]![0];
+  // 2. Иначе если кто-то из мафии уже проголосовал — выбираем самую популярную цель, при равенстве — самого младшего по месту
+  const votedBlack = aliveBlack.filter((p) => teamVotes[p.id] !== undefined && p.id !== me);
+  if (votedBlack.length > 0) {
+    const firstSeatByTarget = new Map<PlayerId | null, number>();
+    const tally = new Map<PlayerId | null, number>();
+    for (const voter of aliveBlack) {
+      if (teamVotes[voter.id] === undefined) continue;
+      const target = teamVotes[voter.id]!;
+      if (target !== null && !candidates.includes(target)) continue;
+      tally.set(target, (tally.get(target) ?? 0) + 1);
+      if (!firstSeatByTarget.has(target)) firstSeatByTarget.set(target, voter.seat);
+    }
+    if (tally.size > 0) {
+      return [...tally.entries()].sort(
+        (a, b) => b[1] - a[1] || (firstSeatByTarget.get(a[0]) ?? 999) - (firstSeatByTarget.get(b[0]) ?? 999),
+      )[0]![0];
+    }
   }
 
   // 3. Выбираем наиболее опасную для мафии цель (избегаем влюблённых и известных Шутов)
@@ -532,8 +547,25 @@ export function botMove(
     if (nightOpts.abilities.length > 0 && submitted.ability === undefined) {
       return pickAbilityMove(game, memory, random, nightOpts.abilities);
     }
-    if (nightOpts.mafiaVote && submitted.mafiaVote === undefined) {
-      return { t: 'night', action: { kind: 'mafiaVote', target: pickMafiaVote(game, memory, random, nightOpts.mafiaVote.candidates) } };
+    if (nightOpts.mafiaVote) {
+      const aliveBlack = view.players
+        .filter((p) => p.alive && p.team === 'black')
+        .sort((a, b) => a.seat - b.seat);
+      const leader = aliveBlack.find((p) => p.role === 'don') ?? aliveBlack[0];
+      const teamVotes = view.night.teamVotes ?? {};
+      const desired = pickMafiaVote(game, memory, random, nightOpts.mafiaVote.candidates);
+      const needInitial = submitted.mafiaVote === undefined || Boolean(submitted.mafiaDraft);
+      // чтобы два бота не спорили бесконечно: к лидеру (Дон или младшее место) подстраиваются остальные
+      const shouldAlign =
+        aliveBlack.length >= 2 &&
+        leader !== undefined &&
+        leader.id !== view.you.id &&
+        teamVotes[leader.id] !== undefined &&
+        submitted.mafiaVote !== teamVotes[leader.id];
+      if (needInitial || shouldAlign) {
+        const target = shouldAlign ? (teamVotes[leader.id] ?? null) : desired;
+        return { t: 'night', action: { kind: 'mafiaVote', target, confirm: true } };
+      }
     }
     // «пустой» ход: делать нечего, но ход сделать нужно
     if (nightOpts.abilities.length === 0 && !nightOpts.mafiaVote && submitted.ability === undefined) {

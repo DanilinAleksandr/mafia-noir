@@ -6,6 +6,7 @@
  */
 import type { RoleId, Team, ViewPlayer } from '@mafia/engine';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
 import { roleName, t } from '../i18n';
 import { vibrate } from '../settings/haptics';
 import { usePrefs } from '../settings/prefs';
@@ -13,8 +14,24 @@ import { TEAM_PALETTE } from '../theme/tokens';
 import { HoloCard } from './HoloCard';
 import { CardBack, CardFace } from './RoleCard';
 
-const CARD_W = 228;
-const CARD_H = Math.round(CARD_W * 1.5);
+function useCardSize() {
+  const calc = () => {
+    const vh = typeof window !== 'undefined' ? (window.visualViewport?.height ?? window.innerHeight) : 800;
+    const width = Math.min(228, Math.max(150, Math.round((vh - 290) / 1.5)));
+    return { width, height: Math.round(width * 1.5) };
+  };
+  const [size, setSize] = useState(calc);
+  useEffect(() => {
+    const onResize = () => setSize(calc());
+    window.addEventListener('resize', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+    };
+  }, []);
+  return size;
+}
 
 export function MyCardDock({
   role,
@@ -34,6 +51,7 @@ export function MyCardDock({
   const prefs = usePrefs();
   const fast = prefs.quickPeek || prefs.reduceMotion;
   const palette = TEAM_PALETTE[team];
+  const { width: cardW, height: cardH } = useCardSize();
 
   const openCard = () => {
     vibrate('tap');
@@ -69,11 +87,11 @@ export function MyCardDock({
             exit={{ opacity: 0 }}
             transition={{ duration: fast ? 0.16 : 0.22 }}
             onClick={closeCard}
-            className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-black/75 px-5 py-8 backdrop-blur-[3px]"
+            className="safe-top safe-bottom fixed inset-0 z-40 flex flex-col items-center justify-center overflow-y-auto bg-black/78 px-5 py-6 backdrop-blur-[3px]"
             data-testid="my-card-peek"
           >
             <motion.div
-              className="flex flex-col items-center text-center"
+              className="my-auto flex flex-col items-center text-center"
               initial={fast ? { opacity: 0, scale: 0.94, y: 16 } : { opacity: 0.6, y: 40, scale: 0.92 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={fast ? { opacity: 0, scale: 0.94, y: 16 } : { opacity: 0, y: 40, scale: 0.92 }}
@@ -82,24 +100,24 @@ export function MyCardDock({
             >
               <motion.div
                 className="relative"
-                style={{ width: CARD_W, height: CARD_H, transformStyle: 'preserve-3d' }}
+                style={{ width: cardW, height: cardH, transformStyle: 'preserve-3d' }}
                 initial={{ rotateY: fast ? 180 : 0 }}
                 animate={{ rotateY: 180 }}
                 exit={{ rotateY: 0 }}
                 transition={fast ? { duration: 0.16 } : { duration: 0.36, ease: [0.22, 0.8, 0.2, 1] }}
               >
                 <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden' }}>
-                  <CardBack width={CARD_W} />
+                  <CardBack width={cardW} />
                 </div>
                 <div className="absolute inset-0" style={{ transform: 'rotateY(180deg)', backfaceVisibility: 'hidden' }}>
-                  <HoloCard width={CARD_W} disabled={prefs.reduceMotion}>
-                    <CardFace role={role} team={team} width={CARD_W} holo />
+                  <HoloCard width={cardW} disabled={prefs.reduceMotion}>
+                    <CardFace role={role} team={team} width={cardW} holo />
                   </HoloCard>
                 </div>
               </motion.div>
 
               <motion.div
-                className="mt-4 max-w-xs"
+                className="mt-3 max-w-xs"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: fast ? 0.03 : 0.12, duration: 0.22 }}
@@ -107,15 +125,15 @@ export function MyCardDock({
                 <p className="text-[11px] font-bold tracking-[0.28em] uppercase" style={{ color: palette.trim }}>
                   {t.teams[team].name} · {t.teams[team].plural}
                 </p>
-                <h2 className="mt-0.5 font-display text-3xl font-bold text-paper">{roleName(role)}</h2>
-                <p className="mt-1.5 text-sm leading-snug text-paper/80">{t.roles[role].long}</p>
+                <h2 className="mt-0.5 font-display text-2xl font-bold text-paper">{roleName(role)}</h2>
+                <p className="mt-1.5 text-sm leading-snug text-paper/85">{t.roles[role].long}</p>
                 {teammates.length > 0 ? (
-                  <p className="mt-2 text-sm text-gold-200">
+                  <p className="mt-2 rounded-xl border border-gold-400/35 bg-gold-400/10 px-3 py-1.5 text-xs font-medium text-gold-200">
                     {t.game.teammates}: {teammates.map((p) => `${p.name}${p.role ? ` (${roleName(p.role)})` : ''}`).join(', ')}
                   </p>
                 ) : null}
                 {lovers.length > 0 ? <p className="mt-2 text-sm text-team-red">Вы связаны с: {lovers.join(', ')}</p> : null}
-                <p className="mt-4 text-xs tracking-wide text-muted">Нажмите в любое место, чтобы закрыть</p>
+                <p className="mt-3 text-xs tracking-wide text-muted">Нажмите в любое место, чтобы закрыть</p>
               </motion.div>
             </motion.div>
           </motion.div>

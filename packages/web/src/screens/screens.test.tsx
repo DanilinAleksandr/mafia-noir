@@ -93,66 +93,59 @@ describe('Карточка роли', () => {
 describe('Ночь', () => {
   const state = newGame([...ROLES]);
 
-  it('у мирного и у Комиссара экран одинаков по виду; ролей в сетке нет', () => {
-    for (const id of ['m4', 'm2']) {
-      const store = storeWith({ memberId: id, room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, id, 'night') });
-      const { unmount } = renderWith(store, <NightPanel />);
-      expect(screen.getByText('Ваш ночной ход')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Сделать ход' })).toBeDisabled();
-      expect(screen.getByRole('button', { name: 'Пропустить' })).toBeInTheDocument();
-      expect(screen.getAllByRole('option')).toHaveLength(5);
-      // ни своя роль, ни чужие на экране хода не показываются
-      expect(screen.queryByText('Мирный житель')).toBeNull();
-      expect(screen.queryByText('Комиссар')).toBeNull();
-      unmount();
-    }
+  it('у мирного и у Комиссара явно показана роль и понятная панель действия', () => {
+    const civStore = storeWith({ memberId: 'm4', room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, 'm4', 'night') });
+    const { unmount } = renderWith(civStore, <NightPanel />);
+    expect(screen.getByTestId('night-role-header')).toHaveTextContent('Мирный житель');
+    expect(screen.getByRole('button', { name: 'Завершить ночь' })).toBeEnabled();
+    unmount();
+
+    const comStore = storeWith({ memberId: 'm2', room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, 'm2', 'night') });
+    renderWith(comStore, <NightPanel />);
+    expect(screen.getByTestId('night-role-header')).toHaveTextContent('Комиссар');
+    expect(screen.getByRole('button', { name: 'Проверить' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Пропустить' })).toBeInTheDocument();
+    expect(screen.getAllByRole('option')).toHaveLength(5);
   });
 
-  it('мирный «делает ход» — на сервер уходит пустой ход', async () => {
+  it('мирный видит понятную подсказку и кнопку «Завершить ночь»', async () => {
     const store = storeWith({ memberId: 'm4', room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, 'm4', 'night') });
     const night = vi.spyOn(store, 'night').mockResolvedValue(OK);
     renderWith(store, <NightPanel />);
-    await userEvent.click(screen.getByRole('option', { name: 'Аня' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Сделать ход' }));
+    expect(screen.getByTestId('night-role-header')).toHaveTextContent('Мирный житель');
+    expect(screen.getByText(/Ваш выбор этой ночью ни на что не повлияет/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Завершить ночь' }));
     expect(night).toHaveBeenCalledWith({ kind: 'pass' });
   });
 
-  it('Комиссар проверяет выбранного игрока', async () => {
+  it('Комиссар видит свою роль, понятную подсказку и отправляет проверку', async () => {
     const store = storeWith({ memberId: 'm2', room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, 'm2', 'night') });
     const night = vi.spyOn(store, 'night').mockResolvedValue(OK);
     renderWith(store, <NightPanel />);
-    // подсказка та же, что у всех; смысл хода — только в «Блокноте»
-    expect(screen.getByText('Выберите игрока')).toBeInTheDocument();
-    expect(screen.queryByText('Кого проверить этой ночью?')).toBeNull();
+    expect(screen.getByTestId('night-role-header')).toHaveTextContent('Комиссар');
+    expect(screen.getByText(/мафия он или нет/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('option', { name: 'Аня' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Сделать ход' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Проверить' }));
     expect(night).toHaveBeenCalledWith({ kind: 'ability', ability: 'check', targets: ['m1'] });
   });
 
-  it('мафия голосует за жертву; своих выбрать нельзя, но и не видно, что нельзя', async () => {
+  it('одиночная мафия выбирает жертву; кнопка «Убить выбранного» отправляет подтверждённый голос', async () => {
     const store = storeWith({ memberId: 'm1', room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, 'm1', 'night') });
     const night = vi.spyOn(store, 'night').mockResolvedValue(OK);
     renderWith(store, <NightPanel />);
-    expect(screen.getByText('Выберите игрока')).toBeInTheDocument();
-    expect(screen.queryByText('Кто станет жертвой?')).toBeNull();
-    expect(screen.getByRole('option', { name: 'Аня' })).not.toHaveAttribute('aria-disabled');
-    await userEvent.click(screen.getByRole('option', { name: 'Аня' }));
-    expect(screen.getByRole('option', { name: 'Аня' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByTestId('night-role-header')).toHaveTextContent('Мафия');
+    expect(screen.getByRole('option', { name: 'Аня' })).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(screen.getByRole('option', { name: 'Даша' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Сделать ход' }));
-    expect(night).toHaveBeenCalledWith({ kind: 'mafiaVote', target: 'm5' });
+    await userEvent.click(screen.getByRole('button', { name: 'Убить выбранного' }));
+    expect(night).toHaveBeenCalledWith({ kind: 'mafiaVote', target: 'm5', confirm: true });
   });
 
-  it('сделанный ход на панели не раскрывается — он виден только в «Блокноте»', () => {
+  it('сделанный ход отображается на самой панели ночи, блокнот автоматически не открывается', () => {
     const moved = submitNightAction(state, 'm2', { kind: 'ability', ability: 'check', targets: ['m1'] }).state;
     const store = storeWith({ memberId: 'm2', room: room(5, 'm1', { stage: 'game' }), game: snapshot(moved, 'm2', 'night') });
-    const { unmount } = renderWith(store, <NightPanel />);
-    expect(screen.getByTestId('move-done')).toBeInTheDocument();
-    expect(screen.queryByText(/Проверить: Аня/)).toBeNull();
-    unmount();
-    renderWith(store, <Notebook />);
-    expect(screen.getByTestId('night-brief')).toHaveTextContent('Ваш ход: Проверить: Аня');
-    expect(screen.getByTestId('night-brief')).toHaveTextContent('кого проверить этой ночью?');
+    renderWith(store, <NightPanel />);
+    expect(screen.getByTestId('move-done')).toHaveTextContent('Проверить: Аня');
+    expect(store.getState().notebookRequest).toBe(0);
   });
 
   it('визуальные заметки по игрокам: выбор команды, роли и удаление метки', async () => {
@@ -171,38 +164,44 @@ describe('Ночь', () => {
     expect(store.getState().tags.m1).toBeUndefined();
   });
 
-  it('мафия может поддержать голос напарника в 1 тап в «Блокноте»', async () => {
+  it('мафия (2 игрока): жёлтый выбор → зелёное согласие → кнопка «Принять»', async () => {
     const twoMafia = newGame(['mafia', 'don', 'doctor', 'civilian', 'civilian']);
-    const voted = submitNightAction(twoMafia, 'm2', { kind: 'mafiaVote', target: 'm4' }).state;
-    const store = storeWith({ memberId: 'm1', room: room(5, 'm1', { stage: 'game' }), game: snapshot(voted, 'm1', 'night') });
-    const night = vi.spyOn(store, 'night').mockResolvedValue(OK);
-    renderWith(store, <Notebook />);
-    expect(screen.getByTestId('team-votes')).toHaveTextContent('Борис → Гоша');
-    await userEvent.click(within(screen.getByTestId('team-votes')).getByRole('button', { name: 'Поддержать' }));
-    expect(night).toHaveBeenCalledWith({ kind: 'mafiaVote', target: 'm4' });
+    // сначала голосовали разные — статус жёлтый, «Принять» отключена
+    let draft = submitNightAction(twoMafia, 'm1', { kind: 'mafiaVote', target: 'm3', confirm: false }).state;
+    draft = submitNightAction(draft, 'm2', { kind: 'mafiaVote', target: 'm4', confirm: false }).state;
+    const storeDiff = storeWith({ memberId: 'm1', room: room(5, 'm1', { stage: 'game' }), game: snapshot(draft, 'm1', 'night') });
+    const nightDiff = vi.spyOn(storeDiff, 'night').mockResolvedValue(OK);
+    const { unmount } = renderWith(storeDiff, <NightPanel />);
+    expect(screen.getByRole('option', { name: 'Вера' })).toHaveAttribute('data-tone', 'yellow');
+    expect(screen.getByRole('option', { name: 'Гоша' })).toHaveAttribute('data-tone', 'yellow');
+    expect(screen.getByTestId('mafia-accept')).toBeDisabled();
+    await userEvent.click(screen.getByRole('option', { name: 'Гоша' }));
+    expect(nightDiff).toHaveBeenCalledWith({ kind: 'mafiaVote', target: 'm4', confirm: false });
+    unmount();
+
+    // оба выбрали Гошу — зелёный статус, «Принять» активна
+    let agreed = submitNightAction(twoMafia, 'm1', { kind: 'mafiaVote', target: 'm4', confirm: false }).state;
+    agreed = submitNightAction(agreed, 'm2', { kind: 'mafiaVote', target: 'm4', confirm: false }).state;
+    const storeSame = storeWith({ memberId: 'm1', room: room(5, 'm1', { stage: 'game' }), game: snapshot(agreed, 'm1', 'night') });
+    const nightSame = vi.spyOn(storeSame, 'night').mockResolvedValue(OK);
+    renderWith(storeSame, <NightPanel />);
+    expect(screen.getByRole('option', { name: 'Гоша' })).toHaveAttribute('data-tone', 'green');
+    expect(screen.getByTestId('mafia-accept')).toBeEnabled();
+    await userEvent.click(screen.getByTestId('mafia-accept'));
+    expect(nightSame).toHaveBeenCalledWith({ kind: 'mafiaVote', target: 'm4', confirm: true });
   });
 
-  it('ночная панель одинакова у всех ролей — по тексту и по разметке', () => {
-    // разметка без атрибутов: тег, классы и собственный текст каждого элемента
-    const skeleton = (root: Element): string => {
-      const own = Array.from(root.childNodes)
-        .filter((n) => n.nodeType === Node.TEXT_NODE)
-        .map((n) => n.textContent)
-        .join('');
-      return `<${root.tagName} ${root.getAttribute('class') ?? ''}>${own}${Array.from(root.children).map(skeleton).join('')}</${root.tagName}>`;
-    };
-    const seen = new Map<string, string[]>();
-    for (const role of ROLE_IDS) {
-      const others = ['mafia', 'commissioner', 'doctor', 'civilian', 'civilian'] as const;
-      const game = newGame([role, ...others]);
-      const store = storeWith({ memberId: 'm1', room: room(6, 'm1', { stage: 'game' }), game: snapshot(game, 'm1', 'night') });
-      const { container, unmount } = renderWith(store, <NightPanel />);
-      const key = skeleton(container);
-      seen.set(key, [...(seen.get(key) ?? []), role]);
-      expect(container.textContent).not.toContain(t.roles[role].name);
-      unmount();
-    }
-    expect([...seen.values()]).toEqual([[...ROLE_IDS]]);
+  it('Адвокат видит и голосование мафии, и прикрытие своих на одном экране', () => {
+    const withLawyer = newGame(['lawyer', 'don', 'commissioner', 'civilian', 'civilian']);
+    const store = storeWith({ memberId: 'm1', room: room(5, 'm1', { stage: 'game' }), game: snapshot(withLawyer, 'm1', 'night') });
+    renderWith(store, <NightPanel />);
+    expect(screen.getByTestId('night-mafia-vote')).toBeInTheDocument();
+    const coverCard = screen.getByTestId('side-ability');
+    expect(coverCard).toHaveTextContent('Прикрыть');
+    // в карточке прикрытия доступны только чёрные игроки (Аня и Борис)
+    expect(within(coverCard).getByRole('option', { name: 'Аня' })).toHaveAttribute('aria-disabled', 'false');
+    expect(within(coverCard).getByRole('option', { name: 'Борис' })).toHaveAttribute('aria-disabled', 'false');
+    expect(within(coverCard).getByRole('option', { name: 'Вера' })).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('выбывший видит «город спит» без выбора', () => {

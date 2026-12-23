@@ -140,6 +140,7 @@ export function PlayerPicker({
   onChange,
   disabled,
   marks,
+  tones,
   me,
   uniform = false,
 }: {
@@ -152,6 +153,8 @@ export function PlayerPicker({
   disabled?: boolean;
   /** Подписи под плитками (голоса команды, «проголосовал»). */
   marks?: Partial<Record<PlayerId, ReactNode>>;
+  /** Цветовая подсветка плитки (например, жёлтый — предложение мафии, зелёный — согласие команды). */
+  tones?: Partial<Record<PlayerId, 'yellow' | 'green'>>;
   me?: PlayerId | null;
   /**
    * Одинаковый вид для всех ролей (ночь): недоступные игроки не затемняются и не помечаются,
@@ -181,6 +184,7 @@ export function PlayerPicker({
       {shown.map((p, i) => {
         const can = candidates.includes(p.id);
         const on = selected.includes(p.id);
+        const tone = tones?.[p.id];
         const span =
           rem === 1 && i === shown.length - 1
             ? 'col-span-6'
@@ -195,6 +199,7 @@ export function PlayerPicker({
             aria-selected={on}
             aria-disabled={uniform ? undefined : !can}
             aria-label={p.name}
+            data-tone={tone ?? undefined}
             whileTap={(can || uniform) && !disabled ? { scale: 0.95 } : undefined}
             animate={shake === p.id ? { x: [0, -6, 6, -4, 4, 0] } : { x: 0 }}
             transition={{ duration: 0.35 }}
@@ -202,7 +207,13 @@ export function PlayerPicker({
             className={cx(
               'relative flex flex-col items-center gap-1.5 rounded-2xl border px-1.5 pt-3 pb-2.5 text-center transition',
               span,
-              on ? 'border-phase-accent bg-phase-soft shadow-[0_0_0_1px_var(--phase-accent)]' : 'border-white/8 bg-black/25',
+              tone === 'green'
+                ? 'border-emerald-400 bg-emerald-400/20 shadow-[0_0_18px_-6px_rgba(52,211,153,0.75)]'
+                : tone === 'yellow'
+                  ? 'border-amber-400 bg-amber-400/18 shadow-[0_0_16px_-6px_rgba(251,191,36,0.65)]'
+                  : on
+                    ? 'border-phase-accent bg-phase-soft shadow-[0_0_0_1px_var(--phase-accent)]'
+                    : 'border-white/8 bg-black/25',
               !can && !uniform && 'opacity-35',
             )}
           >
@@ -211,9 +222,23 @@ export function PlayerPicker({
               {p.name}
               {me === p.id ? <span className="text-gold-300"> •</span> : null}
             </span>
-            {marks?.[p.id] ? <span className="text-[11px] leading-tight text-muted">{marks[p.id]}</span> : null}
-            {on ? (
-              <span className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-phase-accent text-ink">
+            {marks?.[p.id] ? (
+              <span
+                className={cx(
+                  'max-w-full truncate text-[11px] leading-tight',
+                  tone === 'green' ? 'font-semibold text-emerald-200' : tone === 'yellow' ? 'font-semibold text-amber-200' : 'text-muted',
+                )}
+              >
+                {marks[p.id]}
+              </span>
+            ) : null}
+            {on || tone === 'green' ? (
+              <span
+                className={cx(
+                  'absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full text-ink',
+                  tone === 'green' ? 'bg-emerald-400' : 'bg-phase-accent',
+                )}
+              >
                 <IconCheck size={13} strokeWidth={3} />
               </span>
             ) : null}

@@ -489,9 +489,78 @@ describe('generateComposition: роли с зависимостями', () => {
         quotas: { black: { exact: 1 }, redInfo: { exact: 0 } },
       },
     };
-    const result = expectOk(generateComposition(6, config, 'x'));
+    const result = expectOk(generateComposition(6, { composition: { roles: { ...only('lawyer', 'commissioner', 'doctor', 'civilian') }, quotas: { black: { exact: 1 }, redInfo: { exact: 0 } } } }, 'x'));
     expect(result.roles).toContain('lawyer');
     expect(result.roles).not.toContain('commissioner');
     expect(result.warnings.some((w) => w.code === 'ROLE_USELESS' && w.role === 'lawyer')).toBe(true);
+  });
+});
+
+describe('generateComposition: обязательные роли, бюджет убийц и соло-режим', () => {
+  it('обязательная роль (min: 1) гарантированно попадает в состав', () => {
+    const config: GameConfigInput = {
+      composition: {
+        roles: {
+          don: { min: 1 },
+          commissioner: { min: 1 },
+          doctor: { min: 1 },
+        },
+        maxKillers: 'auto',
+      },
+    };
+    for (const seed of SEEDS) {
+      const { roles } = expectOk(generateComposition(8, config, seed));
+      expect(roles).toContain('don');
+      expect(roles).toContain('commissioner');
+      expect(roles).toContain('doctor');
+    }
+  });
+
+  it('обязательная, но выключенная роль даёт понятную ошибку', () => {
+    const errors = expectErrors(
+      generateComposition(8, { composition: { roles: { doctor: { enabled: false, min: 1 } } } }),
+    );
+    expect(errors[0]?.code).toBe('QUOTA_INVALID');
+    expect(errors[0]?.role).toBe('doctor');
+  });
+
+  it('Городской пресет на 7–9 игроков с maxKillers: auto не ставит Маньяка к мафии и без Охотника', () => {
+    const urbanRoles = [
+      'commissioner', 'detective', 'patrol', 'doctor', 'bodyguard', 'priest', 'hero', 'mayor', 'civilian',
+      'mafia', 'don', 'lawyer', 'blackmailer', 'consigliere', 'maniac', 'jester', 'survivor',
+    ] as RoleId[];
+    const rolesCfg: Partial<Record<RoleId, RoleSetting>> = {};
+    for (const id of ROLE_IDS) {
+      if (!urbanRoles.includes(id)) rolesCfg[id] = { enabled: false };
+      else if (id === 'don' || id === 'commissioner' || id === 'doctor') rolesCfg[id] = { min: 1 };
+    }
+    const config: GameConfigInput = {
+      composition: { roles: rolesCfg, minCiviliansShare: 0.3, maxKillers: 'auto', allowSoloKillerWithoutMafia: false },
+    };
+    for (const n of [7, 8, 9]) {
+      for (const seed of SEEDS) {
+        const { roles } = expectOk(generateComposition(n, config, seed));
+        expect(roles).toHaveLength(n);
+        expect(roles).not.toContain('hunter');
+        expect(roles).not.toContain('maniac');
+        expect(roles.filter((r) => categoryOf(r, DEFAULT_RULES) === 'black').length).toBeGreaterThanOrEqual(1);
+      }
+    }
+    // на 10+ игроках Маньяк уже допускается
+    const tenManiac = SEEDS.some((seed) => expectOk(generateComposition(10, config, seed)).roles.includes('maniac'));
+    expect(tenManiac).toBe(true);
+  });
+
+  it('allowSoloKillerWithoutMafia позволяет партию только с Маньяком без мафии', () => {
+    const config: GameConfigInput = {
+      composition: {
+        roles: { ...only('maniac', 'commissioner', 'doctor', 'civilian'), maniac: { min: 1 } },
+        maxKillers: 'auto',
+        allowSoloKillerWithoutMafia: true,
+      },
+    };
+    const { roles } = expectOk(generateComposition(6, config, 'solo-1'));
+    expect(roles).toContain('maniac');
+    expect(count(roles, ['black'])).toBe(0);
   });
 });

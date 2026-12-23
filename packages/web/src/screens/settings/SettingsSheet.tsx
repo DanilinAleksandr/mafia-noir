@@ -5,7 +5,7 @@
  * сервер проверяет их и присылает итоговые настройки всем. Пока своих неотправленных правок нет,
  * черновик совпадает с тем, что прислал сервер.
  */
-import { ROLES, ROLE_LIST, categoryOf, teamOf } from '@mafia/engine';
+import { ROLES, ROLE_LIST, categoryOf, defaultBlackCount, effectiveKillerBudget, teamOf } from '@mafia/engine';
 import type { Category, Quota, QuotaKey, RoleId, Rules } from '@mafia/engine';
 import { LIMITS, QUOTA_KEYS, applySettingsPatch, defaultRoomSettings } from '@mafia/protocol';
 import type { DisplayMode, HostMode, RoomSettings, RoomSnapshot, SettingsPatch, TimerSettings } from '@mafia/protocol';
@@ -76,6 +76,10 @@ function roleEnabled(settings: RoomSettings, role: RoleId): boolean {
   return settings.composition.roles[role]?.enabled ?? true;
 }
 
+function roleMin(settings: RoomSettings, role: RoleId): number {
+  return settings.composition.roles[role]?.min ?? 0;
+}
+
 function roleMax(settings: RoomSettings, role: RoleId): number | null {
   const setting = settings.composition.roles[role];
   return setting && setting.max !== undefined ? setting.max : ROLES[role].maxCopies;
@@ -110,6 +114,7 @@ export function SettingsSheet({ open, onClose, editable }: { open: boolean; onCl
       {!editable ? <p className="mb-3 text-sm text-muted">{t.settings.readOnly}</p> : null}
       <div className="space-y-7 pb-4">
         {editable ? <PresetsSection settings={draft} onApply={(patch) => change(patch)} /> : null}
+        <PacingSection settings={draft} editable={editable} playerCount={playerCount} onChange={change} />
 
         <Section title={t.settings.hostMode}>
           <Segmented<HostMode>
@@ -171,11 +176,86 @@ export function SettingsSheet({ open, onClose, editable }: { open: boolean; onCl
   );
 }
 
-/** Включённые роли набора совпадают с текущими (ручной состав не задан). */
+/** Включённые роли и лимит убийц набора совпадают с текущими (ручной состав не задан). */
 function sameRoles(set: RoleSet, settings: RoomSettings): boolean {
   if (settings.composition.preset) return false;
+  if ((set.composition.maxKillers ?? null) !== (settings.composition.maxKillers ?? null)) return false;
   return ROLE_LIST.every(
     (r) => (set.composition.roles[r.id]?.enabled ?? true) === (settings.composition.roles[r.id]?.enabled ?? true),
+  );
+}
+
+type KillerMode = 'auto' | 'one' | 'two' | 'unlimited';
+
+function toKillerMode(value: 'auto' | number | null | undefined): KillerMode {
+  if (value === 'auto') return 'auto';
+  if (value === 1) return 'one';
+  if (value === 2) return 'two';
+  return 'unlimited';
+}
+
+function fromKillerMode(mode: KillerMode): 'auto' | number | null {
+  if (mode === 'auto') return 'auto';
+  if (mode === 'one') return 1;
+  if (mode === 'two') return 2;
+  return null;
+}
+
+function PacingSection({
+  settings,
+  editable,
+  playerCount,
+  onChange,
+}: {
+  settings: RoomSettings;
+  editable: boolean;
+  playerCount: number;
+  onChange: (patch: SettingsPatch) => void;
+}) {
+  const n = Math.max(4, playerCount);
+  const blackCount = defaultBlackCount(n);
+  const mode = toKillerMode(settings.composition.maxKillers);
+  const budget = effectiveKillerBudget(n, settings.composition.maxKillers ?? null);
+  const pacingHint = budget
+    ? budget.extra === 0
+      ? `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийцы' : 'постоянных убийц'} за ночь, без доп. летальных ролей (оптимум ~4 ночи).`
+      : `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийцы' : 'постоянных убийц'} и не более ${budget.extra} доп. летальной роли (~3–5 ночей).`
+    : 'Без ограничений: могут выпасть и мафия, и маньяк, и охотник одновременно.';
+
+  return (
+    <Section
+      title={`Темп и убийцы (на ${t.common.players(n)})`}
+      hint="Ограничивает, сколько разных убийц одновременно попадает в партию, чтобы игра не кончалась за 1–2 ночи."
+    >
+      <div className="mb-3 rounded-2xl border border-gold-400/25 bg-gold-400/6 px-3.5 py-2.5 text-xs leading-snug text-paper/90">
+        <p className="font-semibold text-gold-200">
+          Чёрных по умолчанию: {blackCount} · Убийц за ночь: {budget ? `до ${budget.permanent}` : 'без лимита'}
+        </p>
+        <p className="mt-1 text-muted">{pacingHint}</p>
+      </div>
+      <div className="mb-3">
+        <div className="mb-1.5 text-sm">Постоянных убийц за ночь</div>
+        <Segmented<KillerMode>
+          label="Постоянных убийц за ночь"
+          value={mode}
+          disabled={!editable}
+          onChange={(next) => onChange({ composition: { maxKillers: fromKillerMode(next) } })}
+          options={[
+            { value: 'auto', label: 'Авто' },
+            { value: 'one', label: '1' },
+            { value: 'two', label: '2' },
+            { value: 'unlimited', label: 'Без лимита' },
+          ]}
+        />
+      </div>
+      <Toggle
+        checked={Boolean(settings.composition.allowSoloKillerWithoutMafia)}
+        disabled={!editable}
+        onChange={(allowSoloKillerWithoutMafia) => onChange({ composition: { allowSoloKillerWithoutMafia } })}
+        label="Соло-убийца вместо мафии"
+        description="При лимите 1 убийца за ночь игра может выпасть только с Маньяком или Поджигателем без мафии."
+      />
+    </Section>
   );
 }
 
@@ -301,12 +381,19 @@ function RolesSection({
   onChange: (patch: SettingsPatch) => void;
 }) {
   const rules = settings.rules;
-  const setRole = (role: RoleId, next: { enabled?: boolean; max?: number | null }) => {
+  const setRole = (role: RoleId, next: { enabled?: boolean; min?: number; max?: number | null }) => {
     const roles = { ...settings.composition.roles };
     const current = { ...(roles[role] ?? {}) };
     if (next.enabled !== undefined) {
       if (next.enabled) delete current.enabled;
-      else current.enabled = false;
+      else {
+        current.enabled = false;
+        delete current.min;
+      }
+    }
+    if (next.min !== undefined) {
+      if (next.min <= 0) delete current.min;
+      else current.min = next.min;
     }
     if (next.max !== undefined) {
       if (next.max === ROLES[role].maxCopies) delete current.max;
@@ -329,6 +416,7 @@ function RolesSection({
               <ul className="divide-y divide-white/6 rounded-2xl border border-white/8 bg-black/20 px-3">
                 {roles.map((r) => {
                   const enabled = roleEnabled(settings, r.id);
+                  const min = roleMin(settings, r.id);
                   const max = roleMax(settings, r.id);
                   const team = teamOf(r.id, rules);
                   return (
@@ -348,17 +436,33 @@ function RolesSection({
                         </div>
                       </div>
                       {enabled ? (
-                        <div className="mb-1.5 ml-[50px] flex items-center justify-between text-xs text-muted">
-                          <span>{t.settings.copies}</span>
-                          <Stepper
-                            label={`${t.settings.copies}: ${t.roles[r.id].name}`}
-                            value={max ?? LIMITS.countMax + 1}
-                            min={1}
-                            max={LIMITS.countMax + 1}
+                        <div className="mb-1.5 ml-[50px] flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                          <button
+                            type="button"
                             disabled={!editable}
-                            format={(v) => (v > LIMITS.countMax ? '∞' : String(v))}
-                            onChange={(v) => setRole(r.id, { max: v > LIMITS.countMax ? null : v })}
-                          />
+                            aria-pressed={min > 0}
+                            onClick={() => setRole(r.id, { min: min > 0 ? 0 : 1 })}
+                            className={cx(
+                              'rounded-full border px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-50',
+                              min > 0
+                                ? 'border-gold-400/70 bg-gold-400/15 text-gold-200'
+                                : 'border-white/12 bg-white/5 text-muted hover:text-paper',
+                            )}
+                          >
+                            {min > 0 ? '✓ Обязательно' : 'По желанию'}
+                          </button>
+                          <div className="flex items-center gap-2">
+                            <span>{t.settings.copies}</span>
+                            <Stepper
+                              label={`${t.settings.copies}: ${t.roles[r.id].name}`}
+                              value={max ?? LIMITS.countMax + 1}
+                              min={1}
+                              max={LIMITS.countMax + 1}
+                              disabled={!editable}
+                              format={(v) => (v > LIMITS.countMax ? '∞' : String(v))}
+                              onChange={(v) => setRole(r.id, { max: v > LIMITS.countMax ? null : v })}
+                            />
+                          </div>
                         </div>
                       ) : null}
                     </li>

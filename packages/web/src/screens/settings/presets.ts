@@ -1,5 +1,5 @@
 /**
- * Наборы ролей: готовые (в коде клиента) и сохранённые хостом (localStorage этого устройства).
+ * Наборы ролей: готовые (сбалансированные под темп ~4 ночи) и сохранённые хостом (localStorage).
  */
 import { ROLE_IDS } from '@mafia/engine';
 import type { CompositionConfig, RoleId, RoleSetting, Rules } from '@mafia/engine';
@@ -11,49 +11,77 @@ export interface RoleSet {
   display?: DisplayMode;
   timers?: TimerSettings;
   rules?: Partial<Rules>;
-  composition: Pick<CompositionConfig, 'roles' | 'quotas' | 'minCiviliansShare'> & { preset?: RoleId[] | null };
+  composition: Pick<
+    CompositionConfig,
+    'roles' | 'quotas' | 'minCiviliansShare' | 'maxKillers' | 'allowSoloKillerWithoutMafia'
+  > & { preset?: RoleId[] | null };
 }
 
-function only(roles: RoleId[]): Partial<Record<RoleId, RoleSetting>> {
+function only(roles: RoleId[], required: RoleId[] = []): Partial<Record<RoleId, RoleSetting>> {
   const out: Partial<Record<RoleId, RoleSetting>> = {};
-  for (const id of ROLE_IDS) if (!roles.includes(id)) out[id] = { enabled: false };
+  for (const id of ROLE_IDS) {
+    if (!roles.includes(id)) out[id] = { enabled: false };
+    else if (required.includes(id)) out[id] = { min: 1 };
+  }
   return out;
 }
 
 export const BUILT_IN_SETS: RoleSet[] = [
   {
     name: 'Классика',
-    description: 'Мафия, Дон, Комиссар, Доктор и мирные. Для первой игры.',
-    composition: { roles: only(['mafia', 'don', 'commissioner', 'doctor', 'civilian']), quotas: {}, minCiviliansShare: null },
+    description: 'Мафия, Дон, Комиссар, Доктор и мирные. 1 убийство за ночь — идеально для старта.',
+    composition: {
+      roles: only(['mafia', 'don', 'commissioner', 'doctor', 'civilian'], ['don', 'commissioner', 'doctor']),
+      quotas: {},
+      minCiviliansShare: null,
+      maxKillers: 1,
+      allowSoloKillerWithoutMafia: false,
+    },
   },
   {
     name: 'Городская',
-    description: 'Больше ролей у города и у мафии, один-два нейтрала.',
+    description: 'Больше ролей у города и мафии, без Охотника (~4 ночи). Маньяк включается от 10 игроков.',
     composition: {
-      roles: only([
-        'commissioner', 'detective', 'doctor', 'bodyguard', 'priest', 'hunter', 'mayor', 'civilian',
-        'mafia', 'don', 'lawyer', 'blackmailer', 'maniac', 'jester',
-      ]),
+      roles: only(
+        [
+          'commissioner', 'detective', 'patrol', 'doctor', 'bodyguard', 'priest', 'hero', 'mayor', 'civilian',
+          'mafia', 'don', 'lawyer', 'blackmailer', 'consigliere', 'maniac', 'jester', 'survivor',
+        ],
+        ['don', 'commissioner', 'doctor'],
+      ),
       quotas: {},
-      minCiviliansShare: null,
+      minCiviliansShare: 0.3,
+      maxKillers: 'auto',
+      allowSoloKillerWithoutMafia: false,
     },
   },
   {
     name: 'Интриги',
-    description: 'Любовница, Купидон, Судья и Консильери — для опытных.',
+    description: 'Любовница, Купидон, Судья, Фокусник и Отравитель — с контролем числа убийств.',
     composition: {
-      roles: only([
-        'commissioner', 'patrol', 'journalist', 'hobo', 'doctor', 'witch', 'judge', 'cupid', 'civilian',
-        'mafia', 'don', 'consigliere', 'blackmailer', 'mistress', 'survivor', 'bomber',
-      ]),
+      roles: only(
+        [
+          'commissioner', 'patrol', 'journalist', 'hobo', 'doctor', 'bodyguard', 'witch', 'judge', 'cupid', 'magician', 'civilian',
+          'mafia', 'don', 'consigliere', 'blackmailer', 'poisoner', 'mistress', 'survivor', 'bomber', 'maniac',
+        ],
+        ['don', 'commissioner', 'doctor'],
+      ),
       quotas: {},
-      minCiviliansShare: null,
+      minCiviliansShare: 0.25,
+      maxKillers: 'auto',
+      allowSoloKillerWithoutMafia: false,
     },
   },
   {
     name: 'Хаос',
-    description: 'Все 29 ролей. Никто ни в чём не уверен.',
-    composition: { roles: {}, quotas: {}, minCiviliansShare: 0.15 },
+    description: 'Все 29 ролей без лимита убийц. Никто ни в чём не уверен.',
+    composition: {
+      roles: {},
+      quotas: {},
+      minCiviliansShare: 0.15,
+      maxKillers: null,
+      allowSoloKillerWithoutMafia: false,
+    },
   },
 ];
 
@@ -87,6 +115,8 @@ export function setFromSettings(name: string, settings: RoomSettings): RoleSet {
       roles: { ...settings.composition.roles },
       quotas: { ...settings.composition.quotas },
       minCiviliansShare: settings.composition.minCiviliansShare,
+      maxKillers: settings.composition.maxKillers ?? null,
+      allowSoloKillerWithoutMafia: settings.composition.allowSoloKillerWithoutMafia ?? false,
       preset: settings.composition.preset ? [...settings.composition.preset] : null,
     },
   };
@@ -99,6 +129,8 @@ export function patchFromSet(set: RoleSet): SettingsPatch {
       roles: set.composition.roles,
       quotas: set.composition.quotas,
       minCiviliansShare: set.composition.minCiviliansShare,
+      maxKillers: set.composition.maxKillers ?? null,
+      allowSoloKillerWithoutMafia: set.composition.allowSoloKillerWithoutMafia ?? false,
       preset: set.composition.preset ?? null,
     },
   };

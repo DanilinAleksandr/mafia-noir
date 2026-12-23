@@ -63,17 +63,6 @@ function PlayerGame() {
   const [lampTransition, setLampTransition] = useState<'off' | 'on' | null>(null);
   const [confirmNode, confirm] = useConfirm();
   const setChatOpen = useCallback((open: boolean) => store.setChatOpen(open), [store]);
-  // после ночного хода «Блокнот» открывается у всех одинаково
-  const notebookRequest = state.notebookRequest;
-  // (только пока идёт ночь и нет сцены: последний ход разрешает ночь, и утро может прийти раньше ответа)
-  const canOpenNotebook = game.stage === 'night' && state.presentation === null;
-  useEffect(() => {
-    if (notebookRequest > 0 && canOpenNotebook) {
-      setCardOpen(false);
-      setSheet('chat');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notebookRequest]);
   // началась сцена — открытые листы и карта закрываются, чтобы не перекрывать её
   const presentationId = state.presentation?.id ?? null;
   useEffect(() => {

@@ -180,6 +180,8 @@ export interface Quota {
 export interface RoleSetting {
   /** Включена ли роль (по умолчанию да). */
   enabled?: boolean;
+  /** Минимум копий этой роли в составе (гарантированно попадёт в партию). */
+  min?: number;
   /** Максимум копий (null — без ограничения). По умолчанию берётся из каталога. */
   max?: number | null;
 }
@@ -196,6 +198,10 @@ export interface CompositionConfig {
    * Это ориентир, а не жёсткая квота: минимумы квот важнее.
    */
   minCiviliansShare: number | null;
+  /** Лимит источников ночных убийств: 'auto' (под число игроков, цель ~4 ночи), 1..3, или null (без лимита). */
+  maxKillers?: 'auto' | number | null;
+  /** Разрешить партию без мафии, если в составе есть одиночный убийца (Маньяк/Поджигатель). */
+  allowSoloKillerWithoutMafia?: boolean;
 }
 
 export interface GameConfig {
@@ -263,6 +269,8 @@ export interface NightEntry {
   ability?: { id: AbilityId; targets: PlayerId[] } | null;
   /** Голос мафии за жертву; null — воздержался; нет ключа — ещё не ответил. */
   mafiaVote?: PlayerId | null;
+  /** true, если голос мафии ещё не подтверждён кнопкой «Принять» (черновик/предложение). */
+  mafiaDraft?: boolean;
 }
 
 export interface NightState {
@@ -351,8 +359,8 @@ export interface GameState {
 export type NightAction =
   /** Применить способность. */
   | { kind: 'ability'; ability: AbilityId; targets: PlayerId[] }
-  /** Голос мафии за жертву (null — воздержаться). */
-  | { kind: 'mafiaVote'; target: PlayerId | null }
+  /** Голос мафии за жертву (null — воздержаться). confirm=false оставляет предложение в статусе черновика. */
+  | { kind: 'mafiaVote'; target: PlayerId | null; confirm?: boolean }
   /** Отказаться от способности этой ночью. */
   | { kind: 'pass' };
 
@@ -581,6 +589,8 @@ export interface PlayerView {
     ready: boolean;
     /** Голоса вашей чёрной команды (только для чёрных). */
     teamVotes: Record<PlayerId, PlayerId | null> | null;
+    /** Чёрные, уже нажавшие «Принять» за свой текущий голос (только для чёрных). */
+    teamConfirmed?: PlayerId[] | null;
   } | null;
   day: {
     stage: 'vote' | 'revote';

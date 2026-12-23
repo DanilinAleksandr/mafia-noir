@@ -86,7 +86,10 @@ function checkNightAction(input: unknown): NightAction | null {
   if (input.kind === 'pass') return { kind: 'pass' };
   if (input.kind === 'mafiaVote') {
     if (input.target !== null && !isId(input.target)) return null;
-    return { kind: 'mafiaVote', target: input.target };
+    if (input.confirm !== undefined && typeof input.confirm !== 'boolean') return null;
+    return input.confirm === undefined
+      ? { kind: 'mafiaVote', target: input.target }
+      : { kind: 'mafiaVote', target: input.target, confirm: input.confirm };
   }
   if (input.kind === 'ability') {
     if (typeof input.ability !== 'string' || !ABILITY_IDS.has(input.ability)) return null;
