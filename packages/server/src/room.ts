@@ -594,10 +594,16 @@ export class Room extends DurableObject<Env> {
         { rules: room.settings.rules, composition: room.settings.composition },
         players.map((m) => ({ id: m.id, name: m.name })),
         newSeed(),
+        { roleHistory: room.roleHistory },
       );
     } catch (error) {
       if (error instanceof EngineError) throw new ProtocolError('CANNOT_START', error.message);
       throw error;
+    }
+    const history = (room.roleHistory ??= {});
+    for (const p of created.state.players) {
+      const list = [...(history[p.id] ?? []), p.role];
+      history[p.id] = list.slice(-12);
     }
     room.stage = 'game';
     room.players = players.map((m) => m.id);

@@ -4,7 +4,7 @@
  */
 export * from './types';
 
-export { createGame } from './game';
+export { createGame, roleAffinityWeight, assignRolesWeighted } from './game';
 export {
   generateComposition,
   validateComposition,
