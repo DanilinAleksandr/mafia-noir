@@ -139,7 +139,22 @@ export function submitNightAction(state: GameState, playerId: PlayerId, action: 
       if (action.target !== null && !options.mafiaVote.candidates.includes(action.target)) {
         throw new EngineError('INVALID_TARGET', `Игрока «${action.target}» мафия убить не может`);
       }
+      const isDraft = action.confirm === false;
+      const aliveBlack = alivePlayers(ctx.state).filter((p) => p.team === 'black');
+      const changed = entry.mafiaVote !== action.target;
       entry.mafiaVote = action.target;
+      if (isDraft) entry.mafiaDraft = true;
+      else delete entry.mafiaDraft;
+      // если один мафиози сменил или предложил другую цель, чужие подтверждения на иную цель сбрасываются в черновик
+      if (aliveBlack.length >= 2 && (changed || isDraft)) {
+        for (const mate of aliveBlack) {
+          if (mate.id === playerId) continue;
+          const mateEntry = night.actions[mate.id];
+          if (mateEntry && mateEntry.mafiaVote !== undefined && mateEntry.mafiaVote !== action.target) {
+            mateEntry.mafiaDraft = true;
+          }
+        }
+      }
       break;
     }
     case 'pass':
@@ -156,8 +171,38 @@ export function submitNightAction(state: GameState, playerId: PlayerId, action: 
 /** Получено ли от игрока всё, что от него требуется этой ночью. */
 export function entryComplete(options: NightOptions, entry: NightEntry | undefined): boolean {
   if (options.abilities.length > 0 && entry?.ability === undefined) return false;
-  if (options.mafiaVote && entry?.mafiaVote === undefined) return false;
+  if (options.mafiaVote && (entry?.mafiaVote === undefined || entry?.mafiaDraft)) return false;
   return true;
+}
+
+/** Согласованность голосов живых чёрных игроков этой ночью. */
+export function mafiaConsensus(state: GameState): {
+  aliveCount: number;
+  unanimous: boolean;
+  target: PlayerId | null | undefined;
+  allConfirmed: boolean;
+} {
+  if (!state.night) return { aliveCount: 0, unanimous: true, target: undefined, allConfirmed: true };
+  const aliveBlack = alivePlayers(state).filter((p) => p.team === 'black');
+  if (aliveBlack.length === 0) return { aliveCount: 0, unanimous: true, target: undefined, allConfirmed: true };
+  const firstEntry = state.night.actions[aliveBlack[0]!.id];
+  if (firstEntry?.mafiaVote === undefined) {
+    return { aliveCount: aliveBlack.length, unanimous: false, target: undefined, allConfirmed: false };
+  }
+  const target = firstEntry.mafiaVote;
+  let unanimous = true;
+  let allConfirmed = !firstEntry.mafiaDraft;
+  for (let i = 1; i < aliveBlack.length; i++) {
+    const entry = state.night.actions[aliveBlack[i]!.id];
+    if (entry?.mafiaVote === undefined || entry.mafiaVote !== target) unanimous = false;
+    if (!entry || entry.mafiaDraft || entry.mafiaVote === undefined) allConfirmed = false;
+  }
+  return {
+    aliveCount: aliveBlack.length,
+    unanimous,
+    target: unanimous ? target : undefined,
+    allConfirmed: unanimous && allConfirmed,
+  };
 }
 
 /** Игроки, от которых ещё ждут ночного действия. Только для сервера: клиентам не показывать. */
@@ -182,9 +227,9 @@ export function nightMoveDone(state: GameState, playerId: PlayerId): boolean {
   return entry !== undefined && entryComplete(options, entry);
 }
 
-/** Сделали ли ход все живые игроки, включая «пустые» ходы. */
+/** Сделали ли ход все живые игроки, включая «пустые» ходы и единогласное подтверждение мафии. */
 export function allNightMovesDone(state: GameState): boolean {
-  return nightOpen(state) && alivePlayers(state).every((p) => nightMoveDone(state, p.id));
+  return nightOpen(state) && alivePlayers(state).every((p) => nightMoveDone(state, p.id)) && mafiaConsensus(state).allConfirmed;
 }
 
 /** Все ли, кому есть что делать ночью, ответили (способность или отказ; голос мафии). */

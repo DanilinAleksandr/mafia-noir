@@ -11,6 +11,9 @@ export {
   defaultBlackCount,
   defaultNeutralMax,
   effectiveCiviliansShare,
+  effectiveKillerBudget,
+  SOLO_KILLER_ROLES,
+  EXTRA_LETHAL_ROLES,
   CATEGORY_LABELS,
   type CompositionIssue,
   type CompositionIssueCode,
@@ -31,6 +34,7 @@ export {
   allNightMovesDone,
   nightMoveDone,
   pendingNightActors,
+  mafiaConsensus,
   resolveNight,
 } from './night';
 export { castVote, allVotesIn, resolveVote } from './day';

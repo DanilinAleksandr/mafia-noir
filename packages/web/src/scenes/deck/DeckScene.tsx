@@ -61,7 +61,23 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
   const pickupVideoRef = useRef<HTMLVideoElement>(null);
   const putdownVideoRef = useRef<HTMLVideoElement>(null);
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
-  const [size] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const [size, setSize] = useState(() => ({
+    w: window.innerWidth,
+    h: window.visualViewport?.height ?? window.innerHeight,
+  }));
+  useEffect(() => {
+    const update = () =>
+      setSize({
+        w: window.innerWidth,
+        h: window.visualViewport?.height ?? window.innerHeight,
+      });
+    window.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('resize', update);
+    };
+  }, []);
   const [pickupUrl] = useState(() => pickRandom(theme.pickupVideos));
   const [putdownUrl] = useState(() => pickRandom(theme.putdownVideos));
   const [pickupActive, setPickupActive] = useState(false);
@@ -80,9 +96,9 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
     [size.h, size.w, theme.liftedCard],
   );
   const { cardW, cardH, centerY } = rect;
-  const titleTop = rect.top + cardH + 8;
+  const titleTop = rect.top + cardH + 6;
   const promptTop = Math.round(size.h * 0.62);
-  const compactMeta = teammates.length > 0 && size.h - (titleTop + 92 + 88 + 76) < 0;
+  const compactMeta = size.h < 720 || teammates.length > 0;
 
   const team = you?.team ?? 'red';
   const palette = TEAM_PALETTE[team];
@@ -418,7 +434,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
 
   if (!you) return null;
   return (
-    <div ref={root} data-testid="role-reveal" data-scene="deck" className="fixed inset-0 z-30 overflow-hidden select-none">
+    <div ref={root} data-testid="role-reveal" data-scene="deck" className="fixed inset-0 z-30 h-dvh overflow-hidden select-none">
       {!backdropOwned ? <TableBackdrop lit transition={false} /> : null}
 
       {/* Пустой стол без карты — скрывает лежащую на фоне карту при просмотре и обратном перевороте */}
@@ -532,49 +548,61 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
         </HoloCard>
       </div>
 
-      {/* название и описание — снаружи под картой */}
-      <div className="fixed inset-x-0 px-6 text-center" style={{ top: titleTop }}>
-        <p className="dk-team text-[11px] font-bold tracking-[0.32em] uppercase" style={{ color: palette.trim }}>
-          {t.teams[team].name} · {t.teams[team].plural}
-        </p>
-        <h2
-          className={`mt-0.5 font-display font-bold leading-tight ${compactMeta ? 'text-[26px]' : 'text-[30px]'}`}
-          style={{ perspective: 400, textShadow: `0 0 24px ${palette.primary}` }}
-          data-testid="revealed-role"
-          aria-label={roleTitle}
-        >
-          {letters.map((ch, i) => (
-            <span key={i} className="dk-letter inline-block" aria-hidden style={{ whiteSpace: 'pre' }}>
-              {ch}
-            </span>
-          ))}
-        </h2>
-        <p className={`dk-desc mx-auto mt-1 max-w-xs leading-snug text-paper/80 ${compactMeta ? 'text-[13px]' : 'text-[14px]'}`}>
-          {t.roles[you.role].short}
-        </p>
-      </div>
+      {/* нижняя панель: название, описание, команда и кнопка всегда помещаются над адресной строкой Safari */}
+      <div
+        className="pointer-events-none fixed inset-x-0 bottom-0 mx-auto flex max-w-md flex-col justify-between overflow-y-auto px-5"
+        style={{
+          top: titleTop,
+          paddingBottom: 'max(env(safe-area-inset-bottom), 14px)',
+        }}
+      >
+        <div className="text-center">
+          <p className="dk-team text-[11px] font-bold tracking-[0.28em] uppercase" style={{ color: palette.trim }}>
+            {t.teams[team].name} · {t.teams[team].plural}
+          </p>
+          <h2
+            className={`mt-0.5 font-display font-bold leading-tight ${compactMeta ? 'text-[24px]' : 'text-[28px]'}`}
+            style={{ perspective: 400, textShadow: `0 0 24px ${palette.primary}` }}
+            data-testid="revealed-role"
+            aria-label={roleTitle}
+          >
+            {letters.map((ch, i) => (
+              <span key={i} className="dk-letter inline-block" aria-hidden style={{ whiteSpace: 'pre' }}>
+                {ch}
+              </span>
+            ))}
+          </h2>
+          <p className={`dk-desc mx-auto mt-1 max-w-xs leading-snug text-paper/85 ${compactMeta ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
+            {t.roles[you.role].short}
+          </p>
 
-      {/* напарники мафии */}
-      {teammates.length > 0 ? (
-        <div
-          className="fixed inset-x-0 flex justify-center gap-3"
-          style={{ top: titleTop + (compactMeta ? 78 : 96) }}
-        >
-          {teammates.map((p) => (
-            <Mate key={p.id} id={p.id} name={name(p.id)} role={p.role} />
-          ))}
+          {teammates.length > 0 ? (
+            <div className="mt-2">
+              <p className="dk-team mb-1 text-[10px] font-bold tracking-[0.2em] text-gold-300/90 uppercase">
+                Твоя команда
+              </p>
+              <div className="flex flex-wrap justify-center gap-1.5">
+                {teammates.map((p) => (
+                  <Mate key={p.id} id={p.id} name={name(p.id)} role={p.role} />
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
-      ) : null}
 
-      <div className="dk-buttons safe-bottom fixed inset-x-0 bottom-0 mx-auto flex max-w-md gap-3 px-5 pb-4" onPointerDown={(e) => e.stopPropagation()}>
-        <button
-          type="button"
-          data-testid="role-ok"
-          onClick={hide}
-          className="h-14 flex-1 rounded-2xl bg-gradient-to-b from-gold-300 to-gold-500 font-semibold text-ink shadow-[0_8px_24px_-10px_rgb(212_173_79/0.7)] active:scale-[0.98]"
+        <div
+          className="dk-buttons pointer-events-auto mt-2 shrink-0"
+          onPointerDown={(e) => e.stopPropagation()}
         >
-          Я ознакомился с ролью
-        </button>
+          <button
+            type="button"
+            data-testid="role-ok"
+            onClick={hide}
+            className="h-13 w-full rounded-2xl bg-gradient-to-b from-gold-300 to-gold-500 font-semibold text-ink shadow-[0_8px_24px_-10px_rgb(212_173_79/0.7)] active:scale-[0.98]"
+          >
+            Я ознакомился с ролью
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -582,12 +610,18 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
 
 function Mate({ id, name, role }: { id: PlayerId; name: string; role: import('@mafia/engine').RoleId | null }) {
   return (
-    <div className="dk-mate flex w-20 flex-col items-center text-center" data-testid="teammate" data-id={id}>
-      <div className="relative" style={{ width: 52, height: 78 }}>
-        {role ? <CardFace role={role} team="black" width={52} /> : <CardBack width={52} />}
+    <div
+      className="dk-mate inline-flex max-w-full items-center gap-2 rounded-full border border-gold-400/45 bg-black/75 py-1 pr-3 pl-1.5 text-left backdrop-blur-sm"
+      data-testid="teammate"
+      data-id={id}
+    >
+      <div className="relative shrink-0 overflow-hidden rounded" style={{ width: 22, height: 33 }}>
+        {role ? <CardFace role={role} team="black" width={22} /> : <CardBack width={22} />}
       </div>
-      <span className="mt-1 w-full truncate text-xs font-semibold text-paper/90">{name}</span>
-      {role ? <span className="text-[10px] text-team-black-gold">{roleName(role)}</span> : null}
+      <div className="min-w-0 leading-tight">
+        <span className="block max-w-28 truncate text-xs font-semibold text-paper">{name}</span>
+        {role ? <span className="block text-[10px] text-team-black-gold">{roleName(role)}</span> : null}
+      </div>
     </div>
   );
 }

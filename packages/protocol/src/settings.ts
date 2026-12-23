@@ -71,7 +71,14 @@ export function defaultRoomSettings(hostMode: HostMode = 'player'): RoomSettings
     display: 'stealth',
     timers: { night: null, discussion: 15, day: null, decision: null },
     rules: { ...DEFAULT_ROOM_RULES },
-    composition: { roles: {}, quotas: {}, preset: null, minCiviliansShare: null },
+    composition: {
+      roles: {},
+      quotas: {},
+      preset: null,
+      minCiviliansShare: null,
+      maxKillers: 'auto',
+      allowSoloKillerWithoutMafia: false,
+    },
   };
 }
 
@@ -145,7 +152,7 @@ export function checkSettingsPatch(input: unknown): Checked<SettingsPatch> {
     const source = input.composition;
     const composition: NonNullable<SettingsPatch['composition']> = {};
     for (const key of Object.keys(source)) {
-      if (!['roles', 'quotas', 'preset', 'minCiviliansShare'].includes(key)) {
+      if (!['roles', 'quotas', 'preset', 'minCiviliansShare', 'maxKillers', 'allowSoloKillerWithoutMafia'].includes(key)) {
         return fail(`Неизвестная настройка состава: ${key}`);
       }
     }
@@ -161,6 +168,11 @@ export function checkSettingsPatch(input: unknown): Checked<SettingsPatch> {
           if (field === 'enabled') {
             if (typeof fieldValue !== 'boolean') return fail(`Роль ${role}: «включена» должно быть да или нет`);
             setting.enabled = fieldValue;
+          } else if (field === 'min') {
+            if (!isCount(fieldValue)) {
+              return fail(`Роль ${role}: минимум копий должен быть целым числом от 0 до ${LIMITS.countMax}`);
+            }
+            setting.min = fieldValue;
           } else if (field === 'max') {
             if (fieldValue !== null && !isCount(fieldValue)) {
               return fail(`Роль ${role}: лимит копий должен быть целым числом от 0 до ${LIMITS.countMax}`);
@@ -211,6 +223,23 @@ export function checkSettingsPatch(input: unknown): Checked<SettingsPatch> {
       }
       composition.minCiviliansShare = share as number | null;
     }
+    if (source.maxKillers !== undefined) {
+      const mk = source.maxKillers;
+      const valid =
+        mk === null ||
+        mk === 'auto' ||
+        (typeof mk === 'number' && Number.isInteger(mk) && mk >= 1 && mk <= 5);
+      if (!valid) {
+        return fail('Лимит убийц должен быть «auto», выключен или целым числом от 1 до 5');
+      }
+      composition.maxKillers = mk as 'auto' | number | null;
+    }
+    if (source.allowSoloKillerWithoutMafia !== undefined) {
+      if (typeof source.allowSoloKillerWithoutMafia !== 'boolean') {
+        return fail('Флаг «соло-убийца без мафии» должен быть да или нет');
+      }
+      composition.allowSoloKillerWithoutMafia = source.allowSoloKillerWithoutMafia;
+    }
     patch.composition = composition;
   }
 
@@ -236,6 +265,14 @@ export function applySettingsPatch(settings: RoomSettings, patch: SettingsPatch)
         patch.composition?.minCiviliansShare !== undefined
           ? patch.composition.minCiviliansShare
           : settings.composition.minCiviliansShare,
+      maxKillers:
+        patch.composition?.maxKillers !== undefined
+          ? patch.composition.maxKillers
+          : settings.composition.maxKillers,
+      allowSoloKillerWithoutMafia:
+        patch.composition?.allowSoloKillerWithoutMafia !== undefined
+          ? patch.composition.allowSoloKillerWithoutMafia
+          : settings.composition.allowSoloKillerWithoutMafia,
     },
   };
 }

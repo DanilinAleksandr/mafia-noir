@@ -146,11 +146,16 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
     const options = viewer ? nightOptions(state, viewer.id) : null;
     const submitted = viewer ? (state.night.actions[viewer.id] ?? {}) : {};
     let teamVotes: Record<PlayerId, PlayerId | null> | null = null;
+    let teamConfirmed: PlayerId[] | null = null;
     if (viewer && viewer.team === 'black') {
       teamVotes = {};
+      teamConfirmed = [];
       for (const p of state.players) {
-        const vote = state.night.actions[p.id]?.mafiaVote;
-        if (p.alive && p.team === 'black' && vote !== undefined) teamVotes[p.id] = vote;
+        const entry = state.night.actions[p.id];
+        if (p.alive && p.team === 'black' && entry?.mafiaVote !== undefined) {
+          teamVotes[p.id] = entry.mafiaVote;
+          if (!entry.mafiaDraft) teamConfirmed.push(p.id);
+        }
       }
     }
     night = {
@@ -158,6 +163,7 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
       submitted: JSON.parse(JSON.stringify(submitted)),
       ready: options ? entryComplete(options, submitted) : true,
       teamVotes,
+      teamConfirmed,
     };
   }
 

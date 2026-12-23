@@ -55,6 +55,35 @@ export const CATEGORY_LABELS: Record<QuotaKey, string> = {
   neutral: 'Нейтральные',
 };
 
+/** Одиночные убийцы (независимая угроза городу). */
+export const SOLO_KILLER_ROLES: readonly RoleId[] = ['maniac', 'arsonist'];
+
+/** Роли с дополнительными/разовыми убийствами, которые могут ускорять партию. */
+export const EXTRA_LETHAL_ROLES: readonly RoleId[] = ['hunter', 'witch', 'sniper', 'poisoner', 'bomber', 'cupid'];
+
+/** Защитные роли, помогающие удерживать темп игры (~4 ночи) при нескольких убийцах. */
+const CORE_DEFENSE_ROLES: readonly RoleId[] = ['doctor', 'bodyguard', 'hero'];
+
+/**
+ * Рассчитать бюджет источников убийств на `playerCount` игроков.
+ * `null` — без ограничений (например, режим «Хаос»).
+ */
+export function effectiveKillerBudget(
+  playerCount: number,
+  maxKillers: 'auto' | number | null | undefined,
+): { permanent: number; extra: number } | null {
+  if (maxKillers === null || maxKillers === undefined) return null;
+  if (maxKillers === 'auto') {
+    if (playerCount <= 7) return { permanent: 1, extra: 0 };
+    if (playerCount <= 9) return { permanent: 1, extra: 1 };
+    if (playerCount <= 11) return { permanent: 2, extra: 1 };
+    return { permanent: 2, extra: 2 };
+  }
+  if (maxKillers <= 1) return { permanent: 1, extra: playerCount >= 8 ? 1 : 0 };
+  if (maxKillers === 2) return { permanent: 2, extra: playerCount >= 10 ? 1 : 0 };
+  return { permanent: maxKillers, extra: Infinity };
+}
+
 /** Сколько чёрных ставится по умолчанию, если квота не задана. */
 export function defaultBlackCount(playerCount: number): number {
   return Math.max(1, Math.floor((playerCount - 1) / 3));
@@ -80,6 +109,7 @@ function fmt(n: number): string {
 export function validateComposition(
   roles: readonly RoleId[],
   rules: Rules,
+  options?: { allowSoloKillerWithoutMafia?: boolean },
 ): { errors: CompositionIssue[]; warnings: CompositionIssue[]; counts: Record<Category, number> } {
   const errors: CompositionIssue[] = [];
   const warnings: CompositionIssue[] = [];
@@ -94,7 +124,9 @@ export function validateComposition(
     });
   }
   const black = roles.filter((r) => teamOf(r, rules) === 'black').length;
-  if (black === 0) {
+  const soloKillers = roles.filter((r) => SOLO_KILLER_ROLES.includes(r)).length;
+  const soloAllowed = Boolean(options?.allowSoloKillerWithoutMafia && soloKillers > 0);
+  if (black === 0 && !soloAllowed) {
     errors.push({ code: 'NO_BLACK', key: 'black', message: 'В составе нет ни одного чёрного: играть не с кем' });
   }
   if (black > 0 && black >= n - black) {
@@ -202,7 +234,9 @@ export function generateComposition(
         ],
       };
     }
-    const check = validateComposition(preset, rules);
+    const check = validateComposition(preset, rules, {
+      allowSoloKillerWithoutMafia: cfg.composition.allowSoloKillerWithoutMafia,
+    });
     if (check.errors.length > 0) return { ok: false, errors: check.errors };
     const roles = [...preset].sort((a, b) => ROLE_IDS.indexOf(a) - ROLE_IDS.indexOf(b));
     return { ok: true, roles, counts: check.counts, warnings: check.warnings };
@@ -226,7 +260,10 @@ export function generateComposition(
   /** Сколько Мирных нужно при данном числе красных мест. */
   const civiliansTarget = (redTotal: number): number => Math.round(share * redTotal);
 
-  // ── какие роли доступны и сколько копий ──
+  const allowSolo = Boolean(cfg.composition.allowSoloKillerWithoutMafia);
+  const budget = effectiveKillerBudget(n, cfg.composition.maxKillers);
+
+  // ── какие роли доступны, сколько копий и какие обязательны (min) ──
   const warnings: CompositionIssue[] = [];
   const settings = cfg.composition.roles;
   const isEnabled = (id: RoleId): boolean => {
@@ -236,6 +273,8 @@ export function generateComposition(
     return max === null || max > 0;
   };
   const limit: Partial<Record<RoleId, number>> = {};
+  const requiredByRole: Partial<Record<RoleId, number>> = {};
+  const requiredByCat: Record<Category, number> = emptyCounts();
   const pools: Record<Category, RoleId[]> = {
     redInfo: [],
     redDefense: [],
@@ -245,58 +284,127 @@ export function generateComposition(
     neutral: [],
   };
   for (const def of ROLE_LIST) {
-    if (!isEnabled(def.id)) continue;
-    const missing = def.needs.filter((need) => !isEnabled(need));
-    if (missing.length > 0) {
-      warnings.push({
-        code: 'ROLE_SKIPPED',
+    const s = settings[def.id];
+    const reqMin = s?.min ?? 0;
+    if (!Number.isInteger(reqMin) || reqMin < 0) {
+      errors.push({
+        code: 'QUOTA_INVALID',
         role: def.id,
-        message: `${def.name} не попадёт в состав: выключена роль ${missing.map((m) => ROLES[m].name).join(', ')}`,
+        message: `${def.name}: минимум копий должен быть целым неотрицательным числом`,
       });
       continue;
     }
-    const s = settings[def.id];
+    if (!isEnabled(def.id)) {
+      if (reqMin > 0) {
+        errors.push({
+          code: 'QUOTA_INVALID',
+          role: def.id,
+          message: `${def.name}: роль отмечена обязательной (${reqMin}), но выключена или имеет лимит 0`,
+        });
+      }
+      continue;
+    }
+    const missing = def.needs.filter((need) => !isEnabled(need));
+    if (missing.length > 0) {
+      if (reqMin > 0) {
+        errors.push({
+          code: 'QUOTA_UNSATISFIABLE',
+          role: def.id,
+          message: `${def.name}: роль отмечена обязательной, но выключена зависимость ${missing.map((m) => ROLES[m].name).join(', ')}`,
+        });
+      } else {
+        warnings.push({
+          code: 'ROLE_SKIPPED',
+          role: def.id,
+          message: `${def.name} не попадёт в состав: выключена роль ${missing.map((m) => ROLES[m].name).join(', ')}`,
+        });
+      }
+      continue;
+    }
     const max = s?.max === undefined ? def.maxCopies : s.max;
-    limit[def.id] = max === null ? Infinity : max;
-    pools[categoryOf(def.id, rules)].push(def.id);
+    const cap = max === null ? Infinity : max;
+    if (reqMin > cap) {
+      errors.push({
+        code: 'QUOTA_INVALID',
+        role: def.id,
+        message: `${def.name}: минимум копий (${reqMin}) больше максимума (${fmt(cap)})`,
+      });
+      continue;
+    }
+    limit[def.id] = cap;
+    const cat = categoryOf(def.id, rules);
+    pools[cat].push(def.id);
+    if (reqMin > 0) {
+      requiredByRole[def.id] = reqMin;
+      requiredByCat[cat] += reqMin;
+    }
   }
   const capacity = (cat: Category): number => pools[cat].reduce((sum, id) => sum + (limit[id] ?? 0), 0);
 
-  // ── границы по категориям ──
+  // ── RNG и возможное решение «одиночный убийца вместо мафии» ──
+  const rng = createRng(seedToState(seed));
   const quotas = cfg.composition.quotas;
+  const soloEnabled = SOLO_KILLER_ROLES.filter((id) => limit[id] !== undefined);
+  const blackQuotaNorm = normalizeQuota('black', quotas.black, errors);
+  const neutralQuotaNorm = normalizeQuota('neutral', quotas.neutral, errors);
+  const canPickSoloInstead =
+    allowSolo &&
+    soloEnabled.length > 0 &&
+    requiredByCat.black === 0 &&
+    (blackQuotaNorm.min ?? 0) === 0 &&
+    (neutralQuotaNorm.max ?? Math.max(defaultNeutralMax(n), requiredByCat.neutral)) >= 1;
+  const soloRequired = SOLO_KILLER_ROLES.some((id) => (requiredByRole[id] ?? 0) > 0);
+  let soloOnlyMode = false;
+  if (canPickSoloInstead && errors.length === 0) {
+    if (quotas.black?.exact === 0 || capacity('black') === 0) {
+      soloOnlyMode = true;
+    } else if (budget !== null && budget.permanent === 1) {
+      if (soloRequired) soloOnlyMode = true;
+      else if (quotas.black?.min === undefined && quotas.black?.exact === undefined && rng.int(3) === 0) {
+        soloOnlyMode = true;
+      }
+    }
+  }
+
+  // ── границы по категориям ──
   const bounds = {} as Record<Category, Bounds>;
   const balanceCap = Math.ceil(n / 2) - 1; // чёрных должно быть меньше остальных
 
   for (const cat of LEAVES) {
-    const q = normalizeQuota(cat, quotas[cat], errors);
+    const q = cat === 'black' ? blackQuotaNorm : cat === 'neutral' ? neutralQuotaNorm : normalizeQuota(cat, quotas[cat], errors);
     const cap = capacity(cat);
+    const reqCat = requiredByCat[cat];
     let lo: number;
     let max: number;
     if (cat === 'black') {
-      const def = defaultBlackCount(n);
-      if (!quotas.black) {
-        // по умолчанию — ровно рекомендованное число, но не больше, чем есть ролей
-        lo = Math.min(def, cap);
-        max = lo;
+      if (soloOnlyMode) {
+        lo = 0;
+        max = 0;
       } else {
-        lo = q.min ?? Math.min(1, q.max ?? 1);
-        max = q.max ?? Math.max(lo, def);
-      }
-      if (lo > balanceCap) {
-        errors.push({
-          code: 'BLACK_NOT_MINORITY',
-          key: 'black',
-          message: `Чёрные: по квоте нужно минимум ${lo}, но при ${n} игроках их может быть не больше ${balanceCap} — чёрных должно быть меньше, чем остальных`,
-        });
-        max = lo;
-      } else {
-        max = Math.min(max, balanceCap);
+        const def = defaultBlackCount(n);
+        if (!quotas.black) {
+          lo = Math.max(Math.min(def, cap), reqCat);
+          max = lo;
+        } else {
+          lo = Math.max(q.min ?? Math.min(1, q.max ?? 1), reqCat);
+          max = q.max ?? Math.max(lo, def);
+        }
+        if (lo > balanceCap) {
+          errors.push({
+            code: 'BLACK_NOT_MINORITY',
+            key: 'black',
+            message: `Чёрные: по квоте нужно минимум ${lo}, но при ${n} игроках их может быть не больше ${balanceCap} — чёрных должно быть меньше, чем остальных`,
+          });
+          max = lo;
+        } else {
+          max = Math.min(max, balanceCap);
+        }
       }
     } else if (cat === 'neutral') {
-      lo = q.min ?? 0;
+      lo = Math.max(q.min ?? 0, reqCat, soloOnlyMode ? 1 : 0);
       max = q.max ?? Math.max(lo, defaultNeutralMax(n));
     } else {
-      lo = q.min ?? 0;
+      lo = Math.max(q.min ?? 0, reqCat);
       max = q.max ?? Infinity;
     }
     const hi = Math.min(max, cap);
@@ -312,7 +420,7 @@ export function generateComposition(
     }
     bounds[cat] = { lo, hi };
   }
-  if (bounds.black.hi === 0 && !errors.some((e) => e.key === 'black')) {
+  if (!soloOnlyMode && bounds.black.hi === 0 && !errors.some((e) => e.key === 'black')) {
     errors.push({ code: 'NO_BLACK', key: 'black', message: 'Чёрные: не включено ни одной чёрной роли' });
   }
 
@@ -355,7 +463,6 @@ export function generateComposition(
   if (errors.length > 0) return { ok: false, errors };
 
   // ── раскладка ──
-  const rng = createRng(seedToState(seed));
   const counts = emptyCounts();
   const taken: Partial<Record<RoleId, number>> = {};
   const roles: RoleId[] = [];
@@ -366,14 +473,57 @@ export function generateComposition(
     counts[categoryOf(id, rules)]++;
   };
   const redCount = (): number => RED_LEAVES.reduce((sum, c) => sum + counts[c], 0);
+  const permanentKillersCount = (): number =>
+    (counts.black > 0 ? 1 : 0) + SOLO_KILLER_ROLES.reduce((sum, id) => sum + (taken[id] ?? 0), 0);
+  const extraLethalsCount = (): number =>
+    EXTRA_LETHAL_ROLES.reduce((sum, id) => sum + (taken[id] ?? 0), 0);
+  const fitsBudget = (id: RoleId): boolean => {
+    if (!budget) return true;
+    const isSolo = SOLO_KILLER_ROLES.includes(id);
+    const isBlack = categoryOf(id, rules) === 'black';
+    const isExtra = EXTRA_LETHAL_ROLES.includes(id);
+    const permNow = permanentKillersCount();
+    const extraNow = extraLethalsCount();
 
-  // 1. минимумы
+    if (isSolo) {
+      const soloNow = SOLO_KILLER_ROLES.reduce((sum, s) => sum + (taken[s] ?? 0), 0);
+      // не берём двух разных одиночных убийц одновременно при лимите <= 2
+      if (budget.permanent <= 2 && soloNow >= 1) return false;
+      if (permNow + 1 > budget.permanent) return false;
+    } else if (isBlack && counts.black === 0) {
+      if (permNow + 1 > budget.permanent) return false;
+    }
+    if (isExtra) {
+      // при 2 постоянных убийцах на 8–11 игроках не добавляем ещё и разовые/ответные убийства
+      const extraCap = budget.permanent === 2 && permNow >= 2 && n <= 11 ? 0 : budget.extra;
+      if (extraNow + 1 > extraCap) return false;
+    }
+    return true;
+  };
+  const pickWithBudget = (candidates: RoleId[]): RoleId => {
+    const within = candidates.filter(fitsBudget);
+    return rng.pick(within.length > 0 ? within : candidates);
+  };
+
+  // 0. обязательные роли (RoleSetting.min)
+  for (const def of ROLE_LIST) {
+    const req = requiredByRole[def.id] ?? 0;
+    for (let i = 0; i < req; i++) add(def.id);
+  }
+  // если игра идёт в режиме «только одиночный убийца без мафии» — гарантируем 1 соло-убийцу
+  if (soloOnlyMode && SOLO_KILLER_ROLES.every((id) => (taken[id] ?? 0) === 0)) {
+    const soloPool = soloEnabled.filter(free);
+    if (soloPool.length > 0) add(rng.pick(soloPool));
+  }
+
+  // 1. минимумы категорий
   for (const cat of LEAVES) {
     while (counts[cat] < bounds[cat].lo) {
-      add(rng.pick(pools[cat].filter(free)));
+      const candidates = pools[cat].filter(free);
+      add(pickWithBudget(candidates));
     }
   }
-  // 2. остаток: случайные особые роли, затем Мирные
+  // 2. остаток: случайные особые роли (с приоритетом защиты при 2+ убийцах), затем Мирные
   const specialIds = ROLE_LIST.map((d) => d.id).filter((id) => id !== 'civilian' && limit[id] !== undefined);
   while (roles.length < n) {
     const remaining = n - roles.length;
@@ -395,14 +545,23 @@ export function generateComposition(
       return counts.redPlain + remaining - 1 >= civiliansTarget(redTotal);
     };
     const fitting = specialIds.filter(fits);
-    const special = fitting.filter(leavesRoomForCivilians);
+    const budgetedFitting = fitting.filter(fitsBudget);
+    const specialPool = budgetedFitting.filter(leavesRoomForCivilians);
     const civilianFits = limit.civilian !== undefined && fits('civilian');
-    if (special.length > 0) {
-      add(rng.pick(special));
+    // если уже 2+ постоянных убийцы и защиты ещё нет — сначала добавляем 1 защитную роль для темпа ~4 ночей
+    const needsDefense = budget !== null && permanentKillersCount() >= 2 && counts.redDefense === 0;
+    const defensePick = needsDefense ? specialPool.filter((id) => CORE_DEFENSE_ROLES.includes(id)) : [];
+    if (defensePick.length > 0) {
+      add(rng.pick(defensePick));
+    } else if (specialPool.length > 0) {
+      add(rng.pick(specialPool));
     } else if (civilianFits) {
       add('civilian');
-    } else if (fitting.length > 0) {
+    } else if (budgetedFitting.length > 0) {
       // Мирных добавить нельзя (выключены или упёрлись в квоту) — доля уступает квотам
+      add(rng.pick(budgetedFitting));
+    } else if (fitting.length > 0) {
+      // роли в рамках бюджета кончились — добираем оставшимися включёнными
       add(rng.pick(fitting));
     } else {
       // недостижимо после проверок выше; оставлено как страховка
@@ -427,33 +586,39 @@ export function generateComposition(
   };
   const inComposition = (id: RoleId): boolean => (taken[id] ?? 0) > 0;
   const isNeeded = (id: RoleId): boolean => roles.some((r) => ROLES[r].needs.includes(id));
+  const isRequiredMore = (id: RoleId): boolean => (taken[id] ?? 0) <= (requiredByRole[id] ?? 0);
   for (const def of ROLE_LIST) {
     if (!inComposition(def.id)) continue;
     for (const need of def.needs) {
       if (inComposition(need)) continue;
-      // а) нужная роль встаёт на место другой роли своей категории
+      // а) нужная роль встаёт на место другой роли своей категории (не трогая обязательные)
       const needCat = categoryOf(need, rules);
       const replaceable = [...new Set(roles)].filter(
-        (r) => categoryOf(r, rules) === needCat && ROLES[r].needs.length === 0 && !isNeeded(r),
+        (r) =>
+          categoryOf(r, rules) === needCat &&
+          ROLES[r].needs.length === 0 &&
+          !isNeeded(r) &&
+          !isRequiredMore(r),
       );
       if (free(need) && replaceable.length > 0) {
         swap(rng.pick(replaceable), need);
         continue;
       }
       // б) иначе сама роль уступает место другой роли своей категории
+      if (isRequiredMore(def.id)) break;
       const ownCat = categoryOf(def.id, rules);
       const alternatives = pools[ownCat].filter(
         (r) => r !== def.id && free(r) && ROLES[r].needs.every(inComposition),
       );
       if (alternatives.length > 0) {
-        swap(def.id, rng.pick(alternatives));
+        swap(def.id, pickWithBudget(alternatives));
         break;
       }
       // в) заменить нечем — роль остаётся, validateComposition добавит предупреждение
     }
   }
 
-  const check = validateComposition(roles, rules);
+  const check = validateComposition(roles, rules, { allowSoloKillerWithoutMafia: allowSolo });
   if (check.errors.length > 0) return { ok: false, errors: check.errors };
   const wanted = civiliansTarget(redCount());
   if (counts.redPlain < wanted) {

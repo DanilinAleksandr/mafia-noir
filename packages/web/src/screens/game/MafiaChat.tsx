@@ -1,20 +1,16 @@
 /**
- * «Блокнот» — одна и та же кнопка и один и тот же вид у всех игроков, чтобы по экрану нельзя
- * было понять, кто мафия. У живых чёрных за ним чат команды (писать — только ночью) и голоса
- * команды за жертву; у остальных — личные заметки, которые хранятся только на этом устройстве.
- * Ведущий читает чат мафии без права писать (MafiaChat с readOnly).
+ * «Блокнот» — доступен по кнопке сверху в любое время: визуальные заметки по игрокам
+ * (для всех, включая мафию), чат команды у живых чёрных (писать — только ночью) или
+ * личные текстовые заметки у остальных. Ведущий читает чат мафии без права писать.
  */
-import { ROLE_LIST, type AbilityId, type AbilityOption, type PlayerId, type RoleId, type Team } from '@mafia/engine';
+import { ROLE_LIST, type PlayerId, type RoleId, type Team } from '@mafia/engine';
 import { LIMITS } from '@mafia/protocol';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import { PlayerPicker } from '../../components/players';
-import { Button, Segmented, cx } from '../../components/ui';
+import { Button, cx } from '../../components/ui';
 import { roleName, t } from '../../i18n';
 import { useRoomState, useStore } from '../../store/context';
 import type { SuspectTag } from '../../store/roomStore';
 import { TEAM_CLASS } from '../../theme/tokens';
-import { mainMove, sideAbilities } from './nightPlan';
-import { useNames } from './useNames';
 
 interface Bubble {
   id: number;
@@ -88,93 +84,6 @@ function Pad({
   );
 }
 
-/** Голоса чёрной команды за жертву — с 1-тап поддержкой без клавиатуры. */
-function TeamVotes({
-  votes,
-  me,
-  myVote,
-  onFollow,
-}: {
-  votes: Record<PlayerId, PlayerId | null>;
-  me: PlayerId;
-  myVote: PlayerId | null | undefined;
-  onFollow: (target: PlayerId) => void;
-}) {
-  const name = useNames();
-  const entries = Object.entries(votes);
-  if (entries.length === 0) return null;
-  return (
-    <div className="rounded-2xl border border-white/10 bg-black/30 px-3 py-2 text-sm" data-testid="team-votes">
-      <p className="mb-1.5 text-xs font-bold tracking-[0.16em] text-muted uppercase">{t.game.night.teamVotes}</p>
-      <ul className="space-y-1.5 text-paper/85">
-        {entries.map(([voter, target]) => {
-          const same = target !== null && myVote === target;
-          return (
-            <li key={voter} className="flex items-center justify-between gap-2">
-              <span className="truncate">
-                {name(voter)} → {target ? name(target) : t.game.night.abstain.toLowerCase()}
-              </span>
-              {target !== null && voter !== me ? (
-                same ? (
-                  <span className="shrink-0 rounded-full border border-ok/40 bg-ok/15 px-2 py-0.5 text-[11px] font-semibold text-ok">
-                    {t.game.notebook.followingVote}
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onFollow(target)}
-                    className="shrink-0 rounded-full border border-gold-400/40 bg-gold-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-gold-300 transition active:scale-95"
-                  >
-                    {t.game.notebook.followVote}
-                  </button>
-                )
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
-/** Своя способность чёрного (вдобавок к голосу в общей панели) — выполняется здесь. */
-function SideAbility({ option }: { option: AbilityOption }) {
-  const store = useStore();
-  const { game } = useRoomState();
-  const view = game!.view;
-  const submitted = view.night!.submitted;
-  const name = useNames();
-  const [selected, setSelected] = useState<PlayerId[]>([]);
-  const done = submitted.ability !== undefined;
-  const send = async (pass: boolean) => {
-    const reply = pass
-      ? await store.night({ kind: 'pass' })
-      : await store.night({ kind: 'ability', ability: option.id, targets: selected });
-    if (reply.ok) setSelected([]);
-  };
-  return (
-    <div className="rounded-2xl border border-white/10 bg-black/30 p-3" data-testid="side-ability" data-done={done ? '1' : '0'}>
-      <p className="mb-2 text-sm">
-        {t.abilities[option.id].prompt}
-        {done ? (
-          <span className="block text-xs text-ok">
-            {submitted.ability ? `${t.abilities[submitted.ability.id].label}: ${submitted.ability.targets.map(name).join(', ')}` : t.game.night.skip}
-          </span>
-        ) : null}
-      </p>
-      <PlayerPicker players={view.players} candidates={option.candidates} selected={selected} max={option.targets} onChange={setSelected} me={view.you?.id ?? null} />
-      <div className="mt-3 flex gap-2">
-        <Button tone="quiet" size="sm" block onClick={() => void send(true)}>
-          {t.game.night.skip}
-        </Button>
-        <Button tone="ghost" size="sm" block data-testid="side-apply" disabled={selected.length !== option.targets} onClick={() => void send(false)}>
-          {t.abilities[option.id].label}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 const TEAM_LABEL: Record<Team, string> = {
   red: t.game.notebook.teamRed,
   black: t.game.notebook.teamBlack,
@@ -236,7 +145,7 @@ function SuspectNotes() {
                 open && 'ring-2 ring-gold-400/60',
               )}
             >
-              <span className={cx('truncate max-w-28', !p.alive && 'line-through')}>{p.name}</span>
+              <span className={cx('max-w-28 truncate', !p.alive && 'line-through')}>{p.name}</span>
               {tag ? <span className="opacity-80">· {tagLabel(tag)}</span> : null}
             </button>
           );
@@ -310,92 +219,7 @@ function SuspectNotes() {
   );
 }
 
-/** Ночная памятка: что значит выбор в общей панели и всё, что зависит от роли. */
-function NightBrief() {
-  const store = useStore();
-  const { game, nightChoice, events } = useRoomState();
-  const view = game?.view;
-  const name = useNames();
-  const options = view?.night?.options;
-  if (!view?.you?.alive || game?.stage !== 'night' || !options || !view.night) return null;
-  const alive = view.players.filter((p) => p.alive).map((p) => p.id);
-  const move = mainMove(options, nightChoice, alive, view.you.id);
-  const submitted = view.night.submitted;
-  const mine =
-    move.kind === 'vote'
-      ? submitted.mafiaVote !== undefined
-        ? `${t.game.night.mafiaVote}: ${submitted.mafiaVote ? name(submitted.mafiaVote) : t.game.night.abstain.toLowerCase()}`
-        : null
-      : submitted.ability !== undefined
-        ? submitted.ability
-          ? `${t.abilities[submitted.ability.id].label}: ${submitted.ability.targets.map(name).join(', ')}`
-          : t.game.night.skip
-        : null;
-
-  // Поджигатель: актуальный список живых облитых игроков из личных событий
-  let aliveDoused: PlayerId[] = [];
-  if (view.you.role === 'arsonist') {
-    const dousedSet = new Set<PlayerId>();
-    for (const ev of events) {
-      if (ev.type === 'doused') for (const id of ev.targets) dousedSet.add(id);
-      if (ev.type === 'ignited') dousedSet.clear();
-    }
-    aliveDoused = [...dousedSet].filter((id) => alive.includes(id));
-  }
-  const canIgnite = options.abilities.some((a) => a.id === 'ignite');
-
-  return (
-    <div className="space-y-2 rounded-2xl border border-gold-400/25 bg-gold-400/5 p-3" data-testid="night-brief">
-      <p className="text-xs font-bold tracking-[0.16em] text-gold-300 uppercase">{t.game.notebook.tonight}</p>
-      {move.kind === 'vote' ? <p className="text-sm">{t.game.notebook.voteMeaning}</p> : null}
-      {move.kind === 'plain' ? <p className="text-sm">{t.game.notebook.plainMeaning}</p> : null}
-      {move.kind === 'ability' ? (
-        <>
-          {options.abilities.length > 1 ? (
-            <Segmented<AbilityId>
-              label={t.game.night.yourMove}
-              value={move.option.id}
-              onChange={(id) => store.setNightChoice(id)}
-              options={options.abilities.map((o) => ({ value: o.id, label: t.abilities[o.id].label }))}
-            />
-          ) : null}
-          <p className="text-sm">
-            {t.game.notebook.abilityMeaning(t.abilities[move.option.id].prompt)}
-            {move.option.usesLeft !== null ? <span className="text-muted"> {t.game.night.usesLeft(move.option.usesLeft)}</span> : null}
-          </p>
-        </>
-      ) : null}
-      {view.you.role === 'arsonist' ? (
-        <div className="flex items-center justify-between gap-2 text-xs text-muted">
-          <span>{t.game.notebook.dousedList(aliveDoused.map(name).join(', '))}</span>
-          {canIgnite ? (
-            <Button
-              size="sm"
-              tone="wine"
-              onClick={() => void store.night({ kind: 'ability', ability: 'ignite', targets: [view.you!.id] })}
-            >
-              {t.game.notebook.igniteNow}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {mine ? <p className="text-sm text-ok">{t.game.notebook.yourMove(mine)}</p> : null}
-      {sideAbilities(options).map((option) => (
-        <SideAbility key={option.id} option={option} />
-      ))}
-      {move.kind === 'vote' && view.night.teamVotes ? (
-        <TeamVotes
-          votes={view.night.teamVotes}
-          me={view.you.id}
-          myVote={submitted.mafiaVote}
-          onFollow={(target) => void store.night({ kind: 'mafiaVote', target })}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-/** Блокнот игрока: памятка ночи + визуальные заметки у всех, чат команды у чёрных или заметки у остальных. */
+/** Блокнот игрока: визуальные заметки у всех, чат команды у чёрных или заметки у остальных. */
 export function Notebook({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
   const store = useStore();
   const { chat, memberId, game, notes } = useRoomState();
@@ -407,12 +231,7 @@ export function Notebook({ onOpenChange }: { onOpenChange?: (open: boolean) => v
     return () => onOpenChange?.(false);
   }, [onOpenChange]);
 
-  const header = (
-    <>
-      <NightBrief />
-      <SuspectNotes />
-    </>
-  );
+  const header = <SuspectNotes />;
 
   if (team) {
     const night = game?.stage === 'night';

@@ -494,7 +494,14 @@ describe('Настройки комнаты', () => {
       hostMode: 'player',
       display: 'stealth',
       timers: { night: null, discussion: 15, day: null, decision: null },
-      composition: { roles: {}, quotas: {}, preset: null, minCiviliansShare: null },
+      composition: {
+        roles: {},
+        quotas: {},
+        preset: null,
+        minCiviliansShare: null,
+        maxKillers: 'auto',
+        allowSoloKillerWithoutMafia: false,
+      },
     });
     expect(table.host.room?.settings.rules).toMatchObject({
       votingMode: 'secret',

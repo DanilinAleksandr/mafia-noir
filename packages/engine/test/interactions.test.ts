@@ -7,6 +7,7 @@ import {
   currentDecision,
   nightMoveDone,
   pendingNightActors,
+  submitNightAction,
 } from '../src/index';
 import { Sim } from './helpers';
 
@@ -402,5 +403,38 @@ describe('«Пустой» ночной ход', () => {
     g.mafia('mafia', null);
     expect(allNightMovesDone(g.state)).toBe(true);
     expect(nightMoveDone(g.state, 'p5')).toBe(false);
+  });
+});
+
+describe('Согласование жертвы мафии', () => {
+  it('двое чёрных: черновик и расхождение не завершают ночь; согласие + подтверждение завершают', () => {
+    const g = new Sim(['mafia', 'don', 'civilian', 'civilian', 'civilian']);
+    for (const id of ['p3', 'p4', 'p5']) g.pass(id);
+
+    // черновик (confirm: false) не считается готовым ходом
+    g.state = submitNightAction(g.state, 'p1', { kind: 'mafiaVote', target: 'p3', confirm: false }).state;
+    g.state = submitNightAction(g.state, 'p2', { kind: 'mafiaVote', target: 'p3', confirm: false }).state;
+    expect(allNightMovesDone(g.state)).toBe(false);
+
+    // подтверждение только одного — всё ещё ждём второго
+    g.state = submitNightAction(g.state, 'p1', { kind: 'mafiaVote', target: 'p3', confirm: true }).state;
+    expect(allNightMovesDone(g.state)).toBe(false);
+
+    // второй меняет цель — подтверждение первого сбрасывается в черновик
+    g.state = submitNightAction(g.state, 'p2', { kind: 'mafiaVote', target: 'p4', confirm: false }).state;
+    expect(allNightMovesDone(g.state)).toBe(false);
+    expect(g.state.night?.actions.p1?.mafiaDraft).toBe(true);
+
+    // принудительное разрешение ночи всё равно использует решающий голос Дона
+    const forced = new Sim(['mafia', 'don', 'civilian', 'civilian', 'civilian']);
+    forced.state = submitNightAction(forced.state, 'p1', { kind: 'mafiaVote', target: 'p3', confirm: false }).state;
+    forced.state = submitNightAction(forced.state, 'p2', { kind: 'mafiaVote', target: 'p4', confirm: false }).state;
+    forced.night();
+    expect(forced.alive('p4')).toBe(false);
+
+    // оба выбирают p4 и нажимают «Принять» — ночь завершается
+    g.state = submitNightAction(g.state, 'p1', { kind: 'mafiaVote', target: 'p4', confirm: true }).state;
+    g.state = submitNightAction(g.state, 'p2', { kind: 'mafiaVote', target: 'p4', confirm: true }).state;
+    expect(allNightMovesDone(g.state)).toBe(true);
   });
 });

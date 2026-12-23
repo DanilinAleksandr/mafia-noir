@@ -29,6 +29,8 @@ export function resolveConfig(input: GameConfigInput = {}): GameConfig {
       quotas: { ...(input.composition?.quotas ?? {}) },
       preset: input.composition?.preset ? [...input.composition.preset] : null,
       minCiviliansShare: input.composition?.minCiviliansShare ?? null,
+      maxKillers: input.composition?.maxKillers ?? null,
+      allowSoloKillerWithoutMafia: input.composition?.allowSoloKillerWithoutMafia ?? false,
     },
   };
 }
