@@ -225,6 +225,11 @@ export interface PlayerInit {
   role?: RoleId;
 }
 
+export interface CreateGameOptions {
+  /** История прошлых ролей игроков в комнате (от старых к новым) для снижения повторов. */
+  roleHistory?: Readonly<Record<PlayerId, readonly RoleId[]>>;
+}
+
 // ───────────────────────────── Состояние ─────────────────────────────
 
 export type Phase = 'night' | 'day' | 'ended';
