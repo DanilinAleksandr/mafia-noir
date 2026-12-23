@@ -140,12 +140,11 @@ function SuspectNotes() {
               data-testid={`tag-player-${p.id}`}
               className={cx(
                 'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition active:scale-95',
-                !p.alive && 'opacity-55',
                 tag ? TEAM_CLASS[tag.team] : 'border-white/12 bg-white/5 text-paper/85',
                 open && 'ring-2 ring-gold-400/60',
               )}
             >
-              <span className={cx('max-w-28 truncate', !p.alive && 'line-through')}>{p.name}</span>
+              <span className="max-w-28 truncate">{p.name}</span>
               {tag ? <span className="opacity-80">· {tagLabel(tag)}</span> : null}
             </button>
           );

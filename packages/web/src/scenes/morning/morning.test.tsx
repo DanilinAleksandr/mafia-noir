@@ -11,6 +11,7 @@ import { getPrefs } from '../../settings/prefs';
 import { newGame, snapshot } from '../../test/fixtures';
 import { sceneClock } from '../clock';
 import MorningScene from './MorningScene';
+import TableMorningScene from './TableMorningScene';
 import { DEATH_STYLES, deathStyle, morningPlan } from './plan';
 import { schedule } from './schedule';
 
@@ -140,5 +141,27 @@ describe('«Скрытный» режим: личная часть не знае
     );
     expect(document.querySelector('.mo-personal [data-role="doctor"]')).not.toBeNull();
     expect(screen.getByTestId('morning-episodes')).toHaveAttribute('data-count', '1');
+  });
+
+  it('если зритель погиб этой ночью, сверху показано предупреждение, а личный блок скрыт', () => {
+    const state = newGame(['commissioner', 'mafia', 'doctor', 'civilian', 'civilian']);
+    const report: Report = {
+      public: [{ kind: 'death', player: 'm1', cause: 'mafiaKill', role: null, by: [] }],
+      private: [{ kind: 'checked', target: 'm2', isMafia: true }],
+    };
+    render(
+      <TableMorningScene
+        presentation={{ id: 1, kind: 'nightReport', round: 1, step: 2, report }}
+        view={snapshot(state, 'm1', 'morning').view}
+        name={(id) => ({ m1: 'Саня', m2: 'Катя' })[id] ?? id}
+        display="stealth"
+        prefs={getPrefs()}
+        quality="full"
+        live
+        onComplete={() => {}}
+      />,
+    );
+    expect(screen.getByTestId('died-tonight-banner')).toHaveTextContent('Вы погибли этой ночью');
+    expect(screen.queryByText(t.game.morning.privateTitle)).toBeNull();
   });
 });

@@ -109,6 +109,14 @@ function PlayerGame() {
     if (seenLit !== lit) setSeenLit(lit);
   }, [lit, seenLit]);
   const hideForLamp = lampTransition !== null || lampPending;
+  const hidingReveal = hideForLamp || game.stage === 'morning' || game.stage === 'evening';
+  // закрываем открытые листы и карту ещё до лампы/утренней сводки, чтобы не спойлерить смерти
+  useEffect(() => {
+    if (hidingReveal) {
+      setSheet(null);
+      setCardOpen(false);
+    }
+  }, [hidingReveal]);
   const dimTable = sheet !== null || cardOpen || game.stage === 'ended' || (game.stage === 'night' && !isRoleReveal && !hideForLamp);
 
   return (
@@ -204,7 +212,7 @@ function PlayerGame() {
         />
       ) : null}
       {/* боковые панели только на широких ПК-экранах (>= 1280px), стол по центру не искажается */}
-      {wideDesktop && !sceneOpen && !hideForLamp && !cardOpen ? (
+      {wideDesktop && !sceneOpen && !hidingReveal && !cardOpen ? (
         <>
           {you && game.stage !== 'ended' && sheet !== 'chat' ? (
             <aside

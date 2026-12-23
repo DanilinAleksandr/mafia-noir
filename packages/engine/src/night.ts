@@ -565,6 +565,8 @@ export function resolveNight(state: GameState): StepResult {
 
   for (const act of ofStep(live, 'info')) {
     const actor = act.actor.id;
+    // погибший этой ночью не успевает получить результат проверки/слежки, чтобы не спойлерить живым
+    if (willDie.has(actor)) continue;
     const target = getPlayer(s, act.targets[0] as PlayerId);
     switch (act.def.id) {
       case 'check': {

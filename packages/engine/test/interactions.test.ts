@@ -200,12 +200,22 @@ describe('Одновременные нападения и защиты', () => 
     expect(g.player('hero').death?.cause).toBe('maniacKill');
   });
 
-  it('убитый этой ночью Комиссар всё равно получает результат проверки', () => {
+  it('убитый этой ночью Комиссар не получает результат проверки', () => {
     const g = new Sim(['commissioner', 'mafia', 'civilian', 'civilian', 'civilian']);
     g.act('commissioner', 'check', 'mafia');
     g.mafia('mafia', 'commissioner');
     g.night();
     expect(g.alive('commissioner')).toBe(false);
+    expect(g.ev('checked')).toHaveLength(0);
+  });
+
+  it('спасённый Доктором Комиссар получает результат проверки', () => {
+    const g = new Sim(['commissioner', 'doctor', 'mafia', 'civilian', 'civilian']);
+    g.act('commissioner', 'check', 'mafia');
+    g.act('doctor', 'heal', 'commissioner');
+    g.mafia('mafia', 'commissioner');
+    g.night();
+    expect(g.alive('commissioner')).toBe(true);
     expect(g.ev('checked')[0]?.data.isMafia).toBe(true);
   });
 
