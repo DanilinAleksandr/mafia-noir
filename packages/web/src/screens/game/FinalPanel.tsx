@@ -36,7 +36,7 @@ export function FinalPanel({ isHost }: { isHost: boolean }) {
           {view.players.map((p) => (
             <li key={p.id} className={cx('flex flex-col items-center text-center', !p.alive && 'opacity-60')}>
               <div className="relative">
-                <RoleCard role={p.role} team={p.team} faceUp width={92} />
+                <RoleCard role={p.role} team={p.team} faceUp width={80} />
                 {winners.has(p.id) ? (
                   <span
                     className="absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-gold-400 text-ink shadow"

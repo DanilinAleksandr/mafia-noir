@@ -12,16 +12,18 @@ import { navigate } from '../router';
 export function JoinForm({
   fixedCode,
   initialCode,
+  initialName,
   initialError,
   onJoin,
 }: {
   fixedCode?: string;
   initialCode?: string | null;
+  initialName?: string | null;
   initialError?: string | null;
   onJoin: (join: { code: string; name: string; password: string }) => void;
 }) {
   const [code, setCode] = useState(fixedCode ?? initialCode ?? '');
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName ?? '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(initialError ?? null);
   const [busy, setBusy] = useState(false);

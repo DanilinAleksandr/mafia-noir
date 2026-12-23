@@ -53,6 +53,15 @@ export function MyCardDock({
   const palette = TEAM_PALETTE[team];
   const { width: cardW, height: cardH } = useCardSize();
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onOpenChange(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onOpenChange]);
+
   const openCard = () => {
     vibrate('tap');
     onOpenChange(true);

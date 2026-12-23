@@ -152,7 +152,14 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
               <p className="font-semibold">{label}</p>
               <p className="truncate text-sm text-muted">{t.game.night.waiting}</p>
             </div>
-            <Button tone="quiet" size="sm" onClick={() => setEditingSolo(true)}>
+            <Button
+              tone="quiet"
+              size="sm"
+              onClick={() => {
+                setSelected(submitted.mafiaVote && candidates.includes(submitted.mafiaVote) ? [submitted.mafiaVote] : []);
+                setEditingSolo(true);
+              }}
+            >
               {t.game.night.change}
             </Button>
           </div>
@@ -324,6 +331,7 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
   const you = view.you!;
   const alive = view.players.filter((p) => p.alive).map((p) => p.id);
   const option = options.find((o) => o.id === nightChoice) ?? options[0]!;
+  const [igniteBusy, setIgniteBusy] = useState(false);
 
   // Поджигатель: живые облитые игроки из личных событий
   let aliveDoused: PlayerId[] = [];
@@ -339,6 +347,7 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
 
   return (
     <AbilityCard
+      key={option.id}
       option={option}
       switcher={
         options.length > 1 ? (
@@ -360,7 +369,11 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
               <Button
                 size="sm"
                 tone="wine"
-                onClick={() => void store.night({ kind: 'ability', ability: 'ignite', targets: [you.id] })}
+                disabled={igniteBusy}
+                onClick={() => {
+                  setIgniteBusy(true);
+                  void store.night({ kind: 'ability', ability: 'ignite', targets: [you.id] }).finally(() => setIgniteBusy(false));
+                }}
               >
                 {t.game.notebook.igniteNow}
               </Button>
@@ -424,7 +437,19 @@ function AbilityCard({
             <p className="font-semibold">{label}</p>
             <p className="truncate text-sm text-muted">{t.game.night.waiting}</p>
           </div>
-          <Button tone="quiet" size="sm" onClick={() => setEditing(true)}>
+          <Button
+            tone="quiet"
+            size="sm"
+            onClick={() => {
+              const prev = submitted.ability;
+              const prefill =
+                prev && prev.id === option.id && prev.targets.every((id) => option.candidates.includes(id))
+                  ? [...prev.targets]
+                  : [];
+              setSelected(prefill);
+              setEditing(true);
+            }}
+          >
             {t.game.night.change}
           </Button>
         </div>

@@ -4,8 +4,19 @@
  *  - навигация: сначала сеть, без сети — сохранённый index.html;
  *  - статика с хешем в имени (/assets/*) и иконки: из кэша, иначе из сети с сохранением.
  */
-const CACHE = 'mafia-shell-v3';
+const CACHE = 'mafia-shell-v4';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
+
+function isSpaRoute(pathname) {
+  return (
+    pathname === '/' ||
+    pathname === '/guide' ||
+    pathname === '/roles' ||
+    pathname === '/create' ||
+    pathname === '/join' ||
+    pathname.startsWith('/r/')
+  );
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -31,8 +42,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put('/', copy));
+          const contentType = response.headers.get('content-type') || '';
+          if (response.ok && contentType.includes('text/html') && isSpaRoute(url.pathname)) {
+            const copy = response.clone();
+            caches.open(CACHE).then((cache) => cache.put('/', copy));
+          }
           return response;
         })
         .catch(() => caches.match('/').then((cached) => cached || Response.error())),

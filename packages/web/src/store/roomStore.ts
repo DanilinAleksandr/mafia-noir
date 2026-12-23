@@ -61,8 +61,6 @@ export interface RoomViewState {
   tags: Record<PlayerId, SuspectTag>;
   /** Выбранная способность ночи, если их несколько (зелья Ведьмы). Выбирается в «Блокноте». */
   nightChoice: AbilityId | null;
-  /** Счётчик просьб открыть «Блокнот» (после ночного хода — у всех одинаково). */
-  notebookRequest: number;
 }
 
 /** Коды, при которых сессию нужно забыть: войти с ней снова не получится. */
@@ -100,7 +98,6 @@ export class RoomStore {
       notes: loadNotes(code),
       tags: loadTags(code),
       nightChoice: null,
-      notebookRequest: 0,
     };
     this.presenter = new Presenter((done) => this.onPresentationDone(done));
     this.presenter.subscribe(() => this.set({ presentation: this.presenter.current }));
@@ -182,6 +179,7 @@ export class RoomStore {
           chat: game ? message.chat : [],
           clockOffset: game ? game.serverTime - Date.now() : this.state.clockOffset,
           unreadChat: 0,
+          nightChoice: game ? this.state.nightChoice : null,
         });
         if (game) this.feedPresenter(game, [], true);
         return;
@@ -190,7 +188,7 @@ export class RoomStore {
         if (message.room.stage === 'lobby' && this.state.room?.stage !== 'lobby') {
           // партия закончилась или прервана: всё, что относилось к ней, забываем
           this.presenter.reset();
-          this.set({ room: message.room, game: null, events: [], scenes: [], chat: [], unreadChat: 0 });
+          this.set({ room: message.room, game: null, events: [], scenes: [], chat: [], unreadChat: 0, nightChoice: null });
           this.clearNotes();
           return;
         }
@@ -216,6 +214,7 @@ export class RoomStore {
           events: fresh.length > 0 ? sortEvents([...base, ...fresh]) : base,
           scenes,
           chat: startedNew ? [] : this.state.chat,
+          nightChoice: startedNew ? null : this.state.nightChoice,
           clockOffset: message.game.serverTime - Date.now(),
         });
         this.feedPresenter(message.game, fresh, false);
@@ -336,10 +335,6 @@ export class RoomStore {
 
   setNightChoice(choice: AbilityId | null): void {
     this.set({ nightChoice: choice });
-  }
-
-  requestNotebook(): void {
-    this.set({ notebookRequest: this.state.notebookRequest + 1 });
   }
 
   addNote(text: string): void {

@@ -790,6 +790,14 @@ export function SettingsSummary({ room }: { room: RoomSnapshot }) {
   const s = room.settings;
   const enabled = ROLE_LIST.filter((r) => roleEnabled(s, r.id));
   const timers = TIMER_KEYS.filter((k) => s.timers[k] !== null && s.timers[k] !== undefined);
+  const killerLabel =
+    s.composition.maxKillers === 'auto'
+      ? 'авто'
+      : s.composition.maxKillers === 1
+        ? 'до 1 убийцы'
+        : s.composition.maxKillers === 2
+          ? 'до 2 убийц'
+          : 'без лимита';
   return (
     <div className="space-y-2.5 text-sm" data-testid="settings-summary">
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
@@ -802,6 +810,11 @@ export function SettingsSummary({ room }: { room: RoomSnapshot }) {
         <span>
           <span className="text-paper">{t.votingModes[s.rules.votingMode].name}</span> голосование
         </span>
+        {!s.composition.preset ? (
+          <span>
+            Темп: <span className="text-paper">{killerLabel}</span>
+          </span>
+        ) : null}
       </div>
       {room.presetHidden ? (
         <p className="text-muted">{t.settings.presetHidden}</p>
@@ -811,14 +824,22 @@ export function SettingsSummary({ room }: { room: RoomSnapshot }) {
         </p>
       ) : (
         <div className="flex flex-wrap gap-1.5">
-          {enabled.map((r) => (
-            <span
-              key={r.id}
-              className={cx('rounded-full border px-2 py-0.5 text-xs', TEAM_CLASS[teamOf(r.id, s.rules)])}
-            >
-              {t.roles[r.id].name}
-            </span>
-          ))}
+          {enabled.map((r) => {
+            const required = roleMin(s, r.id) > 0;
+            return (
+              <span
+                key={r.id}
+                className={cx(
+                  'rounded-full border px-2 py-0.5 text-xs',
+                  TEAM_CLASS[teamOf(r.id, s.rules)],
+                  required && 'ring-1 ring-gold-400/50',
+                )}
+              >
+                {required ? '★ ' : ''}
+                {t.roles[r.id].name}
+              </span>
+            );
+          })}
         </div>
       )}
       <p className="text-xs text-muted">
