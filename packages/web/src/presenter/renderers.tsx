@@ -138,6 +138,7 @@ function PrivateCard({ beats, name, index }: { beats: Beat[]; name: NameOf; inde
 
 function NightReportScene({ presentation, view, name, live, onDone }: RendererProps<Extract<Presentation, { kind: 'nightReport' }>>) {
   const { report } = presentation;
+  const iDiedTonight = Boolean(view.you && report.public.some((b) => b.kind === 'death' && b.player === view.you!.id));
   return (
     <SceneFrame phase="day">
       <div className="flex-1 py-6" data-testid="night-report">
@@ -156,12 +157,23 @@ function NightReportScene({ presentation, view, name, live, onDone }: RendererPr
           </p>
         </motion.div>
         <Ornament className="mb-5" />
+        {iDiedTonight ? (
+          <div
+            className="mb-4 rounded-2xl border border-danger/60 bg-gradient-to-b from-wine-900/80 to-black/80 px-4 py-3.5 text-center"
+            data-testid="died-tonight-banner"
+          >
+            <p className="font-display text-xl font-bold text-[#ffb0b4]">Вы погибли этой ночью</p>
+            <p className="mt-1 text-xs leading-snug text-paper/85">
+              Вы выбыли из игры. Не подсказывайте живым и не раскрывайте то, что знали.
+            </p>
+          </div>
+        ) : null}
         <ul className="space-y-3">
           {report.public.map((beat, i) => (
             <BeatLine key={i} beat={beat} name={name} index={i} view={view} />
           ))}
         </ul>
-        {view.you ? (
+        {view.you && !iDiedTonight ? (
           <div className="mt-6">
             <PrivateCard beats={report.private} name={name} index={report.public.length} />
           </div>

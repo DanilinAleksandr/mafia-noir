@@ -35,6 +35,7 @@ export default function TableMorningScene({ presentation, view, name, display, q
     () => report.public.filter((b): b is Extract<Beat, { kind: 'silenced' }> => b.kind === 'silenced'),
     [report.public],
   );
+  const iDiedTonight = me !== null && deaths.some((d) => d.player === me);
   const privateLines = useMemo(
     () =>
       report.private
@@ -80,6 +81,18 @@ export default function TableMorningScene({ presentation, view, name, display, q
         </header>
 
         <div className="tm-body my-auto space-y-4 py-4">
+          {iDiedTonight ? (
+            <div
+              className="rounded-2xl border border-danger/60 bg-gradient-to-b from-wine-900/80 to-black/80 px-4 py-3.5 text-center shadow-[0_0_24px_-10px_rgba(226,72,79,0.6)] backdrop-blur-md"
+              data-testid="died-tonight-banner"
+            >
+              <p className="font-display text-xl font-bold text-[#ffb0b4]">Вы погибли этой ночью</p>
+              <p className="mt-1 text-xs leading-snug text-paper/85">
+                Вы выбыли из игры. Не подсказывайте живым и не раскрывайте то, что знали.
+              </p>
+            </div>
+          ) : null}
+
           {deaths.length > 0 ? (
             <div className="rounded-2xl border border-wine-400/30 bg-gradient-to-b from-wine-950/35 to-black/70 p-4 backdrop-blur-md">
               <p className="mb-3 text-center text-[11px] font-bold tracking-[0.22em] text-[#f7a8ac] uppercase">
@@ -127,7 +140,7 @@ export default function TableMorningScene({ presentation, view, name, display, q
             </div>
           ) : null}
 
-          {privateLines.length > 0 ? (
+          {!iDiedTonight && privateLines.length > 0 ? (
             <div className="rounded-2xl border border-gold-400/40 bg-gradient-to-b from-gold-400/12 to-black/75 p-4 shadow-[0_0_24px_-12px_rgba(212,173,79,0.45)] backdrop-blur-md">
               <p className="mb-2.5 flex items-center gap-1.5 border-b border-gold-400/20 pb-2 text-[11px] font-bold tracking-[0.22em] text-gold-300 uppercase">
                 <IconEye size={14} />

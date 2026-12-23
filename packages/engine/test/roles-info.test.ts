@@ -149,12 +149,12 @@ describe('Журналист', () => {
 });
 
 describe('Бомж', () => {
-  it('видит гостей хозяина и погибает вместе с ним', () => {
+  it('погибая вместе с хозяином, не получает список его гостей', () => {
     const g = new Sim(['hobo', 'mafia', 'civilian', 'civilian', 'civilian', 'doctor']);
     g.act('hobo', 'stay', 'p3');
     g.mafia('mafia', 'p3');
     g.night();
-    expect(g.ev('visitorsSeen')[0]?.data.visitors).toEqual([g.id('mafia')]);
+    expect(g.ev('visitorsSeen')).toHaveLength(0);
     expect(g.alive('p3')).toBe(false);
     expect(g.alive('hobo')).toBe(false);
     expect(g.player('p3').death?.cause).toBe('mafiaKill');

@@ -164,6 +164,15 @@ describe('Ночь', () => {
     expect(store.getState().tags.m1).toBeUndefined();
   });
 
+  it('в заметках «Блокнота» погибшие игроки не зачёркиваются (без спойлеров)', () => {
+    const killed = nightKill(state, 'm2');
+    const store = storeWith({ memberId: 'm4', room: room(5, 'm1', { stage: 'game' }), game: snapshot(killed, 'm4', 'morning') });
+    renderWith(store, <Notebook />);
+    const btn = screen.getByTestId('tag-player-m2');
+    expect(btn.innerHTML).not.toContain('line-through');
+    expect(btn.className).not.toContain('opacity-55');
+  });
+
   it('мафия (2 игрока): жёлтый выбор → зелёное согласие → кнопка «Принять»', async () => {
     const twoMafia = newGame(['mafia', 'don', 'doctor', 'civilian', 'civilian']);
     // сначала голосовали разные — статус жёлтый, «Принять» отключена
