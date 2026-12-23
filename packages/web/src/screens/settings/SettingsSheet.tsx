@@ -101,6 +101,7 @@ export function SettingsSheet({ open, onClose, editable }: { open: boolean; onCl
     <Sheet
       open={open}
       onClose={close}
+      size="lg"
       title={editable ? t.settings.title : t.lobby.viewSettings}
       footer={
         <div className="space-y-2 pb-1">

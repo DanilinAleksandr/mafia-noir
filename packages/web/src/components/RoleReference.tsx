@@ -47,7 +47,7 @@ export function RoleReference({
         return (
           <section key={category}>
             <h3 className="mb-2 text-xs font-bold tracking-[0.18em] text-gold-300/90 uppercase">{t.categories[category]}</h3>
-            <ul className="space-y-2">
+            <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2 lg:gap-3">
               {roles.map((r) => {
                 const team = teamOf(r.id, effective);
                 const expanded = open === r.id;

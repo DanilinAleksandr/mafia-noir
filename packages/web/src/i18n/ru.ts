@@ -354,6 +354,7 @@ export const ru = {
   home: {
     create: 'Создать комнату',
     join: 'Войти по коду',
+    guide: 'Как играть (Гайд)',
     rules: 'Справочник ролей',
     resume: (code: string) => `Вернуться в комнату ${code}`,
     footer: 'Игра для компании друзей: каждый видит свою роль на своём телефоне.',
@@ -454,6 +455,7 @@ export const ru = {
     understood: 'Запомнил',
     journal: 'Журнал',
     reference: 'Роли',
+    guide: 'Гайд',
     composition: 'Состав партии',
     players: 'Игроки',
     alive: 'Живые',

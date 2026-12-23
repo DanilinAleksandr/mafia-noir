@@ -100,7 +100,7 @@ export function JoinRoom({ initialCode }: { initialCode: string | null }) {
   return (
     <Screen className="safe-bottom">
       <TopBar title={t.entry.joinTitle} onBack={() => navigate('/')} />
-      <div className="mt-4 flex flex-1 flex-col">
+      <div className="mt-4 flex flex-1 flex-col lg:mt-6 lg:flex-none lg:rounded-3xl lg:border lg:border-gold-400/20 lg:bg-black/45 lg:p-6 lg:backdrop-blur-md">
         <JoinForm
           initialCode={initialCode}
           onJoin={(join) => {

@@ -152,3 +152,10 @@ export const IconRefresh = (p: IconProps) => (
     <path d="M21 3v5h-5" />
   </svg>
 );
+export const IconGuide = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="9.5" />
+    <path d="M9.5 9.2a2.5 2.5 0 014.8.8c0 1.7-2.3 2.1-2.3 3.7" />
+    <circle cx="12" cy="17.2" r="0.7" fill="currentColor" stroke="none" />
+  </svg>
+);
