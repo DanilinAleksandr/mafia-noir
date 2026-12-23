@@ -302,12 +302,14 @@ export function Sheet({
   title,
   children,
   footer,
+  size = 'md',
 }: {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  size?: 'md' | 'lg';
 }) {
   useEffect(() => {
     if (!open) return;
@@ -333,21 +335,24 @@ export function Sheet({
             role="dialog"
             aria-modal="true"
             aria-label={typeof title === 'string' ? title : undefined}
-            className="relative mt-auto flex max-h-[92dvh] w-full flex-col rounded-t-[28px] border-t border-gold-400/25 bg-coal shadow-[0_-20px_60px_-20px_black] sm:mx-auto sm:max-w-lg"
+            className={cx(
+              'relative mt-auto flex max-h-[92dvh] w-full flex-col rounded-t-[28px] border-t border-gold-400/25 bg-coal shadow-[0_-20px_60px_-20px_black] sm:mx-auto lg:my-auto lg:max-h-[88dvh] lg:rounded-[28px] lg:border',
+              size === 'lg' ? 'sm:max-w-xl lg:max-w-4xl' : 'sm:max-w-lg lg:max-w-xl',
+            )}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 32, stiffness: 320 }}
           >
-            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-white/20" />
-            <header className="flex items-center justify-between gap-2 px-5 pt-3 pb-2">
+            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-white/20 lg:hidden" />
+            <header className="flex items-center justify-between gap-2 px-5 pt-3 pb-2 lg:pt-4">
               <h2 className="font-display text-2xl text-paper">{title}</h2>
               <IconButton label={t.common.close} onClick={onClose}>
                 <IconX />
               </IconButton>
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{children}</div>
-            {footer ? <div className="safe-bottom border-t border-white/8 px-5 pt-3">{footer}</div> : <div className="safe-bottom" />}
+            {footer ? <div className="safe-bottom border-t border-white/8 px-5 pt-3">{footer}</div> : <div className="safe-bottom lg:pb-2" />}
           </motion.div>
         </motion.div>
       ) : null}

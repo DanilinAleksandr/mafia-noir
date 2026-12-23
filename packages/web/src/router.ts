@@ -5,6 +5,7 @@
  *   /join        вход по коду
  *   /r/КОД       комната (вход по ссылке, лобби, игра)
  *   /roles       справочник ролей
+ *   /guide       интерактивный гайд
  */
 import { normalizeRoomCode } from '@mafia/protocol';
 import { useSyncExternalStore } from 'react';
@@ -15,6 +16,7 @@ export type Route =
   | { name: 'join'; code: string | null }
   | { name: 'room'; code: string }
   | { name: 'roles' }
+  | { name: 'guide' }
   /** Только в разработке: витрина сцен. */
   | { name: 'devScenes' };
 
@@ -27,6 +29,7 @@ export function parseRoute(pathname: string, search = ''): Route {
   if (pathname === '/create') return { name: 'create' };
   if (pathname === '/join') return { name: 'join', code: normalizeRoomCode(new URLSearchParams(search).get('code')) };
   if (pathname === '/roles') return { name: 'roles' };
+  if (pathname === '/guide') return { name: 'guide' };
   if (import.meta.env.DEV && pathname === '/dev/scenes') return { name: 'devScenes' };
   return { name: 'home' };
 }

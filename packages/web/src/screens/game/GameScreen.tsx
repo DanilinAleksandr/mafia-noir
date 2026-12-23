@@ -6,6 +6,7 @@ import type { GameStage } from '@mafia/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useState } from 'react';
 import { Countdown } from '../../components/Countdown';
+import { GameGuide } from '../../components/GameGuide';
 import { Journal } from '../../components/Journal';
 import { MyCardDock } from '../../components/MyCardDock';
 import { PrefsSheet } from '../../components/PrefsSheet';
@@ -13,7 +14,7 @@ import { RoleReference } from '../../components/RoleReference';
 import { TableBackdrop, TableBackdropOwnedContext } from '../../components/TableStage';
 import { TableThemeContext, resolveTableTheme } from '../../components/tableThemes';
 import { IconBook, IconChat, IconCog, IconCrown, IconMoon, IconScroll, IconSun } from '../../components/icons';
-import { Button, IconButton, Sheet, Spinner, useConfirm } from '../../components/ui';
+import { Button, IconButton, Segmented, Sheet, Spinner, useConfirm } from '../../components/ui';
 import { t } from '../../i18n';
 import { PresenterHost } from '../../presenter/PresenterHost';
 import { usePrefs } from '../../settings/prefs';
@@ -48,6 +49,21 @@ export function GameScreen() {
   return <PlayerGame />;
 }
 
+function useWideDesktop(): boolean {
+  const query = '(min-width: 1280px)';
+  const read = () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : false);
+  const [wide, setWide] = useState(read);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(query);
+    const onChange = (e: MediaQueryListEvent) => setWide(e.matches);
+    setWide(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+  return wide;
+}
+
 function PlayerGame() {
   const store = useStore();
   const state = useRoomState();
@@ -58,7 +74,10 @@ function PlayerGame() {
   const name = useNames();
   const isHost = state.room?.hostId === state.memberId;
   const phase = phaseOf(game.stage, view.phase);
+  const wideDesktop = useWideDesktop();
   const [sheet, setSheet] = useState<'journal' | 'roles' | 'chat' | 'host' | 'prefs' | null>(null);
+  const [refTab, setRefTab] = useState<'roles' | 'guide'>('roles');
+  const [sideTab, setSideTab] = useState<'journal' | 'roles'>('journal');
   const [cardOpen, setCardOpen] = useState(false);
   const [lampTransition, setLampTransition] = useState<'off' | 'on' | null>(null);
   const [confirmNode, confirm] = useConfirm();
@@ -184,11 +203,66 @@ function PlayerGame() {
           }}
         />
       ) : null}
+      {/* боковые панели только на широких ПК-экранах (>= 1280px), стол по центру не искажается */}
+      {wideDesktop && !sceneOpen && !hideForLamp && !cardOpen ? (
+        <>
+          {you && game.stage !== 'ended' && sheet !== 'chat' ? (
+            <aside
+              aria-label={t.game.notebook.title}
+              className="fixed top-6 bottom-6 left-5 z-10 flex w-[min(320px,calc((100vw-580px)/2))] flex-col overflow-hidden rounded-3xl border border-gold-400/20 bg-coal/85 p-4 backdrop-blur-md"
+            >
+              <h2 className="mb-3 font-display text-lg font-bold text-paper">{t.game.notebook.title}</h2>
+              <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+                <Notebook />
+              </div>
+            </aside>
+          ) : null}
+          <aside
+            aria-label={t.game.journal}
+            className="fixed top-6 right-5 bottom-6 z-10 flex w-[min(320px,calc((100vw-580px)/2))] flex-col overflow-hidden rounded-3xl border border-gold-400/20 bg-coal/85 p-4 backdrop-blur-md"
+          >
+            <div className="mb-3">
+              <Segmented<'journal' | 'roles'>
+                label="Боковая панель"
+                value={sideTab}
+                onChange={setSideTab}
+                options={[
+                  { value: 'journal', label: t.game.journal },
+                  { value: 'roles', label: t.game.reference },
+                ]}
+              />
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+              {sideTab === 'journal' ? (
+                <Journal events={state.events} name={name} />
+              ) : (
+                <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} />
+              )}
+            </div>
+          </aside>
+        </>
+      ) : null}
+
       <Sheet open={sheet === 'journal'} onClose={() => setSheet(null)} title={t.game.journal}>
         <Journal events={state.events} name={name} />
       </Sheet>
-      <Sheet open={sheet === 'roles'} onClose={() => setSheet(null)} title={t.game.reference}>
-        <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} />
+      <Sheet open={sheet === 'roles'} onClose={() => setSheet(null)} title={refTab === 'roles' ? t.game.reference : t.home.guide} size="lg">
+        <div className="mb-4">
+          <Segmented<'roles' | 'guide'>
+            label="Справочник и гайд"
+            value={refTab}
+            onChange={setRefTab}
+            options={[
+              { value: 'roles', label: t.game.reference },
+              { value: 'guide', label: t.game.guide },
+            ]}
+          />
+        </div>
+        {refTab === 'roles' ? (
+          <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} />
+        ) : (
+          <GameGuide rules={view.rules} />
+        )}
       </Sheet>
       <Sheet open={sheet === 'chat'} onClose={() => setSheet(null)} title={t.game.notebook.title}>
         <Notebook onOpenChange={setChatOpen} />

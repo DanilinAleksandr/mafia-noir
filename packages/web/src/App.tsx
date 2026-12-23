@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { type ReactNode, Suspense, lazy } from 'react';
 import { type Route, useRoute } from './router';
 import { CreateRoom } from './screens/CreateRoom';
+import { GuidePage } from './screens/GuidePage';
 import { Home } from './screens/Home';
 import { JoinRoom } from './screens/JoinRoom';
 import { RolesPage } from './screens/RolesPage';
@@ -20,6 +21,8 @@ function screenFor(route: Route): { key: string; node: ReactNode } {
       return { key: 'join', node: <JoinRoom initialCode={route.code} /> };
     case 'roles':
       return { key: 'roles', node: <RolesPage /> };
+    case 'guide':
+      return { key: 'guide', node: <GuidePage /> };
     case 'room':
       return { key: `room-${route.code}`, node: <RoomScreen code={route.code} /> };
     case 'devScenes':
@@ -55,7 +58,23 @@ export function App() {
   );
 }
 
-/** Колонка экрана: на телефоне — во всю ширину, на большом экране — по центру. */
-export function Screen({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 ${className}`}>{children}</div>;
+/** Колонка экрана: на телефоне — во всю ширину, на ПК — центрированная колонка (или широкий макет с `wide`). */
+export function Screen({
+  children,
+  className = '',
+  wide = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  wide?: boolean;
+}) {
+  return (
+    <div
+      className={`mx-auto flex min-h-dvh w-full flex-col px-4 ${
+        wide ? 'max-w-md lg:max-w-5xl lg:px-8' : 'max-w-md'
+      } ${className}`}
+    >
+      {children}
+    </div>
+  );
 }

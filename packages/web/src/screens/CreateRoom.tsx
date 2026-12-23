@@ -36,7 +36,7 @@ export function CreateRoom() {
   return (
     <Screen className="safe-bottom">
       <TopBar title={t.entry.createTitle} onBack={() => navigate('/')} />
-      <form onSubmit={submit} className="mt-4 flex flex-1 flex-col gap-5">
+      <form onSubmit={submit} className="mt-4 flex flex-1 flex-col gap-5 lg:mt-6 lg:flex-none lg:rounded-3xl lg:border lg:border-gold-400/20 lg:bg-black/45 lg:p-6 lg:backdrop-blur-md">
         <Field
           label={t.entry.name}
           placeholder={t.entry.namePlaceholder}
