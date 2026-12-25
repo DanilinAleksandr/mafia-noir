@@ -3,7 +3,7 @@ import type { HostMode } from '@mafia/protocol';
 import { type FormEvent, useState } from 'react';
 import { Screen } from '../App';
 import { TopBar } from '../components/TopBar';
-import { Button, Field, Panel, Segmented } from '../components/ui';
+import { Button, Field, Ornament, Panel, Segmented } from '../components/ui';
 import { t } from '../i18n';
 import { ApiError, createRoom } from '../net/api';
 import { rememberNickname, rememberRoomPassword, savedNickname, storeSession } from '../net/session';
@@ -40,6 +40,7 @@ export function CreateRoom() {
       <TopBar title={t.entry.createTitle} onBack={() => navigate('/')} />
       <form onSubmit={submit} className="mt-4 flex flex-1 flex-col gap-5 lg:mt-6 lg:flex-none">
         <Panel className="space-y-4">
+          <Ornament className="pb-1" />
           <Field
             label={t.entry.name}
             placeholder={t.entry.namePlaceholder}

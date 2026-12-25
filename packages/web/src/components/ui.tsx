@@ -23,11 +23,11 @@ export { cx };
 type ButtonTone = 'gold' | 'wine' | 'ghost' | 'quiet' | 'danger';
 
 const TONES: Record<ButtonTone, string> = {
-  gold: 'border border-[#f5e3b0]/55 bg-gradient-to-b from-[#edd595] via-[#d5b057] to-[#b58d35] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.48),inset_0_-1px_0_rgba(70,45,8,0.35),0_10px_28px_-12px_rgba(212,173,79,0.75)] hover:from-[#f3dea6] hover:to-[#c2993e] disabled:border-white/8 disabled:from-ash disabled:via-ash disabled:to-ash disabled:text-faint disabled:shadow-none',
-  wine: 'border border-gold-300/40 bg-gradient-to-b from-[#8f1f36] via-[#6e1325] to-[#4c0b19] text-paper shadow-[inset_0_1px_0_rgba(255,210,210,0.22),0_10px_28px_-12px_rgba(122,22,40,0.9)] hover:from-[#a12640] hover:to-[#5e0f20] disabled:border-white/8 disabled:from-ash disabled:via-ash disabled:to-ash disabled:text-faint disabled:shadow-none',
-  ghost: 'border border-gold-400/40 bg-black/45 text-gold-200 shadow-[inset_0_1px_0_rgba(241,223,168,0.08)] hover:border-gold-300/65 hover:bg-gold-400/12 disabled:opacity-40',
-  quiet: 'border border-white/12 bg-[#1a181e]/90 text-paper/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-gold-400/35 hover:text-paper disabled:opacity-40',
-  danger: 'border border-danger/55 bg-danger/12 text-danger hover:bg-danger/20 disabled:opacity-40',
+  gold: 'relative border border-[#f5e3b0]/70 bg-gradient-to-b from-[#efd898] via-[#d7b25a] to-[#b28931] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_12px_28px_-12px_rgba(212,173,79,0.8)] before:pointer-events-none before:absolute before:inset-[3px] before:rounded-[8px] before:border before:border-white/35 hover:from-[#f5e2aa] hover:to-[#c1973b] disabled:border-white/10 disabled:from-ash disabled:via-ash disabled:to-ash disabled:text-faint disabled:shadow-none disabled:before:border-transparent',
+  wine: 'relative border border-gold-300/50 bg-gradient-to-b from-[#962138] via-[#711326] to-[#4c0b19] text-paper shadow-[inset_0_1px_0_rgba(255,215,215,0.22),0_12px_28px_-12px_rgba(122,22,40,0.92)] before:pointer-events-none before:absolute before:inset-[3px] before:rounded-[8px] before:border before:border-gold-200/20 hover:from-[#a82741] hover:to-[#5e0f20] disabled:border-white/10 disabled:from-ash disabled:via-ash disabled:to-ash disabled:text-faint disabled:shadow-none disabled:before:border-transparent',
+  ghost: 'relative border border-gold-400/45 bg-gradient-to-b from-[#231e19]/90 to-[#141214]/95 text-gold-200 shadow-[inset_0_1px_0_rgba(241,223,168,0.12)] before:pointer-events-none before:absolute before:inset-[3px] before:rounded-[8px] before:border before:border-gold-400/15 hover:border-gold-300/70 hover:bg-gold-400/12 disabled:opacity-40',
+  quiet: 'border border-white/14 bg-gradient-to-b from-[#221f25]/92 to-[#161419]/95 text-paper/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hover:border-gold-400/40 hover:text-paper disabled:opacity-40',
+  danger: 'border border-danger/55 bg-danger/14 text-danger hover:bg-danger/22 disabled:opacity-40',
 };
 
 export function Button({
@@ -70,7 +70,7 @@ export function IconButton({
       title={label}
       {...rest}
       className={cx(
-        'relative inline-flex h-10 w-10 items-center justify-center rounded-full text-paper/85 transition hover:bg-white/10 active:scale-95',
+        'relative inline-flex h-10 w-10 items-center justify-center rounded-full text-gold-300/90 transition hover:bg-gold-400/10 hover:text-gold-200 active:scale-95',
         className,
       )}
     >
@@ -214,7 +214,7 @@ export function Stepper({
   label: string;
 }) {
   return (
-    <div className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-black/30 p-0.5" aria-label={label}>
+    <div className="inline-flex items-center gap-1 rounded-xl border border-gold-400/28 bg-black/45 p-0.5" aria-label={label}>
       <button
         type="button"
         aria-label={`${label}: меньше`}
@@ -246,8 +246,9 @@ export function Panel({ className, children }: { className?: string; children: R
 
 export function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
-    <div className="mb-2 flex items-center justify-between gap-2">
-      <h2 className="text-xs font-bold tracking-[0.18em] text-gold-300/90 uppercase">{children}</h2>
+    <div className="mb-2.5 flex items-center gap-2">
+      <h2 className="shrink-0 text-xs font-bold tracking-[0.2em] text-gold-300/95 uppercase">{children}</h2>
+      <span className="h-px flex-1 bg-gradient-to-r from-gold-400/35 to-transparent" aria-hidden />
       {aside}
     </div>
   );
@@ -285,7 +286,7 @@ export function Progress({ done, total, label }: { done: number; total: number; 
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-white/12">
         <motion.div
-          className="h-full rounded-full bg-phase-accent"
+          className="h-full rounded-full bg-gradient-to-r from-[#b8913a] via-[#d7b25a] to-[#f1dfa8]"
           initial={false}
           animate={{ width: `${share * 100}%` }}
           transition={{ duration: 0.5 }}
@@ -338,7 +339,7 @@ export function Sheet({
             aria-modal="true"
             aria-label={typeof title === 'string' ? title : undefined}
             className={cx(
-              'relative mt-auto flex max-h-[92dvh] w-full flex-col rounded-t-[28px] border-t border-gold-400/35 bg-[#121015]/96 shadow-[0_-20px_60px_-20px_black] sm:mx-auto lg:my-auto lg:max-h-[88dvh] lg:rounded-[28px] lg:border',
+              'relative mt-auto flex max-h-[92dvh] w-full flex-col rounded-t-[28px] border-t border-gold-400/35 bg-gradient-to-b from-[#1a1614] to-[#0f0d10] shadow-[0_-20px_60px_-20px_black] sm:mx-auto lg:my-auto lg:max-h-[88dvh] lg:rounded-[28px] lg:border',
               size === 'lg' ? 'sm:max-w-xl lg:max-w-4xl' : 'sm:max-w-lg lg:max-w-xl',
             )}
             initial={{ y: '100%' }}

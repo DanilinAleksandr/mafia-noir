@@ -167,3 +167,9 @@ export const IconQr = (p: IconProps) => (
     <path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h1" />
   </svg>
 );
+export const IconSearch = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-3.5-3.5" />
+  </svg>
+);
