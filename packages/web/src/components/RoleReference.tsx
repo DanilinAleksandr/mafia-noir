@@ -12,6 +12,36 @@ import { cx } from './ui';
 
 const ORDER: Category[] = ['redInfo', 'redDefense', 'redActive', 'redPlain', 'black', 'neutral'];
 
+const CATEGORY_HEADING_CLASS: Record<Category, string> = {
+  redInfo: 'text-[#e67f88]',
+  redDefense: 'text-[#e67f88]',
+  redActive: 'text-[#e67f88]',
+  redPlain: 'text-[#e67f88]',
+  black: 'text-gold-300',
+  neutral: 'text-[#5ec9ab]',
+};
+
+const TEAM_CARD_STYLE: Record<'red' | 'black' | 'neutral', { border: string; background: string; boxShadow: string }> = {
+  red: {
+    border: 'rgba(212, 173, 79, 0.25)',
+    background:
+      'radial-gradient(85% 60% at 50% 108%, rgba(226, 48, 63, 0.26) 0%, transparent 72%), linear-gradient(180deg, rgba(24, 20, 22, 0.92) 0%, rgba(13, 11, 13, 0.96) 100%)',
+    boxShadow: 'inset 0 -1px 0 rgba(226, 48, 63, 0.45), 0 10px 24px -18px rgba(0, 0, 0, 0.9)',
+  },
+  black: {
+    border: 'rgba(212, 173, 79, 0.34)',
+    background:
+      'radial-gradient(85% 60% at 50% 108%, rgba(214, 178, 90, 0.24) 0%, transparent 72%), linear-gradient(180deg, rgba(22, 19, 16, 0.94) 0%, rgba(11, 10, 10, 0.98) 100%)',
+    boxShadow: 'inset 0 -1px 0 rgba(214, 178, 90, 0.45), 0 10px 24px -18px rgba(0, 0, 0, 0.9)',
+  },
+  neutral: {
+    border: 'rgba(47, 158, 123, 0.4)',
+    background:
+      'radial-gradient(85% 60% at 50% 108%, rgba(47, 158, 123, 0.28) 0%, transparent 72%), linear-gradient(180deg, rgba(16, 24, 22, 0.94) 0%, rgba(10, 14, 13, 0.98) 100%)',
+    boxShadow: 'inset 0 -1px 0 rgba(47, 158, 123, 0.52), 0 10px 24px -18px rgba(0, 0, 0, 0.9)',
+  },
+};
+
 export function RoleReference({
   rules,
   composition,
@@ -30,10 +60,14 @@ export function RoleReference({
     <div className="space-y-6">
       {composition ? (
         <section>
-          <h3 className="mb-2 text-xs font-bold tracking-[0.18em] text-gold-300/90 uppercase">{t.game.composition}</h3>
+          <h3 className="mb-2 flex items-center gap-2 text-xs font-bold tracking-[0.18em] text-gold-300/95 uppercase">
+            <span>{t.game.composition}</span>
+            <span className="text-[10px] text-gold-400/70" aria-hidden>◇</span>
+            <span className="h-px flex-1 bg-gradient-to-r from-gold-400/40 to-transparent" aria-hidden />
+          </h3>
           <div className="flex flex-wrap gap-1.5">
             {composition.map((c) => (
-              <span key={c.role} className="rounded-full border border-white/12 bg-white/5 px-2.5 py-1 text-sm">
+              <span key={c.role} className="rounded-full border border-gold-400/25 bg-black/40 px-2.5 py-1 text-sm">
                 {t.roles[c.role].name}
                 {c.count > 1 ? <span className="text-muted"> ×{c.count}</span> : null}
               </span>
@@ -46,38 +80,54 @@ export function RoleReference({
         if (roles.length === 0) return null;
         return (
           <section key={category}>
-            <h3 className="mb-2 text-xs font-bold tracking-[0.18em] text-gold-300/90 uppercase">{t.categories[category]}</h3>
-            <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2 lg:gap-3">
+            <h3
+              className={cx(
+                'mb-2.5 flex items-center gap-2 text-xs font-bold tracking-[0.18em] uppercase',
+                CATEGORY_HEADING_CLASS[category],
+              )}
+            >
+              <span className="shrink-0">{t.categories[category]}</span>
+              <span className="shrink-0 text-[10px] text-gold-300/75" aria-hidden>◇</span>
+              <span className="h-px min-w-4 flex-1 bg-gradient-to-r from-gold-400/40 to-transparent" aria-hidden />
+            </h3>
+            <ul className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 lg:gap-3">
               {roles.map((r) => {
                 const team = teamOf(r.id, effective);
                 const expanded = open === r.id;
+                const cardStyle = TEAM_CARD_STYLE[team];
                 return (
                   <li key={r.id}>
                     <button
                       type="button"
                       aria-expanded={expanded}
                       onClick={() => setOpen(expanded ? null : r.id)}
+                      style={{
+                        borderColor: expanded ? 'rgba(229, 200, 120, 0.58)' : cardStyle.border,
+                        background: cardStyle.background,
+                        boxShadow: cardStyle.boxShadow,
+                      }}
                       className={cx(
-                        'flex w-full items-start gap-3 rounded-2xl border p-2.5 text-left transition',
-                        expanded ? 'border-gold-400/40 bg-white/6' : 'border-white/6 bg-black/20',
-                        highlight === r.id && 'ring-1 ring-gold-300/60',
+                        'flex w-full items-start gap-3 rounded-xl border p-2.5 text-left transition hover:brightness-110',
+                        highlight === r.id && 'ring-1 ring-gold-300/70',
                       )}
                     >
-                      <RoleCard role={r.id} team={team} faceUp width={expanded ? 104 : 48} />
+                      <div className="shrink-0">
+                        <RoleCard role={r.id} team={team} faceUp width={expanded ? 104 : 50} />
+                      </div>
                       <span className="min-w-0 flex-1 pt-0.5">
                         <span className="flex items-center gap-2">
-                          <span className="font-display text-lg leading-tight">{t.roles[r.id].name}</span>
+                          <span className="font-display text-lg leading-tight font-semibold text-paper">{t.roles[r.id].name}</span>
                           {inGame.has(r.id) ? (
-                            <span className="rounded-full bg-gold-400/20 px-1.5 text-[11px] text-gold-200">
+                            <span className="rounded-full border border-gold-300/35 bg-gold-400/18 px-1.5 text-[11px] text-gold-200">
                               в игре{(inGame.get(r.id) ?? 0) > 1 ? ` ×${inGame.get(r.id)}` : ''}
                             </span>
                           ) : null}
                         </span>
-                        <span className="mt-0.5 block text-[13px] leading-snug text-muted">
+                        <span className="mt-0.5 block text-[13px] leading-snug text-paper/78">
                           {expanded ? t.roles[r.id].long : t.roles[r.id].short}
                         </span>
                         {expanded ? (
-                          <span className="mt-2 block text-xs text-faint">
+                          <span className="mt-2 block text-xs text-muted">
                             {t.teams[team].name} · {t.teams[team].plural}
                           </span>
                         ) : null}

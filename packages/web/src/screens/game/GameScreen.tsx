@@ -320,7 +320,7 @@ export function HostMenu({ onAdvance, onLobby }: { onAdvance: () => void; onLobb
           {label}
         </Button>
       ) : null}
-      <Button tone="danger" block onClick={onLobby}>
+      <Button tone="wine" block onClick={onLobby}>
         {t.game.toLobby}
       </Button>
     </div>

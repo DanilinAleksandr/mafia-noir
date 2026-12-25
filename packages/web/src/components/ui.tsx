@@ -23,10 +23,10 @@ export { cx };
 type ButtonTone = 'gold' | 'wine' | 'ghost' | 'quiet' | 'danger';
 
 const TONES: Record<ButtonTone, string> = {
-  gold: 'relative border border-[#f5e3b0]/70 bg-gradient-to-b from-[#efd898] via-[#d7b25a] to-[#b28931] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_12px_28px_-12px_rgba(212,173,79,0.8)] before:pointer-events-none before:absolute before:inset-[3px] before:rounded-[8px] before:border before:border-white/35 hover:from-[#f5e2aa] hover:to-[#c1973b] disabled:border-white/10 disabled:from-ash disabled:via-ash disabled:to-ash disabled:text-faint disabled:shadow-none disabled:before:border-transparent',
-  wine: 'relative border border-gold-300/50 bg-gradient-to-b from-[#962138] via-[#711326] to-[#4c0b19] text-paper shadow-[inset_0_1px_0_rgba(255,215,215,0.22),0_12px_28px_-12px_rgba(122,22,40,0.92)] before:pointer-events-none before:absolute before:inset-[3px] before:rounded-[8px] before:border before:border-gold-200/20 hover:from-[#a82741] hover:to-[#5e0f20] disabled:border-white/10 disabled:from-ash disabled:via-ash disabled:to-ash disabled:text-faint disabled:shadow-none disabled:before:border-transparent',
-  ghost: 'relative border border-gold-400/45 bg-gradient-to-b from-[#231e19]/90 to-[#141214]/95 text-gold-200 shadow-[inset_0_1px_0_rgba(241,223,168,0.12)] before:pointer-events-none before:absolute before:inset-[3px] before:rounded-[8px] before:border before:border-gold-400/15 hover:border-gold-300/70 hover:bg-gold-400/12 disabled:opacity-40',
-  quiet: 'border border-white/14 bg-gradient-to-b from-[#221f25]/92 to-[#161419]/95 text-paper/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hover:border-gold-400/40 hover:text-paper disabled:opacity-40',
+  gold: 'btn-noir-gold',
+  wine: 'btn-noir-wine',
+  ghost: 'btn-noir-ghost',
+  quiet: 'btn-noir-quiet',
   danger: 'border border-danger/55 bg-danger/14 text-danger hover:bg-danger/22 disabled:opacity-40',
 };
 
@@ -145,14 +145,23 @@ export function Toggle({
       <span
         className={cx(
           'relative mt-0.5 h-7 w-12 shrink-0 rounded-full border transition',
-          checked ? 'border-gold-300/60 bg-gradient-to-r from-[#b8913a] to-[#e5c878]' : 'border-white/15 bg-white/8',
+          checked
+            ? 'border-[#f4e4b8]/75 bg-gradient-to-r from-[#a88240] via-[#d7ba74] to-[#e9d59f] shadow-[inset_0_1px_2px_rgba(74,48,12,0.45),0_0_14px_-4px_rgba(212,173,79,0.55)]'
+            : 'border-white/16 bg-white/8 shadow-[inset_0_1px_2px_rgba(0,0,0,0.65)]',
         )}
       >
         <span
           className={cx(
-            'absolute top-0.5 h-[22px] w-[22px] rounded-full shadow transition-all',
-            checked ? 'left-[22px] bg-[#faf0d7] shadow-[0_1px_4px_rgba(0,0,0,0.5)]' : 'left-0.5 bg-muted',
+            'absolute top-0.5 h-[22px] w-[22px] rounded-full transition-all',
+            checked
+              ? 'left-[22px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.85),0_2px_5px_rgba(0,0,0,0.6)]'
+              : 'left-0.5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.22),0_1px_4px_rgba(0,0,0,0.6)]',
           )}
+          style={
+            checked
+              ? { background: 'radial-gradient(circle at 35% 30%, #fffaf0 0%, #f1dfb2 55%, #b8914a 100%)' }
+              : { background: 'radial-gradient(circle at 35% 30%, #8e8579 0%, #5c554c 65%, #3d3833 100%)' }
+          }
         />
       </span>
     </button>
@@ -185,8 +194,8 @@ export function Segmented<T extends string>({
           className={cx(
             'h-10 flex-1 rounded-[9px] px-2 text-sm font-semibold transition disabled:opacity-50',
             value === option.value
-              ? 'bg-gradient-to-b from-[#ebd290] to-[#bf963f] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]'
-              : 'text-muted hover:text-paper',
+              ? 'btn-noir-gold'
+              : 'border border-transparent text-muted hover:text-paper',
           )}
         >
           {option.label}
@@ -256,12 +265,16 @@ export function SectionTitle({ children, aside }: { children: ReactNode; aside?:
 
 export function Ornament({ className }: { className?: string }) {
   return (
-    <div className={cx('flex items-center gap-3 text-gold-400/70', className)} aria-hidden>
-      <span className="hairline flex-1" />
-      <svg width="14" height="14" viewBox="0 0 14 14">
-        <path d="M7 0l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="currentColor" />
+    <div className={cx('flex items-center gap-2 text-gold-300/80', className)} aria-hidden>
+      <span className="h-px flex-1 bg-gradient-to-r from-transparent via-gold-400/55 to-gold-300/75" />
+      <svg width="36" height="16" viewBox="0 0 36 16" fill="none" className="shrink-0">
+        <path d="M0 8h8M28 8h8" stroke="currentColor" strokeWidth="1" strokeOpacity="0.65" />
+        <path d="M18 1.5L24.5 8L18 14.5L11.5 8L18 1.5Z" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M18 4.8L21.2 8L18 11.2L14.8 8L18 4.8Z" fill="currentColor" fillOpacity="0.85" />
+        <path d="M10.5 8L8.5 6L6.5 8L8.5 10L10.5 8Z" stroke="currentColor" strokeWidth="0.9" strokeOpacity="0.7" />
+        <path d="M29.5 8L27.5 6L25.5 8L27.5 10L29.5 8Z" stroke="currentColor" strokeWidth="0.9" strokeOpacity="0.7" />
       </svg>
-      <span className="hairline flex-1" />
+      <span className="h-px flex-1 bg-gradient-to-l from-transparent via-gold-400/55 to-gold-300/75" />
     </div>
   );
 }
@@ -280,13 +293,13 @@ export function Spinner({ className }: { className?: string }) {
 export function Progress({ done, total, label }: { done: number; total: number; label: string }) {
   const share = total > 0 ? Math.min(1, done / total) : 0;
   return (
-    <div className="rounded-xl border border-gold-400/20 bg-black/55 px-3.5 py-2.5 backdrop-blur-sm">
-      <div className="mb-1.5 flex justify-between text-xs text-paper/85">
+    <div className="rounded-xl border border-gold-400/24 bg-black/58 px-3.5 py-2.5 backdrop-blur-sm">
+      <div className="mb-1.5 text-center text-xs font-medium tracking-wide text-paper/90">
         <span>{label}</span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-white/12">
+      <div className="h-2 overflow-hidden rounded-full border border-white/8 bg-white/10">
         <motion.div
-          className="h-full rounded-full bg-gradient-to-r from-[#b8913a] via-[#d7b25a] to-[#f1dfa8]"
+          className="h-full rounded-full bg-gradient-to-r from-[#b59150] via-[#ead7a3] to-[#f7e8be] shadow-[0_0_12px_rgba(229,200,120,0.55)]"
           initial={false}
           animate={{ width: `${share * 100}%` }}
           transition={{ duration: 0.5 }}

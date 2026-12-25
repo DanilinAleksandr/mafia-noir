@@ -8,10 +8,10 @@ import type { ClientView } from '@mafia/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
 import { type ComponentType, useContext, useState } from 'react';
 import { HoldToReveal } from '../components/HoldToReveal';
-import { RoleCard } from '../components/RoleCard';
+import { RoleCard, CardBack } from '../components/RoleCard';
 import { TableBackdropOwnedContext } from '../components/TableStage';
 import { Avatar } from '../components/players';
-import { IconEye, IconLock, IconMoon, IconSun } from '../components/icons';
+import { IconEye, IconLock, IconSun } from '../components/icons';
 import { Button, Ornament, cx } from '../components/ui';
 import { TONE_CLASS } from '../components/Journal';
 import { roleName, t } from '../i18n';
@@ -224,9 +224,21 @@ function votesWord(n: number): string {
 function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteResult' }>; view: ClientView; name: NameOf; index: number }) {
   const entries = Object.entries(beat.tally).sort((a, b) => b[1] - a[1]);
   return (
-    <motion.div custom={index} variants={item} initial="hidden" animate="show" className="rounded-2xl border border-white/10 bg-black/45 p-4 backdrop-blur-sm">
-      <p className="mb-3 text-center text-xs font-bold tracking-[0.18em] text-gold-300 uppercase">
-        {beat.mode === 'shield' ? 'Охрана мэрии · Бронежилет' : beat.stage === 'revote' ? t.game.day.revote : t.game.evening.tally}
+    <motion.div
+      custom={index}
+      variants={item}
+      initial="hidden"
+      animate="show"
+      className="panel p-4"
+    >
+      <p className="mb-3 flex items-center justify-center gap-2 text-center text-[11px] font-bold tracking-[0.2em] text-gold-300 uppercase">
+        <span className="h-px flex-1 bg-gradient-to-r from-transparent to-gold-400/45" aria-hidden />
+        <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
+        <span className="shrink-0">
+          {beat.mode === 'shield' ? 'Охрана мэрии · Бронежилет' : beat.stage === 'revote' ? t.game.day.revote : t.game.evening.tally}
+        </span>
+        <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
+        <span className="h-px flex-1 bg-gradient-to-l from-transparent to-gold-400/45" aria-hidden />
       </p>
       {entries.length > 0 ? (
         <div className="grid grid-cols-2 gap-2.5">
@@ -237,35 +249,37 @@ function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteR
             return (
               <motion.div
                 key={id}
-                initial={{ opacity: 0, scale: 0.92 }}
+                initial={{ opacity: 0, scale: 0.94 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: 0.35 + i * 0.06, duration: 0.3 }}
                 className={cx(
-                  'flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-center',
-                  spanLast && 'col-span-2',
+                  'flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left',
+                  spanLast && 'col-span-2 mx-auto w-full max-w-[calc(50%-0.32rem)]',
                   leader
                     ? shieldMode
-                      ? 'border-gold-300/65 bg-gold-400/15 shadow-[0_0_20px_-8px_rgba(212,173,79,0.55)]'
-                      : 'border-wine-300/65 bg-wine-950/45 shadow-[0_0_20px_-8px_rgba(240,138,143,0.6)]'
-                    : 'border-white/10 bg-black/45',
+                      ? 'border-gold-300/70 bg-gradient-to-b from-gold-400/18 to-[#1c1610]/92 shadow-[0_0_22px_-8px_rgba(212,173,79,0.55)]'
+                      : 'border-[#e2636f]/65 bg-gradient-to-b from-[#3d171d]/92 to-[#1f0d11]/94 shadow-[0_0_22px_-8px_rgba(226,48,63,0.55)]'
+                    : 'border-white/12 bg-black/42',
                 )}
               >
-                <Avatar name={name(id)} id={id} dead={!view.players.find((p) => p.id === id)?.alive} size={42} />
-                <span className={cx('max-w-full truncate text-sm font-semibold', leader ? 'text-paper' : 'text-paper/85')}>
-                  {name(id)}
-                </span>
-                <span
-                  className={cx(
-                    'inline-flex items-baseline gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums',
-                    leader
-                      ? shieldMode
-                        ? 'bg-gold-400/25 text-gold-200'
-                        : 'bg-wine-400/25 text-[#f7a8ac]'
-                      : 'bg-white/8 text-muted',
-                  )}
-                >
-                  <strong className="text-sm">{n}</strong> {votesWord(n)}
-                </span>
+                <Avatar name={name(id)} id={id} dead={!view.players.find((p) => p.id === id)?.alive} size={38} />
+                <div className="min-w-0 flex-1">
+                  <span className={cx('block truncate text-sm font-semibold', leader ? 'text-paper' : 'text-paper/90')}>
+                    {name(id)}
+                  </span>
+                  <span
+                    className={cx(
+                      'mt-0.5 inline-flex items-baseline gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums',
+                      leader
+                        ? shieldMode
+                          ? 'border-gold-300/45 bg-gold-400/20 text-gold-200'
+                          : 'border-[#e2636f]/45 bg-[#e2303f]/22 text-[#f7a8ac]'
+                        : 'border-white/12 bg-white/6 text-muted',
+                    )}
+                  >
+                    <strong>{n}</strong> {votesWord(n)}
+                  </span>
+                </div>
               </motion.div>
             );
           })}
@@ -273,9 +287,9 @@ function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteR
       ) : (
         <p className="text-center text-sm text-muted">{t.game.evening.noVotes}</p>
       )}
-      {beat.abstained > 0 ? (
-        <div className="mt-3 text-center">
-          <span className="inline-block rounded-full border border-white/10 bg-white/5 px-3 py-0.5 text-xs text-muted">
+      {entries.length > 0 || beat.abstained > 0 ? (
+        <div className="mt-3 border-t border-white/8 pt-2.5 text-center">
+          <span className="text-xs text-muted">
             {t.game.evening.abstained(beat.abstained)}
           </span>
         </div>
@@ -294,28 +308,34 @@ function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteR
 function ExecutionCard({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'death' }>; view: ClientView; name: NameOf; index: number }) {
   const player = view.players.find((p) => p.id === beat.player);
   const isExecution = beat.cause === 'execution' || beat.cause === null;
-  const badge = isExecution ? 'Казнь' : t.deathCauses[beat.cause!];
-  const subtitle = isExecution ? 'Казнён по итогам голосования' : t.deathCauses[beat.cause!];
+  const heading = isExecution ? `${name(beat.player)} приговорили` : name(beat.player);
+  const subtitle = isExecution ? 'Город вынес решение' : t.deathCauses[beat.cause!];
   return (
     <motion.li
       custom={index}
       variants={item}
       initial="hidden"
       animate="show"
-      className="flex flex-col items-center gap-2.5 rounded-2xl border border-[#f08a8f]/35 bg-gradient-to-b from-wine-950/45 to-black/60 p-4 text-center shadow-[0_0_28px_-12px_rgba(240,138,143,0.45)] backdrop-blur-sm"
+      className="panel flex flex-col items-center gap-3 px-5 py-6 text-center"
     >
-      <span className="rounded-full border border-[#f08a8f]/40 bg-[#f08a8f]/15 px-3 py-0.5 text-[11px] font-bold tracking-[0.2em] text-[#f7a8ac] uppercase">
-        {badge}
-      </span>
-      {beat.role ? (
-        <RoleCard role={beat.role} team={player?.team ?? null} faceUp width={72} />
-      ) : (
-        <Avatar name={player?.name ?? '?'} id={beat.player} dead size={56} />
-      )}
+      <div className="relative">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -inset-4 rounded-full blur-2xl"
+          style={{ background: 'radial-gradient(circle, rgba(235, 200, 118, 0.32) 0%, transparent 72%)' }}
+        />
+        <div className="relative">
+          {beat.role ? (
+            <RoleCard role={beat.role} team={player?.team ?? null} faceUp width={86} />
+          ) : (
+            <CardBack width={86} />
+          )}
+        </div>
+      </div>
       <div>
-        <p className="font-display text-2xl font-bold text-paper">{name(beat.player)}</p>
-        <p className="mt-0.5 text-sm text-[#f08a8f]">{subtitle}</p>
-        {beat.role ? <p className="mt-0.5 text-xs font-semibold text-gold-200">{roleName(beat.role)}</p> : null}
+        <p className="gold-text font-display text-[26px] leading-tight font-bold">{heading}</p>
+        <p className={cx('mt-1 font-display text-sm italic', isExecution ? 'text-muted' : 'text-[#f08a8f]')}>{subtitle}</p>
+        {beat.role ? <p className="mt-1 text-xs font-semibold text-gold-200">{roleName(beat.role)}</p> : null}
       </div>
     </motion.li>
   );
@@ -327,14 +347,11 @@ function VerdictScene({ presentation, view, name, live, onDone }: RendererProps<
   const inner = (
     <>
       <div className="flex-1 py-6" data-testid="verdict">
-        <div className="mb-5 text-center">
-          <span className="mx-auto mb-2 flex h-16 w-16 items-center justify-center rounded-full bg-phase-soft text-phase-accent">
-            <IconMoon size={30} />
-          </span>
-          <h2 className="font-display text-4xl">{t.game.evening.title}</h2>
-          <p className="font-display text-muted italic">
-            {t.game.evening.subtitle} · {t.log.day(presentation.round)}
+        <div className="mb-4 text-center">
+          <p className="text-[11px] font-bold tracking-[0.24em] text-gold-300/85 uppercase">
+            {t.game.evening.tally} · {t.log.day(presentation.round)}
           </p>
+          <h2 className="gold-text mt-1 font-display text-4xl font-bold">{t.game.evening.title}</h2>
         </div>
         <Ornament className="mb-5" />
         <ul className="space-y-3">

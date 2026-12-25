@@ -31,26 +31,20 @@ export function QrCode({
 
   return (
     <div
-      className="relative inline-flex items-center justify-center rounded-2xl bg-white p-2.5 shadow-[0_14px_40px_-10px_rgba(0,0,0,0.9),0_0_32px_-12px_rgba(212,173,79,0.35)] ring-1 ring-gold-400/50"
+      className="relative inline-flex items-center justify-center rounded-2xl bg-white p-3 shadow-[0_0_46px_-6px_rgba(235,205,130,0.34),0_18px_40px_-14px_rgba(0,0,0,0.92)] ring-1 ring-gold-300/35"
       data-testid="qr-code"
     >
-      <div className="relative rounded-xl border border-gold-500/55 p-1.5">
-        <span aria-hidden className="pointer-events-none absolute -top-1 -left-1 h-2 w-2 rotate-45 border border-gold-500/75 bg-white" />
-        <span aria-hidden className="pointer-events-none absolute -top-1 -right-1 h-2 w-2 rotate-45 border border-gold-500/75 bg-white" />
-        <span aria-hidden className="pointer-events-none absolute -bottom-1 -left-1 h-2 w-2 rotate-45 border border-gold-500/75 bg-white" />
-        <span aria-hidden className="pointer-events-none absolute -bottom-1 -right-1 h-2 w-2 rotate-45 border border-gold-500/75 bg-white" />
-        <svg
-          role="img"
-          aria-label={label}
-          width={size}
-          height={size}
-          viewBox={`0 0 ${viewSize} ${viewSize}`}
-          shapeRendering="crispEdges"
-        >
-          <rect width={viewSize} height={viewSize} fill="#ffffff" />
-          <path d={path} fill="#111111" />
-        </svg>
-      </div>
+      <svg
+        role="img"
+        aria-label={label}
+        width={size}
+        height={size}
+        viewBox={`0 0 ${viewSize} ${viewSize}`}
+        shapeRendering="crispEdges"
+      >
+        <rect width={viewSize} height={viewSize} fill="#ffffff" />
+        <path d={path} fill="#111111" />
+      </svg>
     </div>
   );
 }

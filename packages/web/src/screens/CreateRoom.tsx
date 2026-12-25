@@ -3,7 +3,7 @@ import type { HostMode } from '@mafia/protocol';
 import { type FormEvent, useState } from 'react';
 import { Screen } from '../App';
 import { TopBar } from '../components/TopBar';
-import { Button, Field, Ornament, Panel, Segmented } from '../components/ui';
+import { Button, Field, Panel, Segmented } from '../components/ui';
 import { t } from '../i18n';
 import { ApiError, createRoom } from '../net/api';
 import { rememberNickname, rememberRoomPassword, savedNickname, storeSession } from '../net/session';
@@ -38,9 +38,8 @@ export function CreateRoom() {
   return (
     <Screen className="safe-bottom">
       <TopBar title={t.entry.createTitle} onBack={() => navigate('/')} />
-      <form onSubmit={submit} className="mt-4 flex flex-1 flex-col gap-5 lg:mt-6 lg:flex-none">
-        <Panel className="space-y-4">
-          <Ornament className="pb-1" />
+      <form onSubmit={submit} className="my-auto flex flex-col gap-5 py-4">
+        <Panel className="space-y-4 p-5">
           <Field
             label={t.entry.name}
             placeholder={t.entry.namePlaceholder}
@@ -60,7 +59,7 @@ export function CreateRoom() {
             onChange={(e) => setPassword(e.target.value)}
           />
           <div>
-            <span className="mb-1.5 block text-xs font-semibold tracking-[0.14em] text-muted uppercase">{t.entry.hostMode}</span>
+            <span className="mb-1.5 block text-center text-xs font-semibold tracking-[0.14em] text-muted uppercase">{t.entry.hostMode}</span>
             <Segmented
               label={t.entry.hostMode}
               value={hostMode}
@@ -70,7 +69,7 @@ export function CreateRoom() {
                 { value: 'narrator', label: t.hostModes.narrator.name },
               ]}
             />
-            <p className="mt-2 text-xs leading-snug text-muted">{t.hostModes[hostMode].description}</p>
+            <p className="mt-2 text-center text-xs leading-snug text-muted">{t.hostModes[hostMode].description}</p>
           </div>
         </Panel>
         {error ? (
@@ -78,11 +77,9 @@ export function CreateRoom() {
             {error}
           </p>
         ) : null}
-        <div className="mt-auto pb-2">
-          <Button type="submit" block size="lg" disabled={busy}>
-            {busy ? t.common.loading : t.entry.submitCreate}
-          </Button>
-        </div>
+        <Button type="submit" block size="lg" disabled={busy}>
+          {busy ? t.common.loading : t.entry.submitCreate}
+        </Button>
       </form>
     </Screen>
   );
