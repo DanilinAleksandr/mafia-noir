@@ -107,7 +107,13 @@ export function MyCardDock({
               transition={fast ? { duration: 0.16 } : { duration: 0.28, ease: [0.22, 0.8, 0.2, 1] }}
               style={{ perspective: 1100 }}
             >
-              <p className="mb-3 text-[11px] font-bold tracking-[0.38em] text-gold-300/85 uppercase">Ваша роль</p>
+              <p className="mb-3 flex w-full max-w-[260px] items-center justify-center gap-2 text-[11px] font-bold tracking-[0.3em] text-gold-300/90 uppercase">
+                <span className="h-px flex-1 bg-gradient-to-r from-transparent to-gold-400/50" aria-hidden />
+                <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
+                <span className="shrink-0">Ваша роль</span>
+                <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
+                <span className="h-px flex-1 bg-gradient-to-l from-transparent to-gold-400/50" aria-hidden />
+              </p>
               <motion.div
                 className="relative"
                 style={{ width: cardW, height: cardH, transformStyle: 'preserve-3d' }}
@@ -135,10 +141,10 @@ export function MyCardDock({
                 <p className="text-[11px] font-bold tracking-[0.28em] uppercase" style={{ color: palette.trim }}>
                   {t.teams[team].name} · {t.teams[team].plural}
                 </p>
-                <h2 className="mt-0.5 font-display text-2xl font-bold text-paper">{roleName(role)}</h2>
+                <h2 className="gold-text mt-0.5 font-display text-2xl font-bold">{roleName(role)}</h2>
                 <p className="mt-1.5 text-sm leading-snug text-paper/85">{t.roles[role].long}</p>
                 {teammates.length > 0 ? (
-                  <p className="mt-2 rounded-xl border border-gold-400/35 bg-gold-400/10 px-3 py-1.5 text-xs font-medium text-gold-200">
+                  <p className="mt-2 rounded-xl border border-gold-400/40 bg-[#171310]/88 px-4 py-2 text-xs font-medium text-gold-200">
                     {t.game.teammates}: {teammates.map((p) => `${p.name}${p.role ? ` (${roleName(p.role)})` : ''}`).join(', ')}
                   </p>
                 ) : null}

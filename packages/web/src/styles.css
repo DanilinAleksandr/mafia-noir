@@ -159,10 +159,10 @@
     filter: brightness(1.06);
   }
   .btn-noir-gold:disabled {
-    border-color: rgb(255 255 255 / 0.1);
-    background: #2a2530;
-    color: #6d655c;
-    box-shadow: none;
+    border-color: rgb(212 173 79 / 0.28);
+    background: linear-gradient(180deg, rgb(66 54 36 / 0.62) 0%, rgb(38 30 20 / 0.78) 100%);
+    color: rgb(232 208 150 / 0.52);
+    box-shadow: inset 0 1px 0 rgb(247 232 188 / 0.1);
     filter: none;
   }
   .btn-noir-wine {
@@ -178,10 +178,10 @@
     filter: brightness(1.08);
   }
   .btn-noir-wine:disabled {
-    border-color: rgb(255 255 255 / 0.1);
-    background: #2a2530;
-    color: #6d655c;
-    box-shadow: none;
+    border-color: rgb(226 196 125 / 0.22);
+    background: linear-gradient(180deg, rgb(68 24 32 / 0.55) 0%, rgb(36 12 18 / 0.72) 100%);
+    color: rgb(241 232 216 / 0.42);
+    box-shadow: inset 0 1px 0 rgb(255 215 222 / 0.08);
     filter: none;
   }
   .btn-noir-ghost {

@@ -1,6 +1,7 @@
 import { LIMITS, normalizeRoomCode } from '@mafia/protocol';
 import { type FormEvent, useState } from 'react';
 import { Screen } from '../App';
+import { IconLock } from '../components/icons';
 import { TopBar } from '../components/TopBar';
 import { Button, Field, Panel } from '../components/ui';
 import { t } from '../i18n';
@@ -107,6 +108,7 @@ export function JoinForm({
             value={password}
             maxLength={LIMITS.passwordMax}
             autoComplete="off"
+            rightIcon={<IconLock size={17} />}
             onChange={(e) => setPassword(e.target.value)}
           />
         )}
@@ -127,7 +129,7 @@ export function JoinRoom({ initialCode }: { initialCode: string | null }) {
   return (
     <Screen className="safe-bottom">
       <TopBar title={t.entry.joinTitle} onBack={() => navigate('/')} />
-      <div className="my-auto py-4">
+      <div className="my-auto pt-2 pb-10">
         <JoinForm
           initialCode={initialCode}
           onJoin={(join) => {

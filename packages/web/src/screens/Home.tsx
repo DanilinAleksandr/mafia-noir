@@ -30,9 +30,11 @@ export function Home() {
       <div className="flex flex-1 flex-col justify-between lg:grid lg:flex-none lg:grid-cols-12 lg:items-center lg:gap-12">
         <div className="lg:col-span-6">
           <header className="pt-10 text-center lg:pt-0">
-            <div className="mb-1 flex items-center justify-center gap-3">
+            <div className="mb-1 flex items-center justify-center gap-2">
               <span className="hairline w-10" aria-hidden />
+              <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
               <p className="text-[11px] font-bold tracking-[0.5em] text-gold-400/85 uppercase">Online</p>
+              <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
               <span className="hairline w-10" aria-hidden />
             </div>
             <h1 className="gold-text font-display text-[44px] leading-none font-bold tracking-[0.06em] sm:text-[54px] lg:text-[62px]">
@@ -77,7 +79,7 @@ export function Home() {
             <Button tone="ghost" block onClick={() => navigate('/guide')}>
               <IconGuide size={18} /> {t.home.guide}
             </Button>
-            <Button tone="quiet" block onClick={() => navigate('/roles')}>
+            <Button tone="ghost" block onClick={() => navigate('/roles')}>
               <IconBook size={18} /> {t.home.rules}
             </Button>
           </div>

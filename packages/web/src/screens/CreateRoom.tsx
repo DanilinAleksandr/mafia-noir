@@ -2,6 +2,7 @@ import { LIMITS } from '@mafia/protocol';
 import type { HostMode } from '@mafia/protocol';
 import { type FormEvent, useState } from 'react';
 import { Screen } from '../App';
+import { IconLock } from '../components/icons';
 import { TopBar } from '../components/TopBar';
 import { Button, Field, Panel, Segmented } from '../components/ui';
 import { t } from '../i18n';
@@ -38,7 +39,7 @@ export function CreateRoom() {
   return (
     <Screen className="safe-bottom">
       <TopBar title={t.entry.createTitle} onBack={() => navigate('/')} />
-      <form onSubmit={submit} className="my-auto flex flex-col gap-5 py-4">
+      <form onSubmit={submit} className="my-auto flex flex-col gap-5 pt-2 pb-10">
         <Panel className="space-y-4 p-5">
           <Field
             label={t.entry.name}
@@ -56,10 +57,11 @@ export function CreateRoom() {
             value={password}
             maxLength={LIMITS.passwordMax}
             autoComplete="off"
+            rightIcon={<IconLock size={17} />}
             onChange={(e) => setPassword(e.target.value)}
           />
           <div>
-            <span className="mb-1.5 block text-center text-xs font-semibold tracking-[0.14em] text-muted uppercase">{t.entry.hostMode}</span>
+            <span className="mb-1.5 block text-xs font-semibold tracking-[0.14em] text-muted uppercase">{t.entry.hostMode}</span>
             <Segmented
               label={t.entry.hostMode}
               value={hostMode}
@@ -69,7 +71,7 @@ export function CreateRoom() {
                 { value: 'narrator', label: t.hostModes.narrator.name },
               ]}
             />
-            <p className="mt-2 text-center text-xs leading-snug text-muted">{t.hostModes[hostMode].description}</p>
+            <p className="mt-2 text-xs leading-snug text-muted">{t.hostModes[hostMode].description}</p>
           </div>
         </Panel>
         {error ? (

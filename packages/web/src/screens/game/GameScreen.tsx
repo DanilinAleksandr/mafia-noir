@@ -161,8 +161,8 @@ function PlayerGame() {
           </header>
 
         {you && !you.alive && game.stage !== 'ended' && !sceneOpen && !hideForLamp ? (
-          <div className="pointer-events-auto relative z-10 mt-1 rounded-2xl border border-white/10 bg-black/55 px-4 py-3 text-center backdrop-blur-sm" data-testid="spectator">
-            <p className="font-display text-lg">{t.game.spectator}</p>
+          <div className="pointer-events-auto relative z-10 mt-1 rounded-xl border border-gold-400/35 bg-[#121014]/88 px-4 py-3 text-center backdrop-blur-md" data-testid="spectator">
+            <p className="gold-text font-display text-xl font-bold">{t.game.spectator}</p>
             <p className="text-xs text-muted">{t.game.spectatorHint}</p>
           </div>
         ) : null}

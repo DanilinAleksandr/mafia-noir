@@ -32,7 +32,7 @@ export function Countdown({ deadline, clockOffset, className }: { deadline: numb
     <span
       role="timer"
       className={cx(
-        'inline-flex items-center gap-1.5 rounded-xl border bg-black/75 px-3 py-1 text-sm font-semibold tabular-nums shadow-[0_4px_16px_rgba(0,0,0,0.65)] backdrop-blur-sm',
+        'inline-flex items-center gap-1.5 rounded-xl border bg-black/75 px-3 py-1 text-sm font-semibold tabular-nums shadow-[0_4px_18px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(247,232,188,0.16)] backdrop-blur-sm',
         left <= 10 ? 'border-danger/60 text-danger' : 'border-gold-400/40 text-gold-200',
         className,
       )}

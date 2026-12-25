@@ -84,7 +84,7 @@ export default function TableMorningScene({ presentation, view, name, display, q
           <p className="text-[11px] font-bold tracking-[0.32em] text-gold-300/85 uppercase">
             Итоги ночи · {t.log.night(plan.round)}
           </p>
-          <h2 className="mt-1 font-display text-3xl font-bold text-paper">День {plan.round}</h2>
+          <h2 className="gold-text mt-1 font-display text-4xl font-bold">День {plan.round}</h2>
           <Ornament className="mt-3" />
         </header>
 
@@ -117,7 +117,14 @@ export default function TableMorningScene({ presentation, view, name, display, q
                   return (
                     <div key={death.player} className="flex flex-col items-center text-center">
                       <div className="relative" style={{ width: 84, height: 126 }}>
-                        {role && team ? <RoleCard role={role} team={team} faceUp width={84} /> : <CardBack width={84} />}
+                        <div
+                          aria-hidden
+                          className="pointer-events-none absolute -inset-3 rounded-full blur-xl"
+                          style={{ background: 'radial-gradient(circle, rgba(226, 72, 79, 0.34) 0%, rgba(212, 173, 79, 0.22) 55%, transparent 78%)' }}
+                        />
+                        <div className="relative">
+                          {role && team ? <RoleCard role={role} team={team} faceUp width={84} /> : <CardBack width={84} />}
+                        </div>
                       </div>
                       <span className="mt-2.5 font-display text-xl font-bold text-paper">{name(death.player)}</span>
                       {role ? (

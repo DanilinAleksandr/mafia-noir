@@ -247,7 +247,7 @@ export function PlayerPicker({
                   ? 'border-amber-400 bg-amber-400/18 shadow-[0_0_18px_-6px_rgba(251,191,36,0.7)]'
                   : on
                     ? 'border-gold-300/90 bg-gold-400/14 shadow-[0_0_16px_-6px_rgba(212,173,79,0.65)]'
-                    : 'border-white/10 bg-[#141218]/85 hover:border-gold-400/30',
+                    : 'border-gold-400/16 bg-[#171417]/88 hover:border-gold-400/38',
               !can && !uniform && 'opacity-35',
             )}
           >
@@ -269,8 +269,10 @@ export function PlayerPicker({
             {on || tone === 'green' ? (
               <span
                 className={cx(
-                  'absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full text-ink',
-                  tone === 'green' ? 'bg-emerald-400' : 'bg-phase-accent',
+                  'absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full text-ink shadow',
+                  tone === 'green'
+                    ? 'bg-emerald-400'
+                    : 'bg-gradient-to-b from-[#f4e6be] to-[#c9a353]',
                 )}
               >
                 <IconCheck size={13} strokeWidth={3} />

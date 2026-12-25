@@ -36,7 +36,7 @@ export function TableThemeGrid({
               'rounded-lg px-2 py-2 text-xs font-semibold transition disabled:cursor-default disabled:opacity-65',
               opt.value === 'auto' && 'col-span-2',
               active
-                ? 'border border-gold-300/60 bg-gold-400/20 text-gold-100 shadow-sm'
+                ? 'border border-gold-300/75 bg-gradient-to-b from-[#4a3922] to-[#2c2114] text-gold-100 shadow-[inset_0_1px_0_rgba(247,232,188,0.22)]'
                 : 'border border-transparent text-muted hover:text-paper',
             )}
           >

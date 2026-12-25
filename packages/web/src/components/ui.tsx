@@ -90,21 +90,33 @@ export function Field({
   label,
   hint,
   error,
+  rightIcon,
   ...rest
-}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; error?: string | null }) {
+}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; error?: string | null; rightIcon?: ReactNode }) {
   const id = useId();
   return (
     <label htmlFor={id} className="block">
       <span className="mb-1.5 block text-xs font-semibold tracking-[0.14em] text-muted uppercase">{label}</span>
-      <input
-        id={id}
-        {...rest}
-        className={cx(
-          'h-13 w-full rounded-xl border bg-black/50 px-4 text-[17px] text-paper placeholder:text-faint outline-none transition focus:border-gold-400/75 focus:bg-black/65 focus:shadow-[0_0_0_3px_rgba(212,173,79,0.12)]',
-          error ? 'border-danger/70' : 'border-white/10',
-          rest.className,
-        )}
-      />
+      <div className="relative">
+        <input
+          id={id}
+          {...rest}
+          className={cx(
+            'h-13 w-full rounded-xl border bg-black/50 px-4 text-[17px] text-paper placeholder:text-faint outline-none transition focus:border-gold-400/75 focus:bg-black/65 focus:shadow-[0_0_0_3px_rgba(212,173,79,0.12)]',
+            Boolean(rightIcon) && 'pr-11',
+            error ? 'border-danger/70' : 'border-white/10',
+            rest.className,
+          )}
+        />
+        {rightIcon ? (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-gold-300/65"
+          >
+            {rightIcon}
+          </span>
+        ) : null}
+      </div>
       {error ? (
         <span role="alert" className="mt-1.5 block text-sm text-danger">
           {error}
@@ -260,6 +272,23 @@ export function SectionTitle({ children, aside }: { children: ReactNode; aside?:
       <span className="h-px min-w-2 flex-1 bg-gradient-to-r from-gold-400/35 to-transparent" aria-hidden />
       {aside ? <div className="shrink-0 whitespace-nowrap">{aside}</div> : null}
     </div>
+  );
+}
+
+export function CenteredTitle({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <h2
+      className={cx(
+        'mb-3 flex items-center justify-center gap-2 text-center text-[11px] font-bold tracking-[0.2em] text-gold-300/95 uppercase',
+        className,
+      )}
+    >
+      <span className="h-px flex-1 bg-gradient-to-r from-transparent to-gold-400/45" aria-hidden />
+      <span className="shrink-0 text-[10px] text-gold-300/80" aria-hidden>◇</span>
+      <span className="shrink-0">{children}</span>
+      <span className="shrink-0 text-[10px] text-gold-300/80" aria-hidden>◇</span>
+      <span className="h-px flex-1 bg-gradient-to-l from-transparent to-gold-400/45" aria-hidden />
+    </h2>
   );
 }
 
