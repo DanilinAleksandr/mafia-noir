@@ -1,7 +1,7 @@
 /**
  * День: обсуждение (голоса ещё не принимаются) и голосование.
  */
-import { CITY_EVENTS, type PlayerId, type Team, type ViewEvent, type ViewPlayer } from '@mafia/engine';
+import { CITY_EVENTS, ROLE_LIST, teamOf, type PlayerId, type RoleId, type Rules, type Team, type ViewEvent, type ViewPlayer } from '@mafia/engine';
 import { type ReactNode, useEffect, useState } from 'react';
 import { PlayerPicker, PlayerRow } from '../../components/players';
 import { IconCheck, IconMute } from '../../components/icons';
@@ -20,6 +20,8 @@ const TAG_TEAM_LABEL: Record<Team, string> = {
   neutral: t.game.notebook.teamNeutral,
 };
 
+const TEAM_ORDER: Team[] = ['red', 'black', 'neutral'];
+
 function tagText(tag: SuspectTag): string {
   return tag.role ? roleName(tag.role) : TAG_TEAM_LABEL[tag.team];
 }
@@ -29,6 +31,99 @@ function TagPill({ tag }: { tag: SuspectTag }) {
     <span className={cx('inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold', TEAM_CLASS[tag.team])}>
       {tagText(tag)}
     </span>
+  );
+}
+
+function InlineTagEditor({
+  playerId,
+  tag,
+  rules,
+  onSetTag,
+  onClose,
+}: {
+  playerId: PlayerId;
+  tag?: SuspectTag;
+  rules: Rules;
+  onSetTag: (id: PlayerId, tag: SuspectTag | null) => void;
+  onClose: () => void;
+}) {
+  const activeTeam: Team | null = tag?.team ?? null;
+
+  const pickTeam = (team: Team) => {
+    if (activeTeam === team && !tag?.role) {
+      onClose();
+      return;
+    }
+    onSetTag(playerId, { team, role: null });
+  };
+
+  const pickRole = (team: Team, role: RoleId) => {
+    onSetTag(playerId, { team, role });
+    onClose();
+  };
+
+  return (
+    <div className="space-y-2 rounded-xl border border-white/10 bg-black/45 p-2.5" data-testid="tag-editor">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {TEAM_ORDER.map((team) => {
+          const selected = activeTeam === team;
+          return (
+            <button
+              key={team}
+              type="button"
+              onClick={() => pickTeam(team)}
+              className={cx(
+                'rounded-full border px-3 py-1 text-xs font-semibold transition',
+                selected ? TEAM_CLASS[team] : 'border-white/15 bg-white/5 text-paper/80',
+              )}
+            >
+              {TAG_TEAM_LABEL[team]}
+            </button>
+          );
+        })}
+        {tag ? (
+          <button
+            type="button"
+            onClick={() => {
+              onSetTag(playerId, null);
+              onClose();
+            }}
+            className="ml-auto rounded-full border border-white/15 px-2.5 py-1 text-xs text-muted hover:text-paper"
+          >
+            {t.game.notebook.clearTag}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-full border border-gold-400/35 px-2.5 py-1 text-xs text-gold-300"
+        >
+          {t.game.notebook.doneTag}
+        </button>
+      </div>
+      {activeTeam ? (
+        <div className="flex flex-wrap gap-1 pt-0.5" data-testid="tag-roles">
+          {ROLE_LIST.filter((r) => teamOf(r.id, rules) === activeTeam).map((r) => {
+            const chosen = tag?.role === r.id;
+            return (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => pickRole(activeTeam, r.id)}
+                className={cx(
+                  'rounded-lg border px-2 py-0.5 text-[11px] font-medium transition',
+                  chosen
+                    ? 'border-gold-400 bg-gold-400/20 text-gold-200'
+                    : 'border-white/10 bg-white/5 text-paper/80 hover:bg-white/10',
+                )}
+              >
+                {roleName(r.id)}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -47,6 +142,8 @@ function Table({
   me,
   marks,
   tags,
+  rules,
+  onSetTag,
   doubleVotePlayer,
   bannedVoter,
 }: {
@@ -54,9 +151,13 @@ function Table({
   me: PlayerId | null;
   marks?: Partial<Record<PlayerId, boolean>>;
   tags?: Record<PlayerId, SuspectTag>;
+  rules?: Rules;
+  onSetTag?: (id: PlayerId, tag: SuspectTag | null) => void;
   doubleVotePlayer?: PlayerId | null;
   bannedVoter?: PlayerId | null;
 }) {
+  const [editing, setEditing] = useState<PlayerId | null>(null);
+  const canTag = Boolean(onSetTag && rules);
   const alive = players.filter((p) => p.alive);
   const dead = players.filter((p) => !p.alive);
   const rowNote = (p: ViewPlayer): ReactNode => {
@@ -80,30 +181,58 @@ function Table({
       </>
     );
   };
+  const renderRow = (p: ViewPlayer) => {
+    const taggable = canTag && p.id !== me;
+    const isOpen = taggable && editing === p.id;
+    const hasMark = Boolean(marks?.[p.id]);
+    const cue = taggable && !hasMark ? (
+      <span className="shrink-0 text-[11px] text-faint">
+        {isOpen ? '▲' : tags?.[p.id] ? '✎' : p.alive ? '+ метка' : '▼'}
+      </span>
+    ) : null;
+    return (
+      <PlayerRow
+        key={p.id}
+        player={p}
+        me={p.id === me}
+        note={p.alive ? rowNote(p) : tags?.[p.id] ? <TagPill tag={tags[p.id]!} /> : undefined}
+        aside={
+          hasMark ? (
+            <IconCheck size={18} className="text-ok" aria-label={t.game.day.voted} />
+          ) : (
+            cue
+          )
+        }
+        onClick={taggable ? () => setEditing((cur) => (cur === p.id ? null : p.id)) : undefined}
+        expanded={taggable ? isOpen : undefined}
+        triggerTestId={taggable ? `tag-player-${p.id}` : undefined}
+        footer={
+          isOpen && rules && onSetTag ? (
+            <div className="pb-2.5">
+              <InlineTagEditor
+                playerId={p.id}
+                tag={tags?.[p.id]}
+                rules={rules}
+                onSetTag={onSetTag}
+                onClose={() => setEditing(null)}
+              />
+            </div>
+          ) : null
+        }
+      />
+    );
+  };
   return (
     <Panel>
       <SectionTitle aside={<span className="text-xs text-muted">{alive.length}</span>}>{t.game.alive}</SectionTitle>
-      <ul className="divide-y divide-white/6">
-        {alive.map((p) => (
-          <PlayerRow
-            key={p.id}
-            player={p}
-            me={p.id === me}
-            note={rowNote(p)}
-            aside={marks?.[p.id] ? <IconCheck size={18} className="text-ok" aria-label={t.game.day.voted} /> : null}
-          />
-        ))}
-      </ul>
+      {canTag ? <p className="mb-1.5 text-[11px] text-muted">Нажмите на игрока, чтобы поставить метку</p> : null}
+      <ul className="divide-y divide-white/6">{alive.map(renderRow)}</ul>
       {dead.length > 0 ? (
         <>
           <div className="mt-3">
             <SectionTitle>{t.game.dead}</SectionTitle>
           </div>
-          <ul className="divide-y divide-white/6">
-            {dead.map((p) => (
-              <PlayerRow key={p.id} player={p} me={p.id === me} note={tags?.[p.id] ? <TagPill tag={tags[p.id]!} /> : undefined} />
-            ))}
-          </ul>
+          <ul className="divide-y divide-white/6">{dead.map(renderRow)}</ul>
         </>
       ) : null}
     </Panel>
@@ -186,6 +315,8 @@ export function DiscussionPanel({ isHost }: { isHost: boolean }) {
         players={view.players}
         me={view.you?.id ?? null}
         tags={tags}
+        rules={view.rules}
+        onSetTag={view.you ? (id, tag) => store.setTag(id, tag) : undefined}
         doubleVotePlayer={view.day?.doubleVotePlayer}
         bannedVoter={view.day?.bannedVoter}
       />
@@ -362,6 +493,8 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
         me={me}
         marks={voted}
         tags={state.tags}
+        rules={view.rules}
+        onSetTag={view.you ? (id, tag) => store.setTag(id, tag) : undefined}
         doubleVotePlayer={day.doubleVotePlayer}
         bannedVoter={day.bannedVoter}
       />

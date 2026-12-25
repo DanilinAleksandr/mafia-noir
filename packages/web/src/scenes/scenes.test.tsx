@@ -8,7 +8,6 @@ import { gsap } from 'gsap';
 import { describe, expect, it, vi } from 'vitest';
 import { NightPanel } from '../screens/game/NightPanel';
 import { GameScreen } from '../screens/game/GameScreen';
-import { Notebook } from '../screens/game/MafiaChat';
 import { getPrefs } from '../settings/prefs';
 import { newGame, renderWith, room, snapshot, storeWith } from '../test/fixtures';
 import { sceneClock } from './clock';
@@ -138,39 +137,23 @@ describe('Сцена «Колода»', () => {
   });
 });
 
-describe('Блокнот вместо кнопки чата мафии', () => {
+describe('Шапка игры без кнопки «Блокнот» и чата мафии', () => {
   const state = newGame(['mafia', 'don', 'commissioner', 'civilian', 'doctor']);
 
-  it('кнопка одинакова у мафии и у мирного', () => {
+  it('кнопки «Блокнот» и «Чат мафии» отсутствуют и у мафии, и у мирного', () => {
     for (const id of ['m1', 'm4']) {
       const store = storeWith({ memberId: id, room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, id, 'night') });
       const { unmount } = renderWith(store, <GameScreen />);
-      expect(screen.getByRole('button', { name: 'Блокнот' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Блокнот' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Чат мафии' })).toBeNull();
       unmount();
     }
   });
 
-  it('у мирного — личные заметки', async () => {
-    const store = storeWith({ memberId: 'm4', room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, 'm4', 'night') });
-    renderWith(store, <Notebook />);
-    await userEvent.type(screen.getByLabelText('Написать…'), 'Аня подозрительна');
-    await userEvent.click(screen.getByRole('button', { name: 'Отправить' }));
-    expect(screen.getByText('Аня подозрительна')).toBeInTheDocument();
-    expect(store.getState().notes).toHaveLength(1);
-  });
-
-  it('у мафии — чат в «Блокноте», а согласование голосов на основной панели ночи', async () => {
+  it('у мафии — согласование голосов на основной панели ночи', async () => {
     const { submitNightAction } = await import('@mafia/engine');
     const voted = submitNightAction(state, 'm2', { kind: 'mafiaVote', target: 'm4', confirm: false }).state;
     const store = storeWith({ memberId: 'm1', room: room(5, 'm1', { stage: 'game' }), game: snapshot(voted, 'm1', 'night') });
-    const chat = vi.spyOn(store, 'chat').mockResolvedValue({ ok: true });
-    const { unmount } = renderWith(store, <Notebook />);
-    await userEvent.type(screen.getByLabelText('Написать…'), 'берём Гошу');
-    await userEvent.click(screen.getByRole('button', { name: 'Отправить' }));
-    expect(chat).toHaveBeenCalledWith('берём Гошу');
-    unmount();
-
     renderWith(store, <NightPanel />);
     expect(screen.getByTestId('mafia-consensus-status')).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Гоша' })).toHaveAttribute('data-tone', 'yellow');

@@ -390,6 +390,8 @@ function RolesSection({
   editable: boolean;
   onChange: (patch: SettingsPatch) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const rules = settings.rules;
   const setRole = (role: RoleId, next: { enabled?: boolean; min?: number; max?: number | null }) => {
     const roles = { ...settings.composition.roles };
@@ -414,76 +416,144 @@ function RolesSection({
     onChange({ composition: { roles } });
   };
   const enabledCount = ROLE_LIST.filter((r) => roleEnabled(settings, r.id)).length;
-  return (
-    <Section title={`${t.settings.roles} · ${enabledCount}/${ROLE_LIST.length}`}>
-      <div className="space-y-5">
-        {CATEGORY_ORDER.map((category) => {
-          const roles = ROLE_LIST.filter((r) => categoryOf(r.id, rules) === category);
-          if (roles.length === 0) return null;
-          return (
-            <div key={category}>
-              <h4 className="mb-1 text-xs text-muted">{t.categories[category]}</h4>
-              <ul className="divide-y divide-white/6 rounded-2xl border border-white/8 bg-black/20 px-3">
-                {roles.map((r) => {
-                  const enabled = roleEnabled(settings, r.id);
-                  const min = roleMin(settings, r.id);
-                  const max = roleMax(settings, r.id);
-                  const team = teamOf(r.id, rules);
-                  return (
-                    <li key={r.id} className="py-1" data-testid={`role-${r.id}`}>
-                      <div className="flex items-start gap-2.5">
-                        <div className="mt-1.5 shrink-0">
-                          <RoleCard role={r.id} team={team} faceUp width={40} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <Toggle
-                            checked={enabled}
-                            disabled={!editable}
-                            onChange={(value) => setRole(r.id, { enabled: value })}
-                            label={t.roles[r.id].name}
-                            description={t.roles[r.id].short}
-                          />
-                        </div>
-                      </div>
-                      {enabled ? (
-                        <div className="mb-1.5 ml-[50px] flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                          <button
-                            type="button"
-                            disabled={!editable}
-                            aria-pressed={min > 0}
-                            onClick={() => setRole(r.id, { min: min > 0 ? 0 : 1 })}
-                            className={cx(
-                              'rounded-full border px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-50',
-                              min > 0
-                                ? 'border-gold-400/70 bg-gold-400/15 text-gold-200'
-                                : 'border-white/12 bg-white/5 text-muted hover:text-paper',
-                            )}
-                          >
-                            {min > 0 ? '✓ Обязательно' : 'По желанию'}
-                          </button>
-                          <div className="flex items-center gap-2">
-                            <span>{t.settings.copies}</span>
-                            <Stepper
-                              label={`${t.settings.copies}: ${t.roles[r.id].name}`}
-                              value={max ?? LIMITS.countMax + 1}
-                              min={1}
-                              max={LIMITS.countMax + 1}
-                              disabled={!editable}
-                              format={(v) => (v > LIMITS.countMax ? '∞' : String(v))}
-                              onChange={(v) => setRole(r.id, { max: v > LIMITS.countMax ? null : v })}
-                            />
-                          </div>
-                        </div>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
+  const needle = query.trim().toLowerCase();
+  const matched = needle
+    ? ROLE_LIST.filter(
+        (r) =>
+          t.roles[r.id].name.toLowerCase().includes(needle) ||
+          t.roles[r.id].short.toLowerCase().includes(needle),
+      )
+    : [];
+
+  const renderRoleItem = (r: (typeof ROLE_LIST)[number]) => {
+    const enabled = roleEnabled(settings, r.id);
+    const min = roleMin(settings, r.id);
+    const max = roleMax(settings, r.id);
+    const team = teamOf(r.id, rules);
+    return (
+      <li key={r.id} className="py-1" data-testid={`role-${r.id}`}>
+        <div className="flex items-start gap-2.5">
+          <div className="mt-1.5 shrink-0">
+            <RoleCard role={r.id} team={team} faceUp width={40} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <Toggle
+              checked={enabled}
+              disabled={!editable}
+              onChange={(value) => setRole(r.id, { enabled: value })}
+              label={t.roles[r.id].name}
+              description={t.roles[r.id].short}
+            />
+          </div>
+        </div>
+        {enabled ? (
+          <div className="mb-1.5 ml-[50px] flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            <button
+              type="button"
+              disabled={!editable}
+              aria-pressed={min > 0}
+              onClick={() => setRole(r.id, { min: min > 0 ? 0 : 1 })}
+              className={cx(
+                'rounded-full border px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-50',
+                min > 0
+                  ? 'border-gold-400/70 bg-gold-400/15 text-gold-200'
+                  : 'border-white/12 bg-white/5 text-muted hover:text-paper',
+              )}
+            >
+              {min > 0 ? '✓ Обязательно' : 'По желанию'}
+            </button>
+            <div className="flex items-center gap-2">
+              <span>{t.settings.copies}</span>
+              <Stepper
+                label={`${t.settings.copies}: ${t.roles[r.id].name}`}
+                value={max ?? LIMITS.countMax + 1}
+                min={1}
+                max={LIMITS.countMax + 1}
+                disabled={!editable}
+                format={(v) => (v > LIMITS.countMax ? '∞' : String(v))}
+                onChange={(v) => setRole(r.id, { max: v > LIMITS.countMax ? null : v })}
+              />
             </div>
-          );
-        })}
+          </div>
+        ) : null}
+      </li>
+    );
+  };
+
+  return (
+    <section>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h3 className="shrink-0 text-xs font-bold tracking-[0.18em] text-gold-300/90 uppercase">
+          {t.settings.roles} · {enabledCount}/{ROLE_LIST.length}
+        </h3>
+        <div className="relative flex min-w-0 max-w-[200px] flex-1 items-center">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Поиск роли…"
+            aria-label="Поиск роли"
+            data-testid="roles-search"
+            className="h-9 w-full rounded-xl border border-white/10 bg-black/35 pl-3 pr-8 text-xs text-paper outline-none placeholder:text-faint focus:border-gold-400/70 [&::-webkit-search-cancel-button]:hidden"
+          />
+          {query ? (
+            <button
+              type="button"
+              aria-label="Очистить поиск"
+              onClick={() => setQuery('')}
+              className="absolute right-1.5 flex h-6 w-6 items-center justify-center rounded-lg text-muted hover:bg-white/10 hover:text-paper"
+            >
+              <IconX size={13} />
+            </button>
+          ) : null}
+        </div>
       </div>
-    </Section>
+
+      {needle ? (
+        matched.length > 0 ? (
+          <ul
+            className="divide-y divide-white/6 rounded-2xl border border-white/8 bg-black/20 px-3"
+            data-testid="roles-search-results"
+          >
+            {matched.map(renderRoleItem)}
+          </ul>
+        ) : (
+          <p className="rounded-2xl border border-white/8 bg-black/20 px-3.5 py-3 text-center text-xs text-muted">
+            Роль не найдена
+          </p>
+        )
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            data-testid="roles-toggle-list"
+            className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-left text-sm font-medium text-paper hover:border-gold-400/40"
+          >
+            <span>Список ролей ({enabledCount}/{ROLE_LIST.length})</span>
+            <span className="text-xs text-gold-300">{open ? 'Свернуть' : 'Открыть'}</span>
+          </button>
+
+          {open ? (
+            <div className="mt-3 space-y-5" data-testid="roles-list">
+              {CATEGORY_ORDER.map((category) => {
+                const roles = ROLE_LIST.filter((r) => categoryOf(r.id, rules) === category);
+                if (roles.length === 0) return null;
+                return (
+                  <div key={category}>
+                    <h4 className="mb-1 text-xs text-muted">{t.categories[category]}</h4>
+                    <ul className="divide-y divide-white/6 rounded-2xl border border-white/8 bg-black/20 px-3">
+                      {roles.map(renderRoleItem)}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -505,6 +575,7 @@ function QuotasSection({
   editable: boolean;
   onChange: (patch: SettingsPatch) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const quotas = settings.composition.quotas;
   const setQuota = (key: QuotaKey, quota: Quota | null) => {
     const next = { ...quotas };
@@ -513,9 +584,23 @@ function QuotasSection({
     onChange({ composition: { quotas: next } });
   };
   const share = settings.composition.minCiviliansShare;
+  const customCount =
+    QUOTA_KEYS.filter((key) => quotaMode(quotas[key]) !== 'auto').length + (share !== null ? 1 : 0);
   return (
     <Section title={t.settings.quotas} hint={t.settings.quotasHint}>
-      <ul className="space-y-3">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        data-testid="quotas-toggle-list"
+        className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-left text-sm font-medium text-paper hover:border-gold-400/40"
+      >
+        <span>{customCount > 0 ? `Изменено квот: ${customCount}` : 'Все квоты · Авто'}</span>
+        <span className="text-xs text-gold-300">{open ? 'Свернуть' : 'Открыть'}</span>
+      </button>
+
+      {open ? (
+        <ul className="mt-2 space-y-3" data-testid="quotas-list">
         {QUOTA_KEYS.map((key) => {
           const quota = quotas[key];
           const mode = quotaMode(quota);
@@ -596,6 +681,7 @@ function QuotasSection({
           </div>
         </li>
       </ul>
+      ) : null}
     </Section>
   );
 }
@@ -790,11 +876,40 @@ function CityEventsSection({
           onChange={(e) => onChange({ cityEventsChance: Number(e.target.value) })}
           className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-white/15 accent-gold-400 disabled:cursor-default disabled:opacity-50"
         />
-        <div className="mt-1 flex justify-between text-[10px] text-faint">
-          <span>0%</span>
-          <span>15%</span>
-          <span>50%</span>
-          <span>100%</span>
+        <div className="relative mt-1.5 h-4 text-[10px] text-faint select-none" data-testid="city-events-ticks">
+          <button
+            type="button"
+            disabled={!editable}
+            onClick={() => onChange({ cityEventsChance: 0 })}
+            className="absolute left-0 top-0 text-[10px] text-faint hover:text-gold-300 disabled:pointer-events-none"
+          >
+            0%
+          </button>
+          <button
+            type="button"
+            disabled={!editable}
+            onClick={() => onChange({ cityEventsChance: 15 })}
+            style={{ left: 'calc(15% + 5.6px)' }}
+            className="absolute top-0 -translate-x-1/2 text-[10px] text-faint hover:text-gold-300 disabled:pointer-events-none"
+          >
+            15%
+          </button>
+          <button
+            type="button"
+            disabled={!editable}
+            onClick={() => onChange({ cityEventsChance: 50 })}
+            className="absolute left-1/2 top-0 -translate-x-1/2 text-[10px] text-faint hover:text-gold-300 disabled:pointer-events-none"
+          >
+            50%
+          </button>
+          <button
+            type="button"
+            disabled={!editable}
+            onClick={() => onChange({ cityEventsChance: 100 })}
+            className="absolute right-0 top-0 text-[10px] text-faint hover:text-gold-300 disabled:pointer-events-none"
+          >
+            100%
+          </button>
         </div>
       </div>
 

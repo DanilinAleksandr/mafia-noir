@@ -551,7 +551,7 @@ function PassiveCard() {
       <div data-testid="night-passive" className="space-y-3 text-center">
         <SectionTitle>Ночного действия нет</SectionTitle>
         <p className="text-[14px] leading-snug text-paper/85">
-          Ваш выбор этой ночью ни на что не повлияет. Нажмите кнопку ниже, чтобы перейти к утру — пока ждёте остальных, можно открыть «Блокнот» сверху и ставить метки по игрокам.
+          Ваш выбор этой ночью ни на что не повлияет. Нажмите кнопку ниже, чтобы перейти к утру.
         </p>
         <Button block disabled={busy} onClick={() => void finishNight()}>
           Завершить ночь

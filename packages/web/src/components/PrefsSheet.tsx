@@ -98,7 +98,7 @@ export function PrefsSheet({ open, onClose }: { open: boolean; onClose: () => vo
     <Sheet open={open} onClose={onClose} title="Эффекты и звук">
       <div className="divide-y divide-white/6 pb-2">
         <Toggle checked={prefs.sound} onChange={(sound) => setPrefs({ sound })} label="Звук" description="Звуки сцен: карты, выстрелы, печати." />
-        <Toggle checked={prefs.vibration} onChange={(vibration) => setPrefs({ vibration })} label="Вибрация" description="Отклик на ключевых моментах и о новых записях в блокноте." />
+        <Toggle checked={prefs.vibration} onChange={(vibration) => setPrefs({ vibration })} label="Вибрация" description="Отклик на ключевых моментах партии." />
         <SegmentedRow
           label="Скорость переходов"
           description="Длительность смены света и видео с картой."
