@@ -17,7 +17,7 @@ import type {
   SettingsPatch,
 } from '@mafia/protocol';
 import { type Auth, type CloseInfo, type ConnectionStatus, type Reply, RoomConnection, type SocketFactory } from '../net/connection';
-import { forgetSession, readyStep, rememberReady, rememberSeen, storeSession, wasSeen } from '../net/session';
+import { forgetSession, readyStep, rememberReady, rememberRoomPassword, rememberSeen, storeSession, wasSeen } from '../net/session';
 import { type Presentation, Presenter } from '../presenter/presenter';
 import { vibrate } from '../settings/haptics';
 
@@ -74,8 +74,9 @@ export class RoomStore {
   private connection: RoomConnection | null = null;
   readonly presenter: Presenter;
   private chatOpen = false;
-  /** Имя для сохранения сессии при первом входе. */
+  /** Имя и пароль для сохранения сессии при первом входе. */
   private joinName: string | null = null;
+  private joinPassword: string | null = null;
 
   constructor(
     code: string,
@@ -122,6 +123,7 @@ export class RoomStore {
   connect(auth: Auth): void {
     this.connection?.stop();
     this.joinName = 'name' in auth ? auth.name : null;
+    this.joinPassword = 'password' in auth ? auth.password : null;
     this.set({ status: 'connecting', close: null });
     this.connection = new RoomConnection(
       this.state.code,
@@ -167,6 +169,10 @@ export class RoomStore {
             name: me?.name ?? this.joinName ?? '',
             token: message.token,
           });
+        }
+        if (this.joinPassword !== null) {
+          rememberRoomPassword(this.state.code, this.joinPassword);
+          this.joinPassword = null;
         }
         this.presenter.reset();
         const game = message.room.stage === 'lobby' ? null : message.game;

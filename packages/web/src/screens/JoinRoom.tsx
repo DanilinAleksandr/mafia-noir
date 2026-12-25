@@ -6,6 +6,7 @@ import { Button, Field } from '../components/ui';
 import { t } from '../i18n';
 import { ApiError, roomInfo } from '../net/api';
 import { setPendingJoin } from '../net/pending';
+import { rememberNickname, savedNickname } from '../net/session';
 import { navigate } from '../router';
 
 /** Форма входа: код (если он не известен из ссылки), имя и пароль. */
@@ -13,18 +14,21 @@ export function JoinForm({
   fixedCode,
   initialCode,
   initialName,
+  initialPassword,
   initialError,
   onJoin,
 }: {
   fixedCode?: string;
   initialCode?: string | null;
   initialName?: string | null;
+  initialPassword?: string | null;
   initialError?: string | null;
   onJoin: (join: { code: string; name: string; password: string }) => void;
 }) {
   const [code, setCode] = useState(fixedCode ?? initialCode ?? '');
-  const [name, setName] = useState(initialName ?? '');
-  const [password, setPassword] = useState('');
+  const [name, setName] = useState(() => initialName || savedNickname());
+  const [password, setPassword] = useState(initialPassword ?? '');
+  const [editPassword, setEditPassword] = useState(() => !initialPassword || Boolean(initialError));
   const [error, setError] = useState<string | null>(initialError ?? null);
   const [busy, setBusy] = useState(false);
 
@@ -47,6 +51,7 @@ export function JoinForm({
       setBusy(false);
       return setError(e instanceof ApiError ? e.message : t.errors.unknown);
     }
+    rememberNickname(name.trim());
     onJoin({ code: normalized, name: name.trim(), password });
   };
 
@@ -75,15 +80,33 @@ export function JoinForm({
         value={name}
         maxLength={LIMITS.nameMax}
         autoComplete="nickname"
+        autoFocus={Boolean(initialPassword)}
         onChange={(e) => setName(e.target.value)}
       />
-      <Field
-        label={t.entry.password}
-        value={password}
-        maxLength={LIMITS.passwordMax}
-        autoComplete="off"
-        onChange={(e) => setPassword(e.target.value)}
-      />
+      {initialPassword && !editPassword ? (
+        <div
+          className="flex items-center justify-between gap-3 rounded-2xl border border-ok/35 bg-ok/10 px-4 py-3 text-sm"
+          data-testid="qr-password-ready"
+        >
+          <span className="font-medium text-paper">✓ Пароль подставлен из QR-кода</span>
+          <button
+            type="button"
+            onClick={() => setEditPassword(true)}
+            className="shrink-0 text-xs font-semibold text-gold-300 underline-offset-2 hover:underline"
+          >
+            Изменить
+          </button>
+        </div>
+      ) : (
+        <Field
+          label={t.entry.password}
+          hint={initialPassword && password === initialPassword ? 'Пароль подставлен из QR-кода' : undefined}
+          value={password}
+          maxLength={LIMITS.passwordMax}
+          autoComplete="off"
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      )}
       {error ? (
         <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
           {error}

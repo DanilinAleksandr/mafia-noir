@@ -98,6 +98,38 @@ export function forgetSession(code: string): void {
   delete map[code];
   safeSet(localStorage, SAVED_KEY, JSON.stringify(map));
   if (safeGet(localStorage, 'mafia.lastRoom') === code) safeSet(localStorage, 'mafia.lastRoom', null);
+  safeSet(sessionStorage, roomPasswordKey(code), null);
+  safeSet(localStorage, roomPasswordKey(code), null);
+}
+
+function roomPasswordKey(code: string): string {
+  return `mafia.pwd.${code}`;
+}
+
+/** Сохранить проверенный пароль комнаты на устройстве (для QR-кода любому участнику). */
+export function rememberRoomPassword(code: string, password: string): void {
+  if (!password) return;
+  safeSet(sessionStorage, roomPasswordKey(code), password);
+  safeSet(localStorage, roomPasswordKey(code), password);
+}
+
+/** Пароль комнаты, сохранённый на этом устройстве (или null). */
+export function roomPassword(code: string): string | null {
+  return safeGet(sessionStorage, roomPasswordKey(code)) ?? safeGet(localStorage, roomPasswordKey(code));
+}
+
+const NICKNAME_KEY = 'mafia.nickname';
+
+/** Сохранить последнее имя игрока на устройстве, чтобы не вводить его каждый раз заново. */
+export function rememberNickname(name: string): void {
+  const clean = name.trim();
+  if (!clean) return;
+  safeSet(localStorage, NICKNAME_KEY, clean);
+}
+
+/** Последнее использованное имя игрока на этом устройстве (или пустая строка). */
+export function savedNickname(): string {
+  return safeGet(localStorage, NICKNAME_KEY) ?? '';
 }
 
 /** Сессия, с которой вкладка войдёт в комнату сама: своя или сохранённая на устройстве. */
