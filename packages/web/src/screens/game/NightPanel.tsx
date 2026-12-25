@@ -365,6 +365,7 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
                 disabled={igniteBusy}
                 onClick={() => {
                   setIgniteBusy(true);
+                  store.setNightChoice('ignite');
                   void store.night({ kind: 'ability', ability: 'ignite', targets: [you.id] }).finally(() => setIgniteBusy(false));
                 }}
               >
@@ -416,12 +417,15 @@ function AbilityCard({
   };
 
   if (done && !editing) {
+    const doneTitle = submitted.ability ? t.abilities[submitted.ability.id].title : abilityText.title;
     const label = submitted.ability
-      ? `${t.abilities[submitted.ability.id].label}: ${submitted.ability.targets.map(name).join(', ')}`
+      ? submitted.ability.id === 'ignite'
+        ? t.abilities.ignite.label
+        : `${t.abilities[submitted.ability.id].label}: ${submitted.ability.targets.map(name).join(', ')}`
       : 'Пропущено';
     return (
       <Panel>
-        <SectionTitle>{abilityText.title}</SectionTitle>
+        <SectionTitle>{doneTitle}</SectionTitle>
         <div className="flex items-center gap-3" data-testid={side ? 'side-ability-done' : 'move-done'}>
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-phase-soft text-phase-accent">
             <IconCheck size={18} />

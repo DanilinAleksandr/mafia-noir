@@ -158,7 +158,7 @@ export function Lobby() {
                               <IconCrown size={14} /> {t.lobby.makeHost}
                             </Button>
                             <Button
-                              tone="danger"
+                              tone="wine"
                               size="sm"
                               onClick={() =>
                                 confirm(t.lobby.confirmKick(m.name), () => {

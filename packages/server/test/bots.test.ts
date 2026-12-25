@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, viewFor } from '@mafia/engine';
+import { createGame, submitNightAction, resolveNight, viewFor } from '@mafia/engine';
 import type { GameEvent, RoleId } from '@mafia/engine';
 import type { GameSnapshot, HostMode, ServerMessage, SettingsPatch } from '@mafia/protocol';
 import { botMove, newBotMemory, seededRandom } from '../tools/bot';
+import { personalScenes } from '../src/game-view';
 import { Client, Table } from './harness';
 import { allReady, playBots, playNight } from './play';
 import { Wiretap, expectedScenes } from './wiretap';
@@ -117,12 +118,12 @@ describe('Полная партия ботов с прослушкой всех 
           away = null;
           reconnects++;
           await tap.verify();
-        } else if (!away && steps % 9 === 0) {
+        } else if (!away && steps % 6 === 0) {
           // отключаем случайного игрока (не хоста — чтобы было кому нажать «дальше»)
           const candidates = table.open.filter((c) => c !== table.host);
           const victim = candidates[Math.floor(random() * candidates.length)] as Client;
           await victim.close();
-          away = { token: victim.token as string, back: steps + 4 };
+          away = { token: victim.token as string, back: steps + 3 };
           await tap.verify();
         }
       },
@@ -444,5 +445,27 @@ describe('Боты учитывают новые события города', (
 
     const mafiaMem = newBotMemory();
     expect(botMove(makeSnap(g, 'p1', 'day'), mafiaMem, seededRandom(1))).toEqual({ t: 'vote', target: 'p2' });
+  });
+
+  it('мирный доброволец полиции с проверкой не создаёт личную сцену с чужой ролью', () => {
+    const g = createGame(
+      { rules: { cityEventsChance: 0 } },
+      [
+        { id: 'p1', name: 'Аня', role: 'mafia' },
+        { id: 'p2', name: 'Борис', role: 'civilian' },
+        { id: 'p3', name: 'Вера', role: 'civilian' },
+        { id: 'p4', name: 'Гоша', role: 'doctor' },
+      ],
+      'volunteer-scene-parity',
+    ).state;
+    g.night!.volunteer = 'p2';
+    const submitted = submitNightAction(g, 'p2', { kind: 'ability', ability: 'check', targets: ['p1'] }).state;
+    const resolved = resolveNight(submitted).state;
+    const checkEvents = resolved.log.filter((e) => e.type === 'abilityUsed' && e.actors[0] === 'p2' && e.data.ability === 'check');
+    expect(checkEvents).toHaveLength(1);
+    for (const display of ['open', 'cinema', 'stealth'] as const) {
+      expect(personalScenes(resolved, checkEvents, 'p1', display)).toEqual([]);
+      expect(expectedScenes(resolved, checkEvents, 'p1', display)).toEqual([]);
+    }
   });
 });

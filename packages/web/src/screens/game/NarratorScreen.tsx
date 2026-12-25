@@ -70,7 +70,7 @@ export function NarratorScreen() {
       <div className="space-y-4">
         {game.progress ? <Progress done={game.progress.done} total={game.progress.total} label={`${t.stages[game.stage]}: ${game.progress.done} из ${game.progress.total}`} /> : null}
         {backstage.decision ? (
-          <div className="rounded-2xl border border-gold-400/40 bg-gold-400/10 px-4 py-3 text-sm">
+          <div className="rounded-xl border border-gold-400/40 bg-gold-400/10 px-4 py-3 text-sm">
             Ждём решения: <b>{name(backstage.decision.playerId)}</b> ({backstage.decision.kind === 'hunterShot' ? 'выстрел Охотника' : backstage.decision.kind === 'bomberBlast' ? 'взрыв Подрывника' : 'отмена Судьи'})
           </div>
         ) : null}
@@ -157,7 +157,7 @@ export function NarratorScreen() {
       {isHost && game.stage !== 'ended' ? (
         <footer className="safe-bottom fixed inset-x-0 bottom-0 z-10 bg-gradient-to-t from-ink via-ink/95 to-transparent px-4 pt-6">
           <div className="mx-auto flex max-w-md gap-2 lg:max-w-5xl">
-            <Button tone="danger" onClick={() => confirm(t.game.confirmToLobby, () => void store.toLobby())}>
+            <Button tone="wine" size="lg" onClick={() => confirm(t.game.confirmToLobby, () => void store.toLobby())}>
               Лобби
             </Button>
             {advance ? (

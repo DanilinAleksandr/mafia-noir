@@ -279,7 +279,7 @@ function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteR
           })}
         </div>
       ) : (
-        <p className="text-center text-sm text-muted">{t.game.evening.noVotes}</p>
+        <p className="text-center text-sm text-muted">{beat.abstained > 0 ? 'Голосов за казнь нет' : 'Голосов нет'}</p>
       )}
       {entries.length > 0 || beat.abstained > 0 ? (
         <div className="mt-3 border-t border-white/8 pt-2.5 text-center">
@@ -375,7 +375,26 @@ function VerdictScene({ presentation, view, name, live, onDone }: RendererProps<
                   .join(' · ')}
               </motion.li>
             ) : (
-              <BeatLine key={i} beat={beat} name={name} index={i} view={view} />
+              (() => {
+                const line = describeBeat(beat, name);
+                if (!line) return null;
+                return (
+                  <motion.li
+                    key={i}
+                    custom={i}
+                    variants={item}
+                    initial="hidden"
+                    animate="show"
+                    className="panel px-4 py-3 text-center"
+                  >
+                    {beat.kind === 'gameEnded' ? (
+                      <p className="gold-text font-display text-xl font-bold">{line.text}</p>
+                    ) : (
+                      <p className={cx('text-[15px] leading-snug font-medium', TONE_CLASS[line.tone])}>{line.text}</p>
+                    )}
+                  </motion.li>
+                );
+              })()
             ),
           )}
         </ul>

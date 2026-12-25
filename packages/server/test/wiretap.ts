@@ -17,7 +17,7 @@
  * равняться представлению движка с `seeAll`. Ведущий — тот, кто не играет в партии, начатой
  * в режиме «ведущий-наблюдатель»; больше никому это не положено.
  */
-import { ROLE_IDS, currentDecision, projectEvent, projectEvents, viewFor } from '@mafia/engine';
+import { ROLE_IDS, currentDecision, findAbility, projectEvent, projectEvents, viewFor } from '@mafia/engine';
 import type { GameEvent, GameState, PlayerId, ViewEvent } from '@mafia/engine';
 import type { DisplayMode, GameSnapshot, Scene, ServerMessage } from '@mafia/protocol';
 import { allowedToKnow } from '../../engine/test/helpers';
@@ -56,10 +56,16 @@ export function expectedScenes(
     const ability = event.data.ability;
     const actor = game.players.find((p) => p.id === event.actors[0]);
     if (!actor || actor.id === playerId || !event.targets.includes(playerId)) continue;
+    if (!findAbility(actor.role, ability)) continue;
     if (ATTACKS.includes(ability) || NOT_VISITS.includes(ability)) continue;
     if (display === 'stealth' && STEALTH_HIDDEN.includes(ability)) continue;
     const saved = game.log.some(
-      (e) => e.type === 'saved' && e.round === event.round && e.actors[0] === actor.id && e.targets[0] === playerId,
+      (e) =>
+        e.type === 'saved' &&
+        e.round === event.round &&
+        e.phase === 'night' &&
+        e.actors[0] === actor.id &&
+        e.targets[0] === playerId,
     );
     if (display === 'stealth' && STEALTH_SAVE_ONLY.includes(ability) && !saved) continue;
     scenes.push({ id: event.id, round: event.round, ability, role: display === 'stealth' ? null : actor.role, saved });

@@ -20,6 +20,7 @@ import { NightPanel } from './game/NightPanel';
 import { Home } from './Home';
 import { JoinForm } from './JoinRoom';
 import { Lobby } from './Lobby';
+import { renderers } from '../presenter/renderers';
 import { inviteUrl, readInvitePasswordFromHash } from '../net/config';
 import { describeEvent } from '../lib/describe';
 import { forgetSession, rememberRoomPassword } from '../net/session';
@@ -655,5 +656,53 @@ describe('Игровой экран и ведущий', () => {
     renderWith(player, <GameScreen />);
     expect(screen.queryByTestId('narrator')).toBeNull();
     expect(screen.queryByText(/Проверить: Аня/)).toBeNull();
+  });
+
+  it('вечерний вердикт при отсутствии голосов не дублирует фразу «Никто не голосовал — казни не будет.»', () => {
+    const dayState = nightKill(newGame(['mafia', 'commissioner', 'doctor', 'civilian', 'civilian']), 'm5');
+    const snap = snapshot(dayState, 'm2', 'evening');
+    const Verdict = renderers.verdict;
+    render(
+      <Verdict
+        presentation={{
+          id: 1,
+          kind: 'verdict',
+          round: 1,
+          step: snap.step,
+          report: {
+            public: [
+              { kind: 'voteResult', stage: 'vote', tally: {}, abstained: 0, outcome: 'noVotes', leaders: [] },
+              { kind: 'noExecution', reason: 'noVotes' },
+            ],
+            private: [],
+          },
+        }}
+        view={snap.view}
+        name={(id) => ({ m1: 'Аня', m2: 'Борис', m3: 'Вера', m4: 'Гоша', m5: 'Даша' })[id] ?? id}
+        live
+        onDone={() => {}}
+      />,
+    );
+    expect(screen.getAllByText('Никто не голосовал — казни не будет.')).toHaveLength(1);
+    expect(screen.getByText('Голосов нет')).toBeInTheDocument();
+  });
+
+  it('Поджигатель: после поджога подтверждение показывает «Чиркнуть спичкой» и «Поджечь всех» без имени', () => {
+    const state = newGame(['mafia', 'arsonist', 'doctor', 'civilian', 'civilian']);
+    const arsonist = state.players.find((p) => p.role === 'arsonist')!;
+    const victim = state.players.find((p) => p.role === 'civilian')!;
+    state.doused = [victim.id];
+    const submitted = submitNightAction(state, arsonist.id, { kind: 'ability', ability: 'ignite', targets: [arsonist.id] }).state;
+    const store = storeWith({
+      memberId: arsonist.id,
+      room: room(5, 'm1', { stage: 'game' }),
+      game: snapshot(submitted, arsonist.id, 'night'),
+      nightChoice: 'douse',
+    });
+    renderWith(store, <NightPanel />);
+    expect(screen.getByTestId('move-done')).toBeInTheDocument();
+    expect(screen.getByText('Чиркнуть спичкой')).toBeInTheDocument();
+    expect(screen.getByText('Поджечь всех')).toBeInTheDocument();
+    expect(screen.queryByText(`Поджечь всех: ${arsonist.name}`)).toBeNull();
   });
 });

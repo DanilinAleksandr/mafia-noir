@@ -47,12 +47,15 @@ export function RoleReference({
   rules,
   composition,
   highlight,
+  compact = false,
 }: {
   rules?: Rules;
   /** Состав партии (режимы «Открытый» и «Кино»): роли из него отмечаются. */
   composition?: RoleCount[] | null;
   /** Своя роль. */
   highlight?: RoleId | null;
+  /** Узкая колонка (боковая панель на ПК): одна карточка в ряд. */
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState<RoleId | null>(highlight ?? null);
   const [query, setQuery] = useState('');
@@ -128,7 +131,7 @@ export function RoleReference({
               <span className="shrink-0 text-[10px] text-gold-300/75" aria-hidden>◇</span>
               <span className="h-px min-w-4 flex-1 bg-gradient-to-r from-gold-400/40 to-transparent" aria-hidden />
             </h3>
-            <ul className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 lg:gap-3">
+            <ul className={compact ? 'grid grid-cols-1 gap-2.5' : 'grid grid-cols-1 gap-2.5 lg:grid-cols-2 lg:gap-3'}>
               {roles.map((r) => {
                 const team = teamOf(r.id, effective);
                 const expanded = open === r.id;

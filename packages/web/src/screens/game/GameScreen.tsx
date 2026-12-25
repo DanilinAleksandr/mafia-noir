@@ -222,7 +222,7 @@ function PlayerGame() {
             {sideTab === 'journal' ? (
               <Journal events={state.events} name={name} />
             ) : (
-              <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} />
+              <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} compact />
             )}
           </div>
         </aside>
