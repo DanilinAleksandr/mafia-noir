@@ -321,6 +321,16 @@ function dropInvalidPending(state: GameState): void {
 export function advance(ctx: Ctx): void {
   const s = ctx.state;
   if (s.phase === 'ended') return;
+  if (
+    s.config.rules.jesterWinEndsGame &&
+    s.personalWinners.some((id) => findPlayer(s, id)?.role === 'jester')
+  ) {
+    const jesterWin = checkWin(s);
+    if (jesterWin) {
+      endGame(ctx, jesterWin);
+      return;
+    }
+  }
   dropInvalidPending(s);
   if (s.pending.length > 0) return;
   const result = checkWin(s);

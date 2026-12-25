@@ -86,6 +86,24 @@ describe('События города: каталог и механики', () =
     expect(r.events.some((e) => e.type === 'revoteStarted')).toBe(false);
   });
 
+  it('doubleVerdict: казнь Шута вместе с Охотником сразу завершает партию победой Шута без выстрела', () => {
+    let s = forceOnlyEvent(
+      'doubleVerdict',
+      ['mafia', 'jester', 'hunter', 'doctor', 'civilian', 'civilian'],
+      { jesterWinEndsGame: true },
+      'jester-dv',
+    );
+    s = resolveNight(passAllNight(s)).state;
+    s = castVote(s, 'p1', 'p2').state;
+    s = castVote(s, 'p4', 'p2').state;
+    s = castVote(s, 'p5', 'p3').state;
+    s = castVote(s, 'p6', 'p3').state;
+    const r = resolveVote(s);
+    expect(r.state.phase).toBe('ended');
+    expect(r.state.result?.outcome).toBe('jester');
+    expect(r.state.pending).toEqual([]);
+  });
+
   it('mayorShield: вместо казни выдаёт бронежилет на 1 ночь', () => {
     let s = forceOnlyEvent('mayorShield', ['mafia', 'commissioner', 'doctor', 'civilian', 'civilian']);
     s = resolveNight(passAllNight(s)).state;

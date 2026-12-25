@@ -35,6 +35,7 @@ export function snapshot(
   return {
     rev: 1,
     step: 1,
+    matchId: 1,
     stage,
     deadline: null,
     serverTime: Date.now(),

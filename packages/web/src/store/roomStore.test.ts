@@ -153,4 +153,85 @@ describe('RoomStore', () => {
     expect(store.getState().toast?.text).toBe('Нужно минимум 4 игрока');
     store.disconnect();
   });
+
+  it('метки и заметки сохраняются при переподключении в ту же партию и сбрасываются при новой (matchId)', () => {
+    localStorage.removeItem('mafia.notes.K7MPQ');
+    localStorage.removeItem('mafia.tags.K7MPQ');
+    const game = newGame([...ROLES]);
+
+    const store1 = setup();
+    store1.connect({ token: 'tok' });
+    const ws1 = FakeSocket.all[0]!;
+    ws1.open();
+    ws1.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'm4',
+      token: null,
+      room: room(5, 'm1', { stage: 'game' }),
+      game: snapshot(game, 'm4', 'night', { matchId: 1 }),
+      history: eventsFor(game, 'm4'),
+      scenes: [],
+      chat: [],
+    });
+    store1.addNote('Подозрительный');
+    store1.setTag('m1', { team: 'black', role: null });
+    store1.disconnect();
+
+    // переподключение в ту же партию (matchId: 1) сохраняет заметки и метки
+    const storeSame = setup();
+    storeSame.connect({ token: 'tok' });
+    const wsSame = FakeSocket.all[0]!;
+    wsSame.open();
+    wsSame.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'm4',
+      token: null,
+      room: room(5, 'm1', { stage: 'game' }),
+      game: snapshot(game, 'm4', 'night', { matchId: 1 }),
+      history: eventsFor(game, 'm4'),
+      scenes: [],
+      chat: [],
+    });
+    expect(storeSame.getState().notes.map((n) => n.text)).toEqual(['Подозрительный']);
+    expect(storeSame.getState().tags.m1).toEqual({ team: 'black', role: null });
+    storeSame.disconnect();
+
+    // переподключение уже в новую партию (matchId: 2) очищает устаревшие заметки и метки
+    const storeNext = setup();
+    storeNext.connect({ token: 'tok' });
+    const wsNext = FakeSocket.all[0]!;
+    wsNext.open();
+    wsNext.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'm4',
+      token: null,
+      room: room(5, 'm1', { stage: 'game' }),
+      game: snapshot(game, 'm4', 'night', { matchId: 2 }),
+      history: eventsFor(game, 'm4'),
+      scenes: [],
+      chat: [],
+    });
+    expect(storeNext.getState().notes).toEqual([]);
+    expect(storeNext.getState().tags).toEqual({});
+    storeNext.disconnect();
+  });
+
+  it('leave() при bye(LEFT) от сервера возвращает ok без ложного тоста об обрыве', async () => {
+    const store = setup();
+    store.connect({ token: 'tok' });
+    const ws = FakeSocket.all[0]!;
+    ws.open();
+    ws.receive({ t: 'welcome', v: PROTOCOL_VERSION, memberId: 'm2', token: 'tok2', room: room(2), game: null, history: [], scenes: [], chat: [] });
+
+    const leaving = store.leave();
+    ws.receive({ t: 'bye', code: 'LEFT', message: 'Вы вышли из комнаты' });
+    ws.drop(4001);
+
+    await expect(leaving).resolves.toEqual({ ok: true });
+    expect(store.getState().toast).toBeNull();
+    expect(savedSession('K7MPQ')).toBeNull();
+  });
 });

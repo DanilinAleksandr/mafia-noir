@@ -5,6 +5,7 @@
  *  - По ролям: тактические карточки для всех 29 ролей с фильтром по режимам.
  */
 import { ROLE_LIST, type RoleId, type Rules, teamOf } from '@mafia/engine';
+import { DEFAULT_ROOM_RULES } from '@mafia/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useState } from 'react';
 import {
@@ -429,7 +430,7 @@ function ScenariosTab() {
 // ───────────────────────────── вкладка 3: по ролям ─────────────────────────────
 
 function RolesGuideTab({ rules }: { rules?: Rules }) {
-  const effective: Rules = rules ?? ({ mistressMode: 'red' } as Rules);
+  const effective: Rules = rules ?? DEFAULT_ROOM_RULES;
   const [filter, setFilter] = useState<RoleFilter>('classic');
   const [selectedRole, setSelectedRole] = useState<RoleId>('don');
 

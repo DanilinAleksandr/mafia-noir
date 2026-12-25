@@ -77,6 +77,7 @@ export class RoomStore {
   /** Имя и пароль для сохранения сессии при первом входе. */
   private joinName: string | null = null;
   private joinPassword: string | null = null;
+  private matchId: number | null = null;
 
   constructor(
     code: string,
@@ -96,8 +97,8 @@ export class RoomStore {
       toast: null,
       presentation: null,
       unreadChat: 0,
-      notes: loadNotes(code),
-      tags: loadTags(code),
+      notes: loadNotes(code).items,
+      tags: loadTags(code).items,
       nightChoice: null,
     };
     this.presenter = new Presenter((done) => this.onPresentationDone(done));
@@ -176,6 +177,27 @@ export class RoomStore {
         }
         this.presenter.reset();
         const game = message.room.stage === 'lobby' ? null : message.game;
+        let nextNotes = this.state.notes;
+        let nextTags = this.state.tags;
+        if (!game) {
+          this.matchId = null;
+          nextNotes = [];
+          nextTags = {};
+          saveNotes(this.state.code, null, []);
+          saveTags(this.state.code, null, {});
+        } else {
+          const incomingMatch = game.matchId ?? null;
+          this.matchId = incomingMatch;
+          const savedNotes = loadNotes(this.state.code);
+          const savedTags = loadTags(this.state.code);
+          const mismatch = (stored: number | null) =>
+            incomingMatch !== null &&
+            ((stored !== null && stored !== incomingMatch) || (stored === null && incomingMatch > 1));
+          nextNotes = mismatch(savedNotes.matchId) ? [] : savedNotes.items;
+          nextTags = mismatch(savedTags.matchId) ? {} : savedTags.items;
+          if (mismatch(savedNotes.matchId)) saveNotes(this.state.code, incomingMatch, []);
+          if (mismatch(savedTags.matchId)) saveTags(this.state.code, incomingMatch, {});
+        }
         this.set({
           memberId: message.memberId,
           room: message.room,
@@ -185,6 +207,8 @@ export class RoomStore {
           chat: game ? message.chat : [],
           clockOffset: game ? game.serverTime - Date.now() : this.state.clockOffset,
           unreadChat: 0,
+          notes: nextNotes,
+          tags: nextTags,
           nightChoice: game ? this.state.nightChoice : null,
         });
         if (game) this.feedPresenter(game, [], true);
@@ -193,6 +217,7 @@ export class RoomStore {
       case 'room': {
         if (message.room.stage === 'lobby' && this.state.room?.stage !== 'lobby') {
           // партия закончилась или прервана: всё, что относилось к ней, забываем
+          this.matchId = null;
           this.presenter.reset();
           this.set({ room: message.room, game: null, events: [], scenes: [], chat: [], unreadChat: 0, nightChoice: null });
           this.clearNotes();
@@ -207,6 +232,7 @@ export class RoomStore {
           if (!this.state.game) return;
         }
         const startedNew = message.events.some((e) => e.type === 'gameStarted');
+        this.matchId = message.game.matchId ?? this.matchId;
         const base = startedNew ? [] : this.state.events;
         if (startedNew) {
           this.presenter.reset();
@@ -274,10 +300,16 @@ export class RoomStore {
     }
   }
 
-  /** Ключ «роль этой партии показана»: комната, участник, роль и порядок мест. */
+  /** Ключ «роль этой партии показана»: комната, партия, участник, роль и порядок мест. */
   private roleKey(): string {
     const view = this.state.game?.view;
-    return [this.state.code, this.state.memberId, view?.you?.role ?? '', (view?.players ?? []).map((p) => p.id).join(',')].join('.');
+    return [
+      this.state.code,
+      this.state.game?.matchId ?? 0,
+      this.state.memberId,
+      view?.you?.role ?? '',
+      (view?.players ?? []).map((p) => p.id).join(','),
+    ].join('.');
   }
 
   private onPresentationDone(done: Presentation): void {
@@ -312,8 +344,11 @@ export class RoomStore {
     return this.send({ t: 'transferHost', memberId });
   }
   async leave(): Promise<Reply> {
-    const reply = await this.send({ t: 'leave' });
-    if (reply.ok) forgetSession(this.state.code);
+    const reply = await this.send({ t: 'leave' }, { quiet: true });
+    if (reply.ok || this.state.close?.code === 'LEFT') {
+      forgetSession(this.state.code);
+      return { ok: true };
+    }
     return reply;
   }
   toLobby(): Promise<Reply> {
@@ -346,7 +381,7 @@ export class RoomStore {
 
   addNote(text: string): void {
     const notes = [...this.state.notes, { id: Date.now(), text, at: Date.now() }].slice(-100);
-    saveNotes(this.state.code, notes);
+    saveNotes(this.state.code, this.matchId, notes);
     this.set({ notes });
   }
 
@@ -354,17 +389,13 @@ export class RoomStore {
     const next = { ...this.state.tags };
     if (tag) next[playerId] = tag;
     else delete next[playerId];
-    saveTags(this.state.code, next);
+    saveTags(this.state.code, this.matchId, next);
     this.set({ tags: next });
   }
 
   private clearNotes(): void {
-    if (this.state.notes.length > 0) {
-      saveNotes(this.state.code, []);
-    }
-    if (Object.keys(this.state.tags).length > 0) {
-      saveTags(this.state.code, {});
-    }
+    saveNotes(this.state.code, this.matchId, []);
+    saveTags(this.state.code, this.matchId, {});
     if (this.state.notes.length > 0 || Object.keys(this.state.tags).length > 0) {
       this.set({ notes: [], tags: {} });
     }
@@ -395,19 +426,28 @@ function notesKey(code: string): string {
   return `mafia.notes.${code}`;
 }
 
-function loadNotes(code: string): Note[] {
+function loadNotes(code: string): { matchId: number | null; items: Note[] } {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(notesKey(code)) ?? '[]');
-    return Array.isArray(parsed) ? (parsed as Note[]).filter((n) => n && typeof n.text === 'string') : [];
+    const parsed: unknown = JSON.parse(localStorage.getItem(notesKey(code)) ?? 'null');
+    if (Array.isArray(parsed)) {
+      return { matchId: null, items: (parsed as Note[]).filter((n) => n && typeof n.text === 'string') };
+    }
+    if (parsed && typeof parsed === 'object') {
+      const obj = parsed as { matchId?: unknown; items?: unknown };
+      const items = Array.isArray(obj.items) ? (obj.items as Note[]).filter((n) => n && typeof n.text === 'string') : [];
+      const matchId = typeof obj.matchId === 'number' ? obj.matchId : null;
+      return { matchId, items };
+    }
+    return { matchId: null, items: [] };
   } catch {
-    return [];
+    return { matchId: null, items: [] };
   }
 }
 
-function saveNotes(code: string, notes: Note[]): void {
+function saveNotes(code: string, matchId: number | null, notes: Note[]): void {
   try {
     if (notes.length === 0) localStorage.removeItem(notesKey(code));
-    else localStorage.setItem(notesKey(code), JSON.stringify(notes));
+    else localStorage.setItem(notesKey(code), JSON.stringify({ matchId, items: notes }));
   } catch {
     // без сохранения
   }
@@ -417,30 +457,39 @@ function tagsKey(code: string): string {
   return `mafia.tags.${code}`;
 }
 
-function loadTags(code: string): Record<PlayerId, SuspectTag> {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(tagsKey(code)) ?? '{}');
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    const out: Record<PlayerId, SuspectTag> = {};
-    for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (value && typeof value === 'object' && !Array.isArray(value)) {
-        const team = (value as { team?: unknown }).team;
-        const role = (value as { role?: unknown }).role;
-        if (team === 'red' || team === 'black' || team === 'neutral') {
-          out[id] = { team, role: typeof role === 'string' ? (role as RoleId) : null };
-        }
+function parseTagMap(raw: unknown): Record<PlayerId, SuspectTag> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<PlayerId, SuspectTag> = {};
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const team = (value as { team?: unknown }).team;
+      const role = (value as { role?: unknown }).role;
+      if (team === 'red' || team === 'black' || team === 'neutral') {
+        out[id] = { team, role: typeof role === 'string' ? (role as RoleId) : null };
       }
     }
-    return out;
+  }
+  return out;
+}
+
+function loadTags(code: string): { matchId: number | null; items: Record<PlayerId, SuspectTag> } {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(tagsKey(code)) ?? 'null');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { matchId: null, items: {} };
+    if ('items' in parsed && 'matchId' in parsed) {
+      const obj = parsed as { matchId?: unknown; items?: unknown };
+      return { matchId: typeof obj.matchId === 'number' ? obj.matchId : null, items: parseTagMap(obj.items) };
+    }
+    return { matchId: null, items: parseTagMap(parsed) };
   } catch {
-    return {};
+    return { matchId: null, items: {} };
   }
 }
 
-function saveTags(code: string, tags: Record<PlayerId, SuspectTag>): void {
+function saveTags(code: string, matchId: number | null, tags: Record<PlayerId, SuspectTag>): void {
   try {
     if (Object.keys(tags).length === 0) localStorage.removeItem(tagsKey(code));
-    else localStorage.setItem(tagsKey(code), JSON.stringify(tags));
+    else localStorage.setItem(tagsKey(code), JSON.stringify({ matchId, items: tags }));
   } catch {
     // без сохранения
   }

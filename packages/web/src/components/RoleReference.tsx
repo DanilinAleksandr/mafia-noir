@@ -4,7 +4,7 @@
 import { ROLE_LIST } from '@mafia/engine';
 import type { Category, RoleId, Rules } from '@mafia/engine';
 import { categoryOf, teamOf } from '@mafia/engine';
-import type { RoleCount } from '@mafia/protocol';
+import { DEFAULT_ROOM_RULES, type RoleCount } from '@mafia/protocol';
 import { useState } from 'react';
 import { t } from '../i18n';
 import { RoleCard } from './RoleCard';
@@ -24,7 +24,7 @@ export function RoleReference({
   highlight?: RoleId | null;
 }) {
   const [open, setOpen] = useState<RoleId | null>(highlight ?? null);
-  const effective: Rules = rules ?? ({ mistressMode: 'neutral' } as Rules);
+  const effective: Rules = rules ?? DEFAULT_ROOM_RULES;
   const inGame = new Map((composition ?? []).map((c) => [c.role, c.count]));
   return (
     <div className="space-y-6">

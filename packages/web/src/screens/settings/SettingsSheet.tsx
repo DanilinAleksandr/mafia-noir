@@ -41,7 +41,7 @@ function clean(patch: SettingsPatch): SettingsPatch {
 }
 
 /** Черновик настроек с отложенной отправкой. */
-function useSettingsDraft(server: RoomSettings, send: (patch: SettingsPatch) => void) {
+function useSettingsDraft(server: RoomSettings, send: (patch: SettingsPatch) => void, open: boolean) {
   const [draft, setDraft] = useState(server);
   const pending = useRef<SettingsPatch | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -49,6 +49,10 @@ function useSettingsDraft(server: RoomSettings, send: (patch: SettingsPatch) => 
   useEffect(() => {
     if (!pending.current) setDraft(server);
   }, [server]);
+
+  useEffect(() => {
+    if (open && !pending.current) setDraft(server);
+  }, [open, server]);
 
   const flush = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -89,7 +93,7 @@ export function SettingsSheet({ open, onClose, editable }: { open: boolean; onCl
   const store = useStore();
   const { room } = useRoomState();
   const send = useCallback((patch: SettingsPatch) => void store.settings(patch), [store]);
-  const { draft, change, flush } = useSettingsDraft(room?.settings ?? defaultish(), send);
+  const { draft, change, flush } = useSettingsDraft(room?.settings ?? defaultish(), send, open);
   if (!room) return null;
   const playerCount = room.members.filter((m) => m.playing).length;
   const close = () => {

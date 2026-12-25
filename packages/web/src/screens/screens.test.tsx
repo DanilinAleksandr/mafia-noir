@@ -9,6 +9,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { RoleCard } from '../components/RoleCard';
+import { RoleReference } from '../components/RoleReference';
 import { HoldToReveal } from '../components/HoldToReveal';
 import { eventsFor, newGame, nightKill, renderWith, room, snapshot, storeWith } from '../test/fixtures';
 import { render } from '@testing-library/react';
@@ -33,6 +34,12 @@ describe('Главная', () => {
     expect(screen.getByRole('button', { name: 'Создать комнату' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Войти по коду' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Справочник ролей/ })).toBeInTheDocument();
+  });
+
+  it('RoleReference без rules показывает Любовницу в красной команде по DEFAULT_ROOM_RULES', () => {
+    render(<RoleReference />);
+    const heading = screen.getByRole('heading', { name: t.categories.redActive });
+    expect(within(heading.closest('section')!).getByText('Любовница')).toBeInTheDocument();
   });
 });
 

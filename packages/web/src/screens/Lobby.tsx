@@ -40,7 +40,7 @@ export function Lobby() {
   const qrUrl = inviteUrl(room.code, savedPwd && includePwd ? savedPwd : null);
 
   const share = async () => {
-    const result = await shareLink({ title: t.appName, text: t.lobby.shareText(room.code), url: inviteUrl(room.code) });
+    const result = await shareLink({ title: t.appName, text: t.lobby.shareText(room.code), url: qrUrl });
     if (result === 'copied') store.toast(t.lobby.copied, 'success');
     if (result === 'failed') store.toast(t.lobby.copyFailed, 'error');
   };
