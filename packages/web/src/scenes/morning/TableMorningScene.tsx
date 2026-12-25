@@ -6,9 +6,10 @@
 import { CITY_EVENTS, teamOf, type PlayerId } from '@mafia/engine';
 import { useContext, useMemo, useRef } from 'react';
 import { TONE_CLASS } from '../../components/Journal';
+import { NewspaperCard } from '../../components/NewspaperCard';
 import { CardBack, RoleCard } from '../../components/RoleCard';
 import { TableBackdrop, TableBackdropOwnedContext } from '../../components/TableStage';
-import { IconEye, IconMute } from '../../components/icons';
+import { IconLock, IconMute } from '../../components/icons';
 import { Button, Ornament, cx } from '../../components/ui';
 import { roleName, t } from '../../i18n';
 import { describeBeat, describeCityEvent } from '../../lib/describe';
@@ -101,7 +102,7 @@ export default function TableMorningScene({ presentation, view, name, display, q
           ) : null}
 
           {deaths.length > 0 ? (
-            <div className="rounded-2xl border border-wine-400/30 bg-gradient-to-b from-wine-950/35 to-black/70 p-4 backdrop-blur-md">
+            <div className="rounded-xl border border-wine-300/45 bg-gradient-to-b from-wine-950/65 to-black/80 p-4 backdrop-blur-md">
               <p className="mb-3 text-center text-[11px] font-bold tracking-[0.22em] text-[#f7a8ac] uppercase">
                 {deaths.length === 1 ? 'Этой ночью погиб' : 'Этой ночью погибли'}
               </p>
@@ -156,27 +157,19 @@ export default function TableMorningScene({ presentation, view, name, display, q
           ) : null}
 
           {cityEvents.map((ev, i) => (
-            <div
+            <NewspaperCard
               key={`${ev.eventId}-${i}`}
-              data-testid="city-event-card"
-              className="rounded-2xl border border-gold-300/55 bg-gradient-to-b from-[#2c2317]/92 to-[#14100b]/94 px-4 py-3.5 text-center shadow-[0_0_26px_-10px_rgba(212,173,79,0.45)] backdrop-blur-md"
-            >
-              <div className="border-y border-gold-300/35 py-1">
-                <p className="text-[10px] font-bold tracking-[0.28em] text-gold-300/95 uppercase">
-                  Экстренный выпуск · {ev.bonus ? 'Награда' : `Выпуск №${plan.round}`}
-                </p>
-              </div>
-              <h3 className="mt-2 font-display text-xl font-bold text-[#f6e6c1]">{CITY_EVENTS[ev.eventId].name}</h3>
-              <p className="mt-1.5 text-sm leading-snug text-[#e8dcc2]/92">
-                {describeCityEvent(ev.eventId, ev.targets, ev, name)}
-              </p>
-            </div>
+              testId="city-event-card"
+              kicker={`Экстренный выпуск · ${ev.bonus ? 'Награда' : `Выпуск №${plan.round}`}`}
+              headline={CITY_EVENTS[ev.eventId].name}
+              body={describeCityEvent(ev.eventId, ev.targets, ev, name)}
+            />
           ))}
 
           {!iDiedTonight && privateLines.length > 0 ? (
-            <div className="rounded-2xl border border-gold-400/40 bg-gradient-to-b from-gold-400/12 to-black/75 p-4 shadow-[0_0_24px_-12px_rgba(212,173,79,0.45)] backdrop-blur-md">
+            <div className="rounded-xl border border-gold-400/40 bg-gradient-to-b from-gold-400/12 to-black/78 p-4 shadow-[0_0_24px_-12px_rgba(212,173,79,0.45)] backdrop-blur-md">
               <p className="mb-2.5 flex items-center gap-1.5 border-b border-gold-400/20 pb-2 text-[11px] font-bold tracking-[0.22em] text-gold-300 uppercase">
-                <IconEye size={14} />
+                <IconLock size={14} />
                 {t.game.morning.privateTitle}
               </p>
               <ul className="space-y-1.5">

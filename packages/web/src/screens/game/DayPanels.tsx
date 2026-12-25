@@ -3,6 +3,7 @@
  */
 import { CITY_EVENTS, ROLE_LIST, teamOf, type PlayerId, type RoleId, type Rules, type Team, type ViewEvent, type ViewPlayer } from '@mafia/engine';
 import { type ReactNode, useEffect, useState } from 'react';
+import { NewspaperCard } from '../../components/NewspaperCard';
 import { PlayerPicker, PlayerRow } from '../../components/players';
 import { IconCheck, IconMute } from '../../components/icons';
 import { Button, Panel, Progress, SectionTitle, cx } from '../../components/ui';
@@ -251,48 +252,28 @@ function DayCityEventBanner({ compact = false }: { compact?: boolean }) {
   if (dayEvents.length === 0 && !fallbackId) return null;
 
   return (
-    <div className="space-y-2" data-testid="day-city-event">
+    <div className="space-y-2.5" data-testid="day-city-event">
       {dayEvents.length > 0 ? (
         dayEvents.map((ev) => {
           const id = ev.data.eventId;
           if (!id) return null;
           return (
-            <div
+            <NewspaperCard
               key={ev.id}
-              className={cx(
-                'rounded-2xl border border-gold-300/50 bg-gradient-to-b from-[#2c2317]/90 to-[#14100b]/90 text-center shadow-[0_0_20px_-10px_rgba(212,173,79,0.45)] backdrop-blur-sm',
-                compact ? 'px-3 py-2' : 'px-3.5 py-2.5',
-              )}
-            >
-              <div className="border-y border-gold-300/30 py-0.5">
-                <p className="text-[10px] font-bold tracking-[0.24em] text-gold-300/95 uppercase">
-                  Экстренный выпуск · {ev.data.bonus ? 'Награда' : `Выпуск №${view.round}`}
-                </p>
-              </div>
-              <p className="mt-1 font-display text-base font-bold text-[#f6e6c1]">{CITY_EVENTS[id].name}</p>
-              <p className="mt-0.5 text-xs leading-snug text-[#e8dcc2]/90">
-                {describeCityEvent(id, ev.targets, ev.data, name)}
-              </p>
-            </div>
+              compact={compact}
+              kicker={`Экстренный выпуск · ${ev.data.bonus ? 'Награда' : `Выпуск №${view.round}`}`}
+              headline={CITY_EVENTS[id].name}
+              body={describeCityEvent(id, ev.targets, ev.data, name)}
+            />
           );
         })
       ) : fallbackId ? (
-        <div
-          className={cx(
-            'rounded-2xl border border-gold-300/50 bg-gradient-to-b from-[#2c2317]/90 to-[#14100b]/90 text-center backdrop-blur-sm',
-            compact ? 'px-3 py-2' : 'px-3.5 py-2.5',
-          )}
-        >
-          <div className="border-y border-gold-300/30 py-0.5">
-            <p className="text-[10px] font-bold tracking-[0.24em] text-gold-300/95 uppercase">
-              Экстренный выпуск · Выпуск №{view.round}
-            </p>
-          </div>
-          <p className="mt-1 font-display text-base font-bold text-[#f6e6c1]">{CITY_EVENTS[fallbackId].name}</p>
-          {!compact ? (
-            <p className="mt-0.5 text-xs leading-snug text-[#e8dcc2]/85">{CITY_EVENTS[fallbackId].description}</p>
-          ) : null}
-        </div>
+        <NewspaperCard
+          compact={compact}
+          kicker={`Экстренный выпуск · Выпуск №${view.round}`}
+          headline={CITY_EVENTS[fallbackId].name}
+          body={compact ? undefined : CITY_EVENTS[fallbackId].description}
+        />
       ) : null}
     </div>
   );

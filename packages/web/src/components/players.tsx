@@ -48,7 +48,7 @@ export function Avatar({
     <span className="relative inline-block shrink-0" style={{ width: size, height: size }}>
       <span
         className={cx(
-          'flex h-full w-full items-center justify-center rounded-full border border-gold-400/30 bg-gradient-to-br font-display font-bold text-paper/90',
+          'flex h-full w-full items-center justify-center rounded-full border border-gold-300/55 bg-gradient-to-br font-display font-bold text-paper/90 ring-1 ring-gold-400/20 shadow-[inset_0_1px_4px_rgba(255,255,255,0.14)]',
           toneOf(id),
           dead && 'grayscale opacity-55',
         )}
@@ -239,15 +239,15 @@ export function PlayerPicker({
             transition={{ duration: 0.35 }}
             onClick={() => toggle(p.id)}
             className={cx(
-              'relative flex flex-col items-center gap-1.5 rounded-2xl border px-1.5 pt-3 pb-2.5 text-center transition',
+              'relative flex flex-col items-center gap-1.5 rounded-xl border px-1.5 pt-3 pb-2.5 text-center transition',
               span,
               tone === 'green'
-                ? 'border-emerald-400 bg-emerald-400/20 shadow-[0_0_18px_-6px_rgba(52,211,153,0.75)]'
+                ? 'border-emerald-400 bg-emerald-400/20 shadow-[0_0_20px_-6px_rgba(52,211,153,0.75)]'
                 : tone === 'yellow'
-                  ? 'border-amber-400 bg-amber-400/18 shadow-[0_0_16px_-6px_rgba(251,191,36,0.65)]'
+                  ? 'border-amber-400 bg-amber-400/18 shadow-[0_0_18px_-6px_rgba(251,191,36,0.7)]'
                   : on
-                    ? 'border-phase-accent bg-phase-soft shadow-[0_0_0_1px_var(--phase-accent)]'
-                    : 'border-white/8 bg-black/25',
+                    ? 'border-gold-300/90 bg-gold-400/14 shadow-[0_0_16px_-6px_rgba(212,173,79,0.65)]'
+                    : 'border-white/10 bg-[#141218]/85 hover:border-gold-400/30',
               !can && !uniform && 'opacity-35',
             )}
           >

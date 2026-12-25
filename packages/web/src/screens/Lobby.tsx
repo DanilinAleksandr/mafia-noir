@@ -52,12 +52,16 @@ export function Lobby() {
   };
 
   return (
-    <Screen wide className="safe-top pb-36 lg:pb-12">
+    <Screen wide className="safe-top pb-40 lg:pb-12">
       <header className="flex items-center justify-between pt-2">
         <IconButton label={t.connection.home} onClick={() => navigate('/')}>
           <IconDoor className="rotate-180" />
         </IconButton>
-        <span className="text-xs font-bold tracking-[0.3em] text-muted uppercase">{t.lobby.title}</span>
+        <span className="flex items-center gap-2 text-xs font-bold tracking-[0.3em] text-gold-300/90 uppercase">
+          <span className="text-[9px] text-gold-400/70" aria-hidden>◆</span>
+          {t.lobby.title}
+          <span className="text-[9px] text-gold-400/70" aria-hidden>◆</span>
+        </span>
         <span className="flex">
           <IconButton label={t.home.guide} onClick={() => setGuideOpen(true)}>
             <IconGuide />
@@ -74,9 +78,13 @@ export function Lobby() {
       <div className="lg:mt-6 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
         {/* левая колонка: код + участники */}
         <div className="lg:col-span-5">
-          <section className="mt-2 text-center lg:mt-0 lg:rounded-2xl lg:border lg:border-gold-400/20 lg:bg-black/45 lg:p-5">
-            <p className="text-xs tracking-[0.2em] text-muted uppercase">{t.lobby.code}</p>
-            <p data-testid="room-code" className="gold-text font-sans text-[52px] leading-tight font-extrabold tracking-[0.18em] lining-nums tabular-nums">
+          <section className="mt-2 text-center lg:mt-0 lg:rounded-xl lg:border lg:border-gold-400/22 lg:bg-[#110f14]/82 lg:p-5">
+            <p className="flex items-center justify-center gap-2 text-xs tracking-[0.22em] text-muted uppercase">
+              <span className="hairline w-6" aria-hidden />
+              {t.lobby.code}
+              <span className="hairline w-6" aria-hidden />
+            </p>
+            <p data-testid="room-code" className="gold-text font-display text-[52px] leading-tight font-bold tracking-[0.16em] lining-nums tabular-nums">
               {room.code}
             </p>
             <div className="mt-1 flex items-center justify-center gap-2">

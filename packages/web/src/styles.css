@@ -133,11 +133,11 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
   .panel {
-    @apply rounded-2xl border border-white/12 bg-black/60 backdrop-blur-md;
-    box-shadow: var(--shadow-card);
+    @apply rounded-xl border border-gold-400/22 bg-[#110f14]/82 backdrop-blur-md;
+    box-shadow: var(--shadow-card), inset 0 1px 0 rgb(241 223 168 / 0.06);
   }
   .gold-text {
-    background: linear-gradient(180deg, #f6e6b4 0%, #d4ad4f 55%, #9c7a2e 100%);
+    background: linear-gradient(180deg, #f7e8bc 0%, #dfc06e 48%, #b08a35 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
