@@ -109,8 +109,12 @@ function ingestEvents(game: GameSnapshot, memory: BotMemory, events: readonly Vi
   const me = view.you?.id ?? null;
 
   for (const p of view.players) {
-    if (p.team === 'black') memory.knownMafia.add(p.id);
-    else if (p.team === 'red') memory.knownClean.add(p.id);
+    if (p.team === 'black') {
+      memory.knownMafia.add(p.id);
+      memory.knownClean.delete(p.id);
+    } else if (p.team === 'red' && !memory.knownMafia.has(p.id)) {
+      memory.knownClean.add(p.id);
+    }
     if (p.role) memory.knownRoles.set(p.id, p.role);
     if (p.lover) memory.knownClean.add(p.id);
   }
@@ -143,6 +147,7 @@ function ingestEvents(game: GameSnapshot, memory: BotMemory, events: readonly Vi
         memory.checked.add(target);
         if (event.data.isMafia) {
           memory.knownMafia.add(target);
+          memory.knownClean.delete(target);
           addSuspicion(memory, target, 10);
         } else {
           memory.knownClean.add(target);
@@ -159,9 +164,11 @@ function ingestEvents(game: GameSnapshot, memory: BotMemory, events: readonly Vi
         const vp = view.players.find((p) => p.id === target);
         if (vp?.team === 'black' || role === 'mafia' || role === 'don' || role === 'lawyer' || role === 'blackmailer' || role === 'consigliere' || role === 'poisoner') {
           memory.knownMafia.add(target);
+          memory.knownClean.delete(target);
           addSuspicion(memory, target, 10);
         } else if (role === 'maniac' || role === 'arsonist') {
           memory.knownMafia.add(target); // для города тоже приоритетная цель на казнь
+          memory.knownClean.delete(target);
           addSuspicion(memory, target, 10);
         } else if (role === 'jester' || role === 'bomber') {
           addSuspicion(memory, target, -3);
@@ -209,13 +216,29 @@ function ingestEvents(game: GameSnapshot, memory: BotMemory, events: readonly Vi
         const [a, b] = event.targets;
         if (!a || !b || event.data.sameTeam === undefined) break;
         if (event.data.sameTeam) {
-          if (memory.knownMafia.has(a)) memory.knownMafia.add(b);
-          else if (memory.knownMafia.has(b)) memory.knownMafia.add(a);
-          else if (memory.knownClean.has(a)) memory.knownClean.add(b);
+          if (memory.knownMafia.has(a)) {
+            memory.knownMafia.add(b);
+            memory.knownClean.delete(b);
+          } else if (memory.knownMafia.has(b)) {
+            memory.knownMafia.add(a);
+            memory.knownClean.delete(a);
+          } else if (memory.knownClean.has(a)) memory.knownClean.add(b);
           else if (memory.knownClean.has(b)) memory.knownClean.add(a);
         } else {
           if (memory.knownClean.has(a)) addSuspicion(memory, b, 2);
           else if (memory.knownClean.has(b)) addSuspicion(memory, a, 2);
+        }
+        break;
+      }
+      case 'cityEvent': {
+        if (event.data.eventId === 'twoAlibi' && event.targets.length === 2) {
+          const [a, b] = event.targets as [PlayerId, PlayerId];
+          if (memory.knownMafia.has(a) && !memory.knownMafia.has(b)) memory.knownClean.add(b);
+          else if (memory.knownMafia.has(b) && !memory.knownMafia.has(a)) memory.knownClean.add(a);
+        } else if (event.data.eventId === 'threeSuspects') {
+          for (const id of event.targets) {
+            if (!memory.knownClean.has(id)) addSuspicion(memory, id, 1.5);
+          }
         }
         break;
       }

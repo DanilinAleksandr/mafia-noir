@@ -142,6 +142,8 @@ export interface GameSnapshot {
   rev: number;
   /** Номер шага: растёт при каждой смене стадии. Его передают в `ready` и `advance`. */
   step: number;
+  /** Номер партии в этой комнате (растёт при каждом старте новой игры). */
+  matchId?: number;
   stage: GameStage;
   /** Когда стадия закончится сама (мс с эпохи); null — таймера нет. */
   deadline: number | null;

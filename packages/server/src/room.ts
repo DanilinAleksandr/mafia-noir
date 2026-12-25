@@ -621,6 +621,7 @@ export class Room extends DurableObject<Env> {
       history[p.id] = list.slice(-12);
     }
     room.stage = 'game';
+    room.matchSeq = (room.matchSeq ?? 0) + 1;
     room.players = players.map((m) => m.id);
     room.tableTheme = pickTableTheme(room.settings.tableTheme, room.tableTheme);
     room.game = created.state;
@@ -877,6 +878,7 @@ export class Room extends DurableObject<Env> {
     return {
       rev: room.rev,
       step: room.step,
+      matchId: room.matchSeq ?? 1,
       stage,
       deadline: room.sync && (stage === 'morning' || stage === 'evening') ? room.sync.deadline : room.stageDeadline,
       serverTime: this.now(),

@@ -659,6 +659,7 @@ describe('Ручной состав и скрытный режим', () => {
   it('история ролей сохраняется между партиями после возврата в лобби', async () => {
     const table = await Table.create(3);
     await table.start();
+    expect(table.host.game?.matchId).toBe(1);
     const state1 = await table.state();
     expect(Object.keys(state1.roleHistory ?? {})).toHaveLength(4);
     const firstRoles = state1.game!.players.map((p) => [p.id, p.role] as const);
@@ -668,6 +669,7 @@ describe('Ручной состав и скрытный режим', () => {
     expect(stateLobby.roleHistory).toEqual(state1.roleHistory);
 
     await table.start();
+    expect(table.host.game?.matchId).toBe(2);
     const state2 = await table.state();
     for (const [id, role] of firstRoles) {
       expect(state2.roleHistory?.[id]?.length).toBe(2);
