@@ -2,7 +2,7 @@ import { LIMITS, normalizeRoomCode } from '@mafia/protocol';
 import { type FormEvent, useState } from 'react';
 import { Screen } from '../App';
 import { TopBar } from '../components/TopBar';
-import { Button, Field, Panel } from '../components/ui';
+import { Button, Field, Ornament, Panel } from '../components/ui';
 import { t } from '../i18n';
 import { ApiError, roomInfo } from '../net/api';
 import { setPendingJoin } from '../net/pending';
@@ -60,6 +60,7 @@ export function JoinForm({
   return (
     <form onSubmit={submit} className="flex flex-1 flex-col gap-5">
       <Panel className="space-y-4">
+        <Ornament className="pb-1" />
         {fixedCode ? (
           <div className="text-center">
             <span className="text-xs tracking-[0.2em] text-muted uppercase">{t.entry.code}</span>

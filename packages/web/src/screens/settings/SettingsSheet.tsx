@@ -9,11 +9,11 @@ import { CITY_EVENT_LIST, ROLES, ROLE_LIST, categoryOf, defaultBlackCount, effec
 import type { Category, CityEventId, Quota, QuotaKey, RoleId, Rules } from '@mafia/engine';
 import { LIMITS, QUOTA_KEYS, applySettingsPatch, defaultRoomSettings } from '@mafia/protocol';
 import type { DisplayMode, HostMode, RoomSettings, RoomSnapshot, SettingsPatch, TableThemeSetting, TimerSettings } from '@mafia/protocol';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { TableThemeGrid } from '../../components/PrefsSheet';
 import { RoleCard } from '../../components/RoleCard';
 import { tableThemeLabel } from '../../components/tableThemes';
-import { IconX } from '../../components/icons';
+import { IconSearch, IconX } from '../../components/icons';
 import { Button, Segmented, Sheet, Stepper, Toggle, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { useRoomState, useStore } from '../../store/context';
@@ -117,7 +117,7 @@ export function SettingsSheet({ open, onClose, editable }: { open: boolean; onCl
       }
     >
       {!editable ? <p className="mb-3 text-sm text-muted">{t.settings.readOnly}</p> : null}
-      <div className="space-y-7 pb-4">
+      <div className="space-y-4 pb-4">
         {editable ? <PresetsSection settings={draft} onApply={(patch) => change(patch)} /> : null}
         <PacingSection settings={draft} editable={editable} playerCount={playerCount} onChange={change} />
 
@@ -275,9 +275,9 @@ function defaultish(): RoomSettings {
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <section>
-      <h3 className="mb-1 text-xs font-bold tracking-[0.18em] text-gold-300/90 uppercase">{title}</h3>
-      {hint ? <p className="mb-2 text-xs leading-snug text-muted">{hint}</p> : <div className="mb-2" />}
+    <section className="rounded-xl border border-gold-400/28 bg-gradient-to-b from-[#211c17]/88 to-[#121012]/94 p-3.5 shadow-[inset_0_1px_0_rgba(241,223,168,0.08)]">
+      <h3 className="mb-1 text-xs font-bold tracking-[0.18em] text-gold-300/95 uppercase">{title}</h3>
+      {hint ? <p className="mb-2.5 text-xs leading-snug text-muted">{hint}</p> : <div className="mb-2.5" />}
       {children}
     </section>
   );
@@ -477,12 +477,13 @@ function RolesSection({
   };
 
   return (
-    <section>
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <h3 className="shrink-0 text-xs font-bold tracking-[0.18em] text-gold-300/90 uppercase">
+    <section className="rounded-xl border border-gold-400/28 bg-gradient-to-b from-[#211c17]/88 to-[#121012]/94 p-3.5 shadow-[inset_0_1px_0_rgba(241,223,168,0.08)]">
+      <div className="mb-2.5 flex items-center justify-between gap-3">
+        <h3 className="shrink-0 text-xs font-bold tracking-[0.18em] text-gold-300/95 uppercase">
           {t.settings.roles} · {enabledCount}/{ROLE_LIST.length}
         </h3>
         <div className="relative flex min-w-0 max-w-[210px] flex-1 items-center">
+          <IconSearch size={14} className="pointer-events-none absolute left-2.5 text-gold-300/60" />
           <input
             type="search"
             value={query}
@@ -490,7 +491,7 @@ function RolesSection({
             placeholder="Поиск роли…"
             aria-label="Поиск роли"
             data-testid="roles-search"
-            className="h-9 w-full rounded-xl border border-white/10 bg-black/35 pl-3 pr-8 text-base text-paper outline-none placeholder:text-sm placeholder:text-faint focus:border-gold-400/70 [&::-webkit-search-cancel-button]:hidden"
+            className="h-9 w-full rounded-xl border border-gold-400/25 bg-black/45 pl-8 pr-8 text-base text-paper outline-none placeholder:text-sm placeholder:text-faint focus:border-gold-400/75 [&::-webkit-search-cancel-button]:hidden"
           />
           {query ? (
             <button
@@ -869,8 +870,9 @@ function CityEventsSection({
           disabled={!editable}
           aria-label="Вероятность событий города"
           data-testid="city-events-slider"
+          style={{ '--val': `${chance}%` } as CSSProperties}
           onChange={(e) => onChange({ cityEventsChance: Number(e.target.value) })}
-          className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-white/15 accent-gold-400 disabled:cursor-default disabled:opacity-50"
+          className="noir-slider w-full cursor-pointer disabled:cursor-default disabled:opacity-50"
         />
         <div className="relative mt-1.5 h-4 text-[10px] text-faint select-none" data-testid="city-events-ticks">
           <button
@@ -885,7 +887,7 @@ function CityEventsSection({
             type="button"
             disabled={!editable}
             onClick={() => onChange({ cityEventsChance: 15 })}
-            style={{ left: 'calc(15% + 5.6px)' }}
+            style={{ left: 'calc(15% + 6.3px)' }}
             className="absolute top-0 -translate-x-1/2 text-[10px] text-faint hover:text-gold-300 disabled:pointer-events-none"
           >
             15%

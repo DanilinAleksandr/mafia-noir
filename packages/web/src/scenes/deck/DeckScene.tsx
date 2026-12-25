@@ -598,7 +598,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
             type="button"
             data-testid="role-ok"
             onClick={hide}
-            className="h-13 w-full rounded-[12px] border border-[#f5e3b0]/55 bg-gradient-to-b from-[#edd595] via-[#d5b057] to-[#b58d35] font-semibold text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.48),inset_0_-1px_0_rgba(70,45,8,0.35),0_10px_28px_-12px_rgba(212,173,79,0.75)] active:scale-[0.98]"
+            className="relative h-13 w-full rounded-[12px] border border-[#f5e3b0]/70 bg-gradient-to-b from-[#efd898] via-[#d7b25a] to-[#b28931] font-semibold text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_12px_28px_-12px_rgba(212,173,79,0.8)] before:pointer-events-none before:absolute before:inset-[3px] before:rounded-[8px] before:border before:border-white/35 active:scale-[0.98]"
           >
             Я ознакомился с ролью
           </button>

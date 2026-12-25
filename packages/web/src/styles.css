@@ -133,8 +133,45 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
   .panel {
-    @apply rounded-xl border border-gold-400/22 bg-[#110f14]/82 backdrop-blur-md;
-    box-shadow: var(--shadow-card), inset 0 1px 0 rgb(241 223 168 / 0.06);
+    @apply rounded-xl border border-gold-400/32 backdrop-blur-md;
+    background: linear-gradient(180deg, rgb(34 28 24 / 0.88) 0%, rgb(15 13 15 / 0.93) 100%);
+    box-shadow:
+      0 18px 40px -18px rgb(0 0 0 / 0.9),
+      inset 0 1px 0 rgb(246 226 176 / 0.12),
+      inset 0 0 0 1px rgb(212 173 79 / 0.08);
+  }
+  .noir-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: 999px;
+    background: linear-gradient(
+      90deg,
+      #e5c878 0%,
+      #d4ad4f var(--val, 15%),
+      rgb(255 255 255 / 0.14) var(--val, 15%),
+      rgb(255 255 255 / 0.14) 100%
+    );
+  }
+  .noir-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    border: 1.5px solid #fff3cc;
+    background: radial-gradient(circle at 35% 30%, #fff4cf 0%, #e2be67 52%, #a8802a 100%);
+    box-shadow: 0 0 14px rgb(212 173 79 / 0.65), 0 2px 6px rgb(0 0 0 / 0.7);
+    cursor: pointer;
+  }
+  .noir-slider::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    border: 1.5px solid #fff3cc;
+    background: radial-gradient(circle at 35% 30%, #fff4cf 0%, #e2be67 52%, #a8802a 100%);
+    box-shadow: 0 0 14px rgb(212 173 79 / 0.65), 0 2px 6px rgb(0 0 0 / 0.7);
+    cursor: pointer;
   }
   .gold-text {
     background: linear-gradient(180deg, #f7e8bc 0%, #dfc06e 48%, #b08a35 100%);

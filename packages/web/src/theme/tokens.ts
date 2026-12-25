@@ -23,9 +23,9 @@ export const TEAM_PALETTE: Record<Team, TeamPalette> = {
 
 /** Классы Tailwind для меток команд. */
 export const TEAM_CLASS: Record<Team, string> = {
-  red: 'text-team-red border-team-red/40 bg-team-red/10',
-  black: 'text-team-black-gold border-team-black-gold/40 bg-black/60',
-  neutral: 'text-team-neutral border-team-neutral-emerald/50 bg-team-neutral-emerald/12',
+  red: 'text-[#f8d4da] border-[#c44858]/60 bg-[#46111b]/85',
+  black: 'text-gold-200 border-gold-400/50 bg-[#1a1612]/90',
+  neutral: 'text-[#cdeee8] border-[#3da597]/55 bg-[#102d2a]/85',
 };
 
 export const MOTION = {

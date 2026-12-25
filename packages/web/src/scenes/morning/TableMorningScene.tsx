@@ -102,9 +102,13 @@ export default function TableMorningScene({ presentation, view, name, display, q
           ) : null}
 
           {deaths.length > 0 ? (
-            <div className="rounded-xl border border-wine-300/45 bg-gradient-to-b from-wine-950/65 to-black/80 p-4 backdrop-blur-md">
-              <p className="mb-3 text-center text-[11px] font-bold tracking-[0.22em] text-[#f7a8ac] uppercase">
+            <div className="rounded-xl border border-wine-300/50 bg-gradient-to-b from-[#380c15]/90 to-[#16070a]/95 p-4 shadow-[0_18px_40px_-14px_rgba(0,0,0,0.9)] backdrop-blur-md">
+              <p className="mb-3 flex items-center justify-center gap-2 text-center text-[11px] font-bold tracking-[0.22em] text-[#f7a8ac] uppercase">
+                <span className="h-px w-8 bg-gradient-to-r from-transparent to-[#f7a8ac]/50" aria-hidden />
+                <span className="text-[8px] text-[#f7a8ac]/75" aria-hidden>◆</span>
                 {deaths.length === 1 ? 'Этой ночью погиб' : 'Этой ночью погибли'}
+                <span className="text-[8px] text-[#f7a8ac]/75" aria-hidden>◆</span>
+                <span className="h-px w-8 bg-gradient-to-l from-transparent to-[#f7a8ac]/50" aria-hidden />
               </p>
               <div className="flex flex-wrap justify-center gap-4">
                 {deaths.map((death) => {

@@ -53,11 +53,11 @@ export function Lobby() {
 
   return (
     <Screen wide className="safe-top pb-40 lg:pb-12">
-      <header className="flex items-center justify-between pt-2">
+      <header className="relative flex items-center justify-between pt-2">
         <IconButton label={t.connection.home} onClick={() => navigate('/')}>
           <IconDoor className="rotate-180" />
         </IconButton>
-        <span className="flex items-center gap-2 text-xs font-bold tracking-[0.3em] text-gold-300/90 uppercase">
+        <span className="pointer-events-none absolute left-1/2 flex -translate-x-1/2 items-center gap-2 text-xs font-bold tracking-[0.28em] text-gold-300/95 uppercase">
           <span className="text-[9px] text-gold-400/70" aria-hidden>◆</span>
           {t.lobby.title}
           <span className="text-[9px] text-gold-400/70" aria-hidden>◆</span>
@@ -84,7 +84,7 @@ export function Lobby() {
               {t.lobby.code}
               <span className="hairline w-6" aria-hidden />
             </p>
-            <p data-testid="room-code" className="gold-text font-display text-[52px] leading-tight font-bold tracking-[0.16em] lining-nums tabular-nums">
+            <p data-testid="room-code" className="gold-text font-display text-[52px] leading-tight font-bold tracking-[0.16em] drop-shadow-[0_4px_14px_rgba(0,0,0,0.9)] lining-nums tabular-nums">
               {room.code}
             </p>
             <div className="mt-1 flex items-center justify-center gap-2">
