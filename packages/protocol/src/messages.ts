@@ -42,6 +42,12 @@ export type HostMode = 'player' | 'narrator';
  */
 export type DisplayMode = 'stealth' | 'open' | 'cinema';
 
+/** Идентификатор локации стола. */
+export type TableThemeId = 'granite' | 'casino' | 'marble' | 'mahogany';
+
+/** Настройка локации стола в комнате: случайная на каждую партию или фиксированная. */
+export type TableThemeSetting = 'auto' | TableThemeId;
+
 /** Таймеры фаз в секундах; null — таймер выключен. */
 export interface TimerSettings {
   night: number | null;
@@ -55,6 +61,7 @@ export interface TimerSettings {
 export interface RoomSettings {
   hostMode: HostMode;
   display: DisplayMode;
+  tableTheme: TableThemeSetting;
   timers: TimerSettings;
   rules: Rules;
   composition: CompositionConfig;
@@ -64,6 +71,7 @@ export interface RoomSettings {
 export interface SettingsPatch {
   hostMode?: HostMode;
   display?: DisplayMode;
+  tableTheme?: TableThemeSetting;
   timers?: Partial<TimerSettings>;
   rules?: Partial<Rules>;
   composition?: {
@@ -140,6 +148,8 @@ export interface GameSnapshot {
   /** Время сервера на момент отправки (мс с эпохи) — чтобы клиент поправил свои часы. */
   serverTime: number;
   display: DisplayMode;
+  /** Единая локация стола для всех игроков текущей партии. */
+  tableTheme: TableThemeId;
   /** Список ролей в партии без владельцев — в режимах «Открытый состав» и «Кино». */
   composition: RoleCount[] | null;
   /**

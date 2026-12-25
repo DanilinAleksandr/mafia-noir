@@ -7,7 +7,6 @@
 import { useSyncExternalStore } from 'react';
 
 export type VideoDuration = 2 | 3 | 4;
-export type TableThemePref = 'auto' | 'granite' | 'casino' | 'marble' | 'mahogany';
 
 export interface Prefs {
   sound: boolean;
@@ -20,8 +19,6 @@ export interface Prefs {
   quickPeek: boolean;
   /** Длительность видео-переходов (смена света и взятие/укладка карты), с. */
   videoDuration: VideoDuration;
-  /** Локация стола: случайная на каждую партию или фиксированная. */
-  tableTheme: TableThemePref;
   /** Показывать видео вытягивания карты со стола в начале партии. */
   pickupAnim: boolean;
   /** Показывать видео обратной укладки карты на стол. */
@@ -49,7 +46,6 @@ function defaults(): Prefs {
     softEffects: false,
     quickPeek: false,
     videoDuration: 2,
-    tableTheme: 'auto',
     pickupAnim: true,
     putdownAnim: true,
   };

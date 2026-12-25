@@ -31,9 +31,10 @@ import mahoganyLampOnUrl from '../assets/table/mahogany/lamp-on.mp4';
 import mahoganyDayUrl from '../assets/table/mahogany/table-day.webp';
 import mahoganyEmptyUrl from '../assets/table/mahogany/table-empty.webp';
 import mahoganyNightUrl from '../assets/table/mahogany/table-night.webp';
-import type { TableThemePref, VideoDuration } from '../settings/prefs';
+import type { TableThemeId, TableThemeSetting } from '@mafia/protocol';
+import type { VideoDuration } from '../settings/prefs';
 
-export type TableThemeId = 'granite' | 'casino' | 'marble' | 'mahogany';
+export type { TableThemeId, TableThemeSetting };
 
 export interface TableThemeAssets {
   id: TableThemeId;
@@ -95,7 +96,7 @@ export const TABLE_THEMES: Record<TableThemeId, TableThemeAssets> = {
   },
 };
 
-export const TABLE_THEME_OPTIONS: readonly { value: TableThemePref; label: string }[] = [
+export const TABLE_THEME_OPTIONS: readonly { value: TableThemeSetting; label: string }[] = [
   { value: 'auto', label: 'Случайная' },
   { value: 'granite', label: 'Гранит' },
   { value: 'casino', label: 'Казино' },
@@ -103,7 +104,9 @@ export const TABLE_THEME_OPTIONS: readonly { value: TableThemePref; label: strin
   { value: 'mahogany', label: 'Дерево' },
 ];
 
-const THEME_IDS: readonly TableThemeId[] = ['granite', 'casino', 'marble', 'mahogany'];
+export function tableThemeLabel(value: TableThemeSetting | undefined): string {
+  return TABLE_THEME_OPTIONS.find((opt) => opt.value === value)?.label ?? 'Случайная';
+}
 
 export const TableThemeContext = createContext<TableThemeAssets>(TABLE_THEMES.granite);
 
@@ -111,10 +114,9 @@ export function pickRandom<T>(items: readonly T[]): T {
   return items[Math.floor(Math.random() * items.length)] ?? items[0]!;
 }
 
-export function resolveTableTheme(pref: TableThemePref, seed: number): TableThemeAssets {
-  if (pref !== 'auto' && pref in TABLE_THEMES) return TABLE_THEMES[pref];
-  const id = THEME_IDS[Math.abs(seed) % THEME_IDS.length] ?? 'granite';
-  return TABLE_THEMES[id];
+export function resolveTableTheme(id: TableThemeId | undefined): TableThemeAssets {
+  if (id && id in TABLE_THEMES) return TABLE_THEMES[id];
+  return TABLE_THEMES.granite;
 }
 
 /**

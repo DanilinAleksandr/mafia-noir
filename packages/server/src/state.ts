@@ -3,7 +3,7 @@
  * Всё состояние — один JSON-объект под ключом `room`.
  */
 import type { GameState, RoleId } from '@mafia/engine';
-import type { ChatMessage, MemberId, RoomSettings, RoomStage } from '@mafia/protocol';
+import type { ChatMessage, MemberId, RoomSettings, RoomStage, TableThemeId } from '@mafia/protocol';
 import type { PasswordHash } from './crypto';
 
 export const SECOND = 1000;
@@ -75,6 +75,8 @@ export interface RoomState {
   game: GameState | null;
   /** Участники текущей партии (id совпадают с id игроков движка). */
   players: MemberId[];
+  /** Единая локация стола текущей или последней партии. */
+  tableTheme?: TableThemeId;
   /** Последние роли участников в этой комнате (для снижения повторов между партиями). */
   roleHistory?: Record<MemberId, RoleId[]>;
   /** Номер рассылки: растёт с каждой рассылкой `room` или `game`. */

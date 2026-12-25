@@ -1,6 +1,6 @@
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { PROTOCOL_VERSION, ROOM_CODE_ALPHABET } from '@mafia/protocol';
+import { PROTOCOL_VERSION, ROOM_CODE_ALPHABET, TABLE_THEME_IDS } from '@mafia/protocol';
 import type { Room } from '../src/room';
 import type { Gate } from '../src/gate';
 import { env } from 'cloudflare:workers';
@@ -488,12 +488,13 @@ describe('Хост', () => {
 });
 
 describe('Настройки комнаты', () => {
-  it('по умолчанию: скрытный режим, обсуждение 15 с, хост играет', async () => {
+  it('по умолчанию: скрытный режим, случайный стол, обсуждение 60 с, хост играет', async () => {
     const table = await Table.create(0);
     expect(table.host.room?.settings).toMatchObject({
       hostMode: 'player',
       display: 'stealth',
-      timers: { night: null, discussion: 15, day: null, decision: null },
+      tableTheme: 'auto',
+      timers: { night: null, discussion: 60, day: null, decision: null },
       composition: {
         roles: {},
         quotas: {},
@@ -533,7 +534,8 @@ describe('Настройки комнаты', () => {
     await table.settle();
     expect(guest.room?.settings).toMatchObject({
       display: 'cinema',
-      timers: { night: 60, discussion: 15, day: null, decision: null },
+      tableTheme: 'auto',
+      timers: { night: 60, discussion: 60, day: null, decision: null },
       composition: { roles: { maniac: { enabled: false } }, quotas: { black: { exact: 1 } }, minCiviliansShare: 0.5 },
     });
     expect(guest.room?.settings.rules).toMatchObject({ votingMode: 'open', revealRoleOnDeath: true, announceSaves: false });
@@ -671,6 +673,30 @@ describe('Ручной состав и скрытный режим', () => {
       expect(state2.roleHistory?.[id]?.length).toBe(2);
       expect(state2.roleHistory?.[id]?.[0]).toBe(role);
     }
+    await table.closeAll();
+  });
+
+  it('локация стола одинакова для всех игроков, меняется при auto и фиксируется хостом', async () => {
+    const table = await Table.create(3);
+    await table.start();
+    await table.settle();
+    const firstThemes = table.clients.map((c) => c.game?.tableTheme);
+    expect(TABLE_THEME_IDS).toContain(firstThemes[0]);
+    expect(new Set(firstThemes).size).toBe(1);
+
+    await table.host.ok({ t: 'toLobby' });
+    await table.start();
+    await table.settle();
+    const secondThemes = table.clients.map((c) => c.game?.tableTheme);
+    expect(TABLE_THEME_IDS).toContain(secondThemes[0]);
+    expect(new Set(secondThemes).size).toBe(1);
+    expect(secondThemes[0]).not.toBe(firstThemes[0]);
+
+    await table.host.ok({ t: 'toLobby' });
+    await table.host.ok({ t: 'settings', patch: { tableTheme: 'marble' } });
+    await table.start();
+    await table.settle();
+    expect(table.clients.map((c) => c.game?.tableTheme)).toEqual(['marble', 'marble', 'marble', 'marble']);
     await table.closeAll();
   });
 });
