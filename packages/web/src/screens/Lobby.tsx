@@ -185,10 +185,14 @@ export function Lobby() {
           <Panel className="mt-4 lg:mt-0">
             <SectionTitle
               aside={
-                <Button tone="quiet" size="sm" onClick={() => setSettingsOpen(true)}>
-                  {isHost ? <IconCog size={16} /> : <IconEye size={16} />}
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gold-400/35 bg-black/35 px-3 text-xs font-semibold text-paper/90 transition hover:border-gold-300/65 hover:text-gold-200 active:scale-[0.98]"
+                >
+                  {isHost ? <IconCog size={15} className="text-gold-300/90" /> : <IconEye size={15} className="text-gold-300/90" />}
                   {isHost ? t.lobby.settings : t.lobby.viewSettings}
-                </Button>
+                </button>
               }
             >
               {t.lobby.viewSettings}

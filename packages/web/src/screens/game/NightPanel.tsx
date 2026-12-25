@@ -9,15 +9,12 @@
  * Автоматически «Блокнот» больше не открывается — он доступен по кнопке сверху.
  */
 import { CITY_EVENTS, type AbilityId, type AbilityOption, type PlayerId } from '@mafia/engine';
-import { motion } from 'framer-motion';
 import { useState } from 'react';
-import { RoleCard } from '../../components/RoleCard';
 import { IconCheck } from '../../components/icons';
 import { PlayerPicker } from '../../components/players';
 import { Button, CenteredTitle, Panel, Progress, SectionTitle, Segmented, cx } from '../../components/ui';
-import { roleName, t } from '../../i18n';
+import { t } from '../../i18n';
 import { useRoomState, useStore } from '../../store/context';
-import { TEAM_PALETTE } from '../../theme/tokens';
 import { useNames } from './useNames';
 
 export function NightPanel() {
@@ -34,7 +31,6 @@ export function NightPanel() {
   return (
     <div className="space-y-4">
       <NightTitle />
-      <RoleHeader />
       {you.tempArmor ? (
         <div
           className="rounded-2xl border border-gold-300/45 bg-gold-400/12 px-3.5 py-2 text-center text-xs leading-snug text-gold-100"
@@ -82,28 +78,6 @@ function NightTitle() {
     <div className="pt-1 pb-2 text-center">
       <h2 className="gold-text font-display text-3xl font-bold">{t.game.night.title(game!.view.round)}</h2>
       <p className="font-display text-muted italic">{t.game.night.subtitle}</p>
-    </div>
-  );
-}
-
-function RoleHeader() {
-  const { game } = useRoomState();
-  const you = game!.view.you!;
-  const palette = TEAM_PALETTE[you.team];
-  return (
-    <div
-      className="flex items-center gap-3 rounded-xl border border-gold-400/35 bg-[#121014]/88 px-3 py-2.5 backdrop-blur-md"
-      data-testid="night-role-header"
-    >
-      <div className="shrink-0">
-        <RoleCard role={you.role} team={you.team} faceUp width={34} />
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="text-[10px] font-bold tracking-[0.22em] uppercase" style={{ color: palette.trim }}>
-          {t.teams[you.team].name} · {t.teams[you.team].plural}
-        </p>
-        <p className="truncate font-display text-lg font-bold leading-tight text-paper">{roleName(you.role)}</p>
-      </div>
     </div>
   );
 }
