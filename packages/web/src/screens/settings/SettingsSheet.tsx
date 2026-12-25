@@ -362,16 +362,16 @@ function PresetsSection({ settings, onApply }: { settings: RoomSettings; onApply
           </li>
         ))}
       </ul>
-      <div className="mt-3 flex items-center gap-2">
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <input
           value={name}
           maxLength={30}
           placeholder={t.settings.saveName}
           aria-label={t.settings.saveName}
           onChange={(e) => setName(e.target.value)}
-          className="h-12 min-w-0 flex-1 rounded-xl border border-gold-400/18 bg-black/35 px-4 text-base outline-none placeholder:text-faint focus:border-gold-400/70"
+          className="h-12 w-full min-w-0 rounded-xl border border-gold-400/18 bg-black/35 px-4 text-base outline-none placeholder:text-faint focus:border-gold-400/70 sm:flex-1"
         />
-        <Button tone="ghost" onClick={save} disabled={!name.trim()}>
+        <Button tone="ghost" onClick={save} disabled={!name.trim()} className="w-full shrink-0 sm:w-auto">
           {t.settings.saveCurrent}
         </Button>
       </div>

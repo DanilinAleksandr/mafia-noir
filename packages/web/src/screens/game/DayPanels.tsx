@@ -74,7 +74,7 @@ function InlineTagEditor({
               type="button"
               onClick={() => pickTeam(team)}
               className={cx(
-                'rounded-full border px-3 py-1 text-xs font-semibold transition',
+                'rounded-full border px-2.5 py-1 text-xs font-semibold transition',
                 selected ? TEAM_CLASS[team] : 'border-white/15 bg-white/5 text-paper/80',
               )}
             >
@@ -97,7 +97,10 @@ function InlineTagEditor({
         <button
           type="button"
           onClick={onClose}
-          className="rounded-full border border-gold-400/35 px-2.5 py-1 text-xs text-gold-300"
+          className={cx(
+            'rounded-full border border-gold-400/35 px-2.5 py-1 text-xs text-gold-300',
+            !tag && 'ml-auto',
+          )}
         >
           {t.game.notebook.doneTag}
         </button>

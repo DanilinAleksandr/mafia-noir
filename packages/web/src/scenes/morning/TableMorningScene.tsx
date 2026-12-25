@@ -79,7 +79,7 @@ export default function TableMorningScene({ presentation, view, name, display, q
     return (
     <div ref={root} data-scene="morning" data-testid="night-report" className="fixed inset-0 z-30 overflow-y-auto select-none">
       {!backdropOwned ? <TableBackdrop lit transition={false} dim /> : <div className="pointer-events-none fixed inset-0 bg-black/45" aria-hidden />}
-      <div className="safe-top safe-bottom relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between px-4 py-6">
+      <div className="safe-top safe-bottom relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between px-4 pt-14 pb-6">
         <header className="tm-head text-center">
           <p className="text-[11px] font-bold tracking-[0.32em] text-gold-300/85 uppercase">
             Итоги ночи · {t.log.night(plan.round)}

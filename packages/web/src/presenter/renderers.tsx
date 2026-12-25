@@ -340,7 +340,7 @@ function VerdictScene({ presentation, view, name, live, onDone }: RendererProps<
   const backdropOwned = useContext(TableBackdropOwnedContext);
   const inner = (
     <>
-      <div className="flex-1 py-6" data-testid="verdict">
+      <div className="flex-1 pt-14 pb-6" data-testid="verdict">
         <div className="mb-4 text-center">
           <p className="text-[11px] font-bold tracking-[0.24em] text-gold-300/85 uppercase">
             {t.game.evening.tally} · {t.log.day(presentation.round)}
