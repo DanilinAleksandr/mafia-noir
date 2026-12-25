@@ -122,7 +122,7 @@ export default function TableMorningScene({ presentation, view, name, display, q
                           className="pointer-events-none absolute -inset-3 rounded-full blur-xl"
                           style={{ background: 'radial-gradient(circle, rgba(226, 72, 79, 0.34) 0%, rgba(212, 173, 79, 0.22) 55%, transparent 78%)' }}
                         />
-                        <div className="relative">
+                        <div className="relative h-full w-full">
                           {role && team ? <RoleCard role={role} team={team} faceUp width={84} /> : <CardBack width={84} />}
                         </div>
                       </div>

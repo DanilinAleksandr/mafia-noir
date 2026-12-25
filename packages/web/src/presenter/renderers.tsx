@@ -318,7 +318,7 @@ function ExecutionCard({ beat, view, name, index }: { beat: Extract<Beat, { kind
           className="pointer-events-none absolute -inset-4 rounded-full blur-2xl"
           style={{ background: 'radial-gradient(circle, rgba(235, 200, 118, 0.32) 0%, transparent 72%)' }}
         />
-        <div className="relative">
+        <div className="relative" style={{ width: 86, height: 129 }}>
           {beat.role ? (
             <RoleCard role={beat.role} team={player?.team ?? null} faceUp width={86} />
           ) : (
