@@ -8,6 +8,7 @@
  *   - мёртвые видят всё, если включено «мёртвые видят все роли»;
  *   - после конца игры открыто всё.
  */
+import type { CityEventId } from './cityEvents';
 import { currentDecision } from './flow';
 import { entryComplete, nightOptions } from './night';
 import { findPlayer } from './state';
@@ -136,7 +137,10 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
     alive: p.alive,
     role: known.has(p.id) ? p.role : null,
     team: known.has(p.id) ? p.team : null,
-    deathCause: p.death && (p.death.cause === 'execution' || rules.revealDeathCause || everything) ? p.death.cause : null,
+    deathCause:
+      p.death && (p.death.cause === 'execution' || (rules.revealDeathCause && !p.death.causeHidden) || everything)
+        ? p.death.cause
+        : null,
     silenced: silencedToday.includes(p.id),
     lover: lovers.includes(p.id),
   }));
@@ -158,12 +162,20 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
         }
       }
     }
+    const cityEvents: CityEventId[] = [];
+    if (state.night.thickFog) cityEvents.push('thickFog');
+    if (state.night.fullMoon) cityEvents.push('fullMoon');
+    if (state.night.swappedAddresses) cityEvents.push('swappedAddresses');
+    if (state.night.truceNight) cityEvents.push('truceNight');
+    if (state.night.mercyNight) cityEvents.push('mercyNight');
     night = {
       options,
       submitted: JSON.parse(JSON.stringify(submitted)),
       ready: options ? entryComplete(options, submitted) : true,
       teamVotes,
       teamConfirmed,
+      ...(cityEvents.length > 0 ? { cityEvents } : {}),
+      ...(viewer && state.night.volunteer === viewer.id ? { isVolunteer: true } : {}),
     };
   }
 
@@ -171,14 +183,36 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
   if (state.phase === 'day' && state.day) {
     const d = state.day;
     const open = state.transition === null && state.pending.length === 0;
+    const juryExcluded = Boolean(viewer?.alive && d.allowedVoters && !d.allowedVoters.includes(viewer.id));
+    const isBanned = Boolean(viewer?.alive && d.bannedVoter === viewer.id);
+    const isGhostVoter = Boolean(viewer && !viewer.alive && d.ghostVote);
+    const votingMode = d.votingModeOverride ?? rules.votingMode;
     day = {
       stage: d.stage,
       candidates: d.candidates ? [...d.candidates] : null,
       voted: state.players.filter((p) => d.votes[p.id] !== undefined).map((p) => p.id),
-      ballots: rules.votingMode === 'open' ? { ...d.votes } : null,
-      canVote: Boolean(viewer?.alive) && open,
+      ballots: votingMode === 'open' ? { ...d.votes } : null,
+      canVote: open && (isGhostVoter || (Boolean(viewer?.alive) && !juryExcluded && !isBanned)),
+      ...(d.cityEvent ? { cityEvent: d.cityEvent } : {}),
+      ...(d.mode ? { mode: d.mode } : {}),
+      ...(d.allowAbstain === false ? { allowAbstain: false } : {}),
+      ...(d.immune && d.immune.length > 0 ? { immune: [...d.immune] } : {}),
+      ...(d.doubleVotePlayer ? { doubleVotePlayer: d.doubleVotePlayer } : {}),
+      ...(d.bannedVoter ? { bannedVoter: d.bannedVoter } : {}),
+      ...(juryExcluded ? { juryExcluded: true } : {}),
+      ...(isGhostVoter ? { isGhostVoter: true } : {}),
+      ...(d.headlineTarget ? { headlineTarget: d.headlineTarget } : {}),
+      ...(d.bounty ? { bounty: true } : {}),
+      ...(d.curfew ? { curfew: true } : {}),
+      ...(d.doubleVerdict ? { doubleVerdict: true } : {}),
+      ...(d.strictMajority ? { strictMajority: true } : {}),
+      ...(d.appeal ? { appeal: true } : {}),
     };
-    if (viewer && d.votes[viewer.id] !== undefined) day.myVote = d.votes[viewer.id];
+    if (viewer && isGhostVoter && d.ghostVotes && d.ghostVotes[viewer.id] !== undefined) {
+      day.myVote = d.ghostVotes[viewer.id];
+    } else if (viewer && d.votes[viewer.id] !== undefined) {
+      day.myVote = d.votes[viewer.id];
+    }
   }
 
   const head = currentDecision(state);

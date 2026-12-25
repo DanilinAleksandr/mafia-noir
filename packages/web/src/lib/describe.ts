@@ -1,7 +1,7 @@
 /**
  * События и такты — человеческим языком. Только пересказ того, что прислал сервер.
  */
-import type { PlayerId, RoleId, ViewEvent } from '@mafia/engine';
+import { CITY_EVENTS, type CityEventId, type PlayerId, type RoleId, type ViewEvent } from '@mafia/engine';
 import { roleName, t } from '../i18n';
 import type { Beat } from '../presenter/digest';
 
@@ -17,6 +17,62 @@ export type Tone = 'death' | 'save' | 'info' | 'private' | 'vote' | 'win' | 'pla
 export interface Line {
   text: string;
   tone: Tone;
+}
+
+/** Человекочитаемый текст утреннего события города (для журнала, газетной карточки и баннеров). */
+export function describeCityEvent(
+  eventId: CityEventId,
+  targets: readonly PlayerId[],
+  data: { role?: RoleId; roles?: [RoleId, RoleId]; count?: number; flag?: boolean; bonus?: boolean },
+  name: NameOf,
+): string {
+  switch (eventId) {
+    case 'pressLeak': {
+      const r = data.role ? roleName(data.role) : '?';
+      return data.bonus
+        ? `Награда за поимку! Внеплановая утечка: среди живых точно есть ${r}.`
+        : `Среди живых точно есть роль: ${r}.`;
+    }
+    case 'twoAlibi':
+      return `Свидетель подтверждает: среди ${list(targets, name)} минимум один точно красный.`;
+    case 'doorstepTracks': {
+      const who = targets[0] ? name(targets[0]) : '?';
+      return data.flag ? `${who} этой ночью выходил(а) из дома.` : `${who} этой ночью никуда не выходил(а).`;
+    }
+    case 'precinctReport':
+      return `Всего угроз осталось в живых (чёрные + одиночки): ${data.count ?? 0}.`;
+    case 'threeSuspects':
+      return `Среди ${list(targets, name)} точно есть хотя бы один не-красный.`;
+    case 'voteArchive': {
+      const who = targets[0] ? name(targets[0]) : '?';
+      return data.flag
+        ? `Среди голосовавших против ${who} был хотя бы один чёрный.`
+        : `Среди голосовавших против ${who} не было ни одного чёрного.`;
+    }
+    case 'streetFootsteps':
+      return `Прошлой ночью по городу ходили игроков: ${data.count ?? 0}.`;
+    case 'twoVersions': {
+      const pair = data.roles ? `${roleName(data.roles[0])} или ${roleName(data.roles[1])}` : '?';
+      return `Ровно одна из ролей точно есть среди живых: ${pair}.`;
+    }
+    case 'morgueRumors': {
+      const who = targets[0] ? name(targets[0]) : '?';
+      const r = data.role ? roleName(data.role) : '?';
+      return `Вскрыта роль ранее погибшего: ${who} — ${r}.`;
+    }
+    case 'mandate':
+      return `${targets[0] ? name(targets[0]) : '?'} получает двойной голос на сегодняшнем суде.`;
+    case 'dayImmunity':
+      return `${targets[0] ? name(targets[0]) : '?'} сегодня неприкосновенен на голосовании.`;
+    case 'jury':
+      return `Сегодня голосуют только присяжные: ${list(targets, name)}.`;
+    case 'headlineShield':
+      return `${targets[0] ? name(targets[0]) : '?'} в центре внимания: если не казнят сегодня, на ночь получит щит.`;
+    case 'noVoteToday':
+      return `${targets[0] ? name(targets[0]) : '?'} сегодня лишён права голоса (говорить можно).`;
+    default:
+      return CITY_EVENTS[eventId].description;
+  }
 }
 
 /** Строка журнала для события; null — событие служебное и в журнал не идёт. */
@@ -120,8 +176,30 @@ export function describeEvent(event: ViewEvent, name: NameOf): Line | null {
             ? 'Голоса разделились — казни нет.'
             : event.data.reason === 'abstained'
               ? 'Большинство воздержалось — казни нет.'
-              : 'Никто не голосовал — казни нет.',
+              : event.data.reason === 'amnesty'
+                ? 'День амнистии: не хватило строгого большинства — казни нет.'
+                : event.data.reason === 'appeal'
+                  ? 'Апелляция: перевес всего в 1 голос — приговор отменён.'
+                  : 'Никто не голосовал — казни нет.',
         tone: 'vote',
+      };
+    case 'cityEvent': {
+      const id = event.data.eventId;
+      if (!id) return null;
+      return {
+        text: `Экстренный выпуск «${CITY_EVENTS[id].name}»: ${describeCityEvent(id, event.targets, event.data, name)}`,
+        tone: 'private',
+      };
+    }
+    case 'shieldGranted':
+      return {
+        text: `${who} получает бронежилет на ближайшую ночь.`,
+        tone: 'save',
+      };
+    case 'addressesSwapped':
+      return {
+        text: `В тумане этой ночью перепутали адреса: ${list(event.targets, name)}.`,
+        tone: 'info',
       };
     case 'executionPrevented':
       return { text: `Благословение спасло игрока ${who} от казни.`, tone: 'save' };
@@ -220,8 +298,27 @@ export function describeBeat(beat: Beat, name: NameOf): Line | null {
             ? t.game.evening.tie
             : beat.reason === 'abstained'
               ? t.game.evening.abstainedWin
-              : t.game.evening.noVotes,
+              : beat.reason === 'amnesty'
+                ? 'День амнистии: не набралось строгого большинства — казни нет.'
+                : beat.reason === 'appeal'
+                  ? 'Апелляция: перевес всего в 1 голос — приговор отменён.'
+                  : t.game.evening.noVotes,
         tone: 'vote',
+      };
+    case 'cityEvent':
+      return {
+        text: `«${CITY_EVENTS[beat.eventId].name}»: ${describeCityEvent(beat.eventId, beat.targets, beat, name)}`,
+        tone: 'private',
+      };
+    case 'shieldGranted':
+      return {
+        text: `${name(beat.target)} получает бронежилет на 1 ночь.`,
+        tone: 'save',
+      };
+    case 'addressesSwapped':
+      return {
+        text: `В тумане перепутали адреса: ${list(beat.targets, name)}.`,
+        tone: 'info',
       };
     case 'prevented':
       return { text: t.game.evening.blessed(name(beat.target)), tone: 'save' };

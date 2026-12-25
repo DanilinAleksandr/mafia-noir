@@ -5,8 +5,8 @@
  * сервер проверяет их и присылает итоговые настройки всем. Пока своих неотправленных правок нет,
  * черновик совпадает с тем, что прислал сервер.
  */
-import { ROLES, ROLE_LIST, categoryOf, defaultBlackCount, effectiveKillerBudget, teamOf } from '@mafia/engine';
-import type { Category, Quota, QuotaKey, RoleId, Rules } from '@mafia/engine';
+import { CITY_EVENT_LIST, ROLES, ROLE_LIST, categoryOf, defaultBlackCount, effectiveKillerBudget, teamOf } from '@mafia/engine';
+import type { Category, CityEventId, Quota, QuotaKey, RoleId, Rules } from '@mafia/engine';
 import { LIMITS, QUOTA_KEYS, applySettingsPatch, defaultRoomSettings } from '@mafia/protocol';
 import type { DisplayMode, HostMode, RoomSettings, RoomSnapshot, SettingsPatch, TimerSettings } from '@mafia/protocol';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -170,6 +170,7 @@ export function SettingsSheet({ open, onClose, editable }: { open: boolean; onCl
         <QuotasSection settings={draft} editable={editable} onChange={change} />
         <ManualSection settings={draft} editable={editable} onChange={change} playerCount={playerCount} presetHidden={room.presetHidden} />
         <RulesSection rules={draft.rules} editable={editable} onChange={(rules) => change({ rules })} />
+        <CityEventsSection rules={draft.rules} editable={editable} onChange={(rules) => change({ rules })} />
         <TimersSection timers={draft.timers} editable={editable} onChange={(timers) => change({ timers })} />
         <TableThemeSection />
       </div>
@@ -735,6 +736,146 @@ function RulesSection({
   );
 }
 
+function CityEventsSection({
+  rules,
+  editable,
+  onChange,
+}: {
+  rules: Rules;
+  editable: boolean;
+  onChange: (rules: Partial<Rules>) => void;
+}) {
+  const [expanded, setExpanded] = useState<CityEventId | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const chance = rules.cityEventsChance ?? 0;
+  const disabled = new Set<CityEventId>(rules.disabledCityEvents ?? []);
+  const enabledCount = CITY_EVENT_LIST.length - disabled.size;
+
+  const toggleEvent = (id: CityEventId, on: boolean) => {
+    const next = new Set(disabled);
+    if (on) next.delete(id);
+    else next.add(id);
+    onChange({ disabledCityEvents: [...next] });
+  };
+
+  return (
+    <Section
+      title={`События города · ${chance === 0 ? 'выкл' : `${chance}%`}`}
+      hint="Случайное газетное событие, которое может произойти утром и поменять правила дня или ночи."
+    >
+      <div className="rounded-2xl border border-gold-400/25 bg-black/25 p-3.5">
+        <div className="mb-2 flex items-center justify-between text-sm">
+          <span className="text-muted">Вероятность каждое утро</span>
+          <span className="font-semibold text-gold-200 tabular-nums" data-testid="city-events-chance">
+            {chance === 0 ? 'Выкл' : `${chance}%`}
+          </span>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={chance}
+          disabled={!editable}
+          aria-label="Вероятность событий города"
+          data-testid="city-events-slider"
+          onChange={(e) => onChange({ cityEventsChance: Number(e.target.value) })}
+          className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-white/15 accent-gold-400 disabled:cursor-default disabled:opacity-50"
+        />
+        <div className="mt-1 flex justify-between text-[10px] text-faint">
+          <span>0%</span>
+          <span>15%</span>
+          <span>50%</span>
+          <span>100%</span>
+        </div>
+      </div>
+
+      <div className="mt-3">
+        <button
+          type="button"
+          onClick={() => setListOpen((v) => !v)}
+          data-testid="city-events-toggle-list"
+          className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-left text-sm font-medium text-paper hover:border-gold-400/40"
+        >
+          <span>Список событий ({enabledCount}/{CITY_EVENT_LIST.length})</span>
+          <span className="text-xs text-gold-300">{listOpen ? 'Свернуть' : 'Открыть'}</span>
+        </button>
+
+        {listOpen ? (
+          <div className="mt-2 space-y-2">
+            {editable ? (
+              <div className="flex gap-2">
+                <Button
+                  tone="quiet"
+                  size="sm"
+                  block
+                  onClick={() => onChange({ disabledCityEvents: [] })}
+                >
+                  Включить все
+                </Button>
+                <Button
+                  tone="quiet"
+                  size="sm"
+                  block
+                  onClick={() => onChange({ disabledCityEvents: CITY_EVENT_LIST.map((ev) => ev.id) })}
+                >
+                  Выключить все
+                </Button>
+              </div>
+            ) : null}
+            <ul className="max-h-96 divide-y divide-white/6 overflow-y-auto rounded-2xl border border-white/8 bg-black/20 px-3" data-testid="city-events-list">
+              {CITY_EVENT_LIST.map((ev) => {
+                const isOpen = expanded === ev.id;
+                const enabled = !disabled.has(ev.id);
+                return (
+                  <li key={ev.id} className="py-1.5">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setExpanded(isOpen ? null : ev.id)}
+                        aria-expanded={isOpen}
+                        data-testid={`city-event-name-${ev.id}`}
+                        className="min-w-0 flex-1 py-1.5 text-left text-[14px] font-medium text-paper hover:text-gold-200"
+                      >
+                        <span className={cx(!enabled && 'text-muted')}>{ev.name}</span>
+                        <span className="ml-1.5 text-[10px] text-faint">{isOpen ? '▲' : '▼'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={enabled}
+                        aria-label={ev.name}
+                        disabled={!editable}
+                        onClick={() => toggleEvent(ev.id, !enabled)}
+                        className={cx(
+                          'relative h-6 w-10 shrink-0 rounded-full border transition disabled:opacity-50',
+                          enabled ? 'border-gold-400/70 bg-gold-500/80' : 'border-white/15 bg-white/8',
+                        )}
+                      >
+                        <span
+                          className={cx(
+                            'absolute top-0.5 h-[18px] w-[18px] rounded-full shadow transition-all',
+                            enabled ? 'left-[18px] bg-ink' : 'left-0.5 bg-muted',
+                          )}
+                        />
+                      </button>
+                    </div>
+                    {isOpen ? (
+                      <p className="pb-1.5 pr-12 text-xs leading-snug text-muted" data-testid={`city-event-desc-${ev.id}`}>
+                        {ev.description}
+                      </p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+    </Section>
+  );
+}
+
 // ───────────────────────────── таймеры ─────────────────────────────
 
 function TimersSection({
@@ -815,6 +956,12 @@ export function SettingsSummary({ room }: { room: RoomSnapshot }) {
             Темп: <span className="text-paper">{killerLabel}</span>
           </span>
         ) : null}
+        <span>
+          События:{' '}
+          <span className="text-paper">
+            {(s.rules.cityEventsChance ?? 0) === 0 ? 'выкл' : `${s.rules.cityEventsChance}%`}
+          </span>
+        </span>
       </div>
       {room.presetHidden ? (
         <p className="text-muted">{t.settings.presetHidden}</p>

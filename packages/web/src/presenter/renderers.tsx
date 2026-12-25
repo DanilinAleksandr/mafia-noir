@@ -3,6 +3,7 @@
  * кинематографичные сцены (колода, ночь, круглый стол). Каждый рендерер получает представление
  * и вызывает onDone, когда игрок досмотрел.
  */
+import { CITY_EVENTS } from '@mafia/engine';
 import type { ClientView } from '@mafia/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
 import { type ComponentType, useContext, useState } from 'react';
@@ -14,7 +15,7 @@ import { IconEye, IconLock, IconMoon, IconSun } from '../components/icons';
 import { Button, Ornament, cx } from '../components/ui';
 import { TONE_CLASS } from '../components/Journal';
 import { roleName, t } from '../i18n';
-import { type NameOf, describeBeat } from '../lib/describe';
+import { type NameOf, describeBeat, describeCityEvent } from '../lib/describe';
 import { MOTION } from '../theme/tokens';
 import type { Beat } from './digest';
 import type { Presentation, PresentationKind } from './presenter';
@@ -90,6 +91,26 @@ function BeatLine({ beat, name, index, view }: { beat: Beat; name: NameOf; index
         <Avatar name={player?.name ?? '?'} id={beat.player} dead size={44} />
         <span className={cx('flex-1 text-[15px] leading-snug', TONE_CLASS.death)}>{line.text}</span>
         {beat.role ? <RoleCard role={beat.role} team={player?.team ?? null} faceUp width={44} /> : null}
+      </motion.li>
+    );
+  }
+  if (beat.kind === 'cityEvent') {
+    return (
+      <motion.li
+        custom={index}
+        variants={item}
+        initial="hidden"
+        animate="show"
+        data-testid="city-event-card"
+        className="rounded-2xl border border-gold-300/50 bg-gradient-to-b from-[#2c2317]/90 to-[#14100b]/92 p-4 text-center shadow-[0_0_26px_-10px_rgba(212,173,79,0.45)]"
+      >
+        <p className="text-[10px] font-bold tracking-[0.28em] text-gold-300/90 uppercase">
+          Экстренный выпуск{beat.bonus ? ' · Награда' : ''}
+        </p>
+        <h3 className="mt-1 font-display text-xl font-bold text-[#f6e6c1]">{CITY_EVENTS[beat.eventId].name}</h3>
+        <p className="mt-1 text-sm leading-snug text-[#e8dcc2]/90">
+          {describeCityEvent(beat.eventId, beat.targets, beat, name)}
+        </p>
       </motion.li>
     );
   }
@@ -203,7 +224,7 @@ function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteR
   return (
     <motion.div custom={index} variants={item} initial="hidden" animate="show" className="rounded-2xl border border-white/10 bg-black/45 p-4 backdrop-blur-sm">
       <p className="mb-3 text-center text-xs font-bold tracking-[0.18em] text-gold-300 uppercase">
-        {beat.stage === 'revote' ? t.game.day.revote : t.game.evening.tally}
+        {beat.mode === 'shield' ? 'Охрана мэрии · Бронежилет' : beat.stage === 'revote' ? t.game.day.revote : t.game.evening.tally}
       </p>
       {entries.length > 0 ? (
         <div className="grid grid-cols-2 gap-2.5">
@@ -247,6 +268,13 @@ function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteR
         <div className="mt-3 text-center">
           <span className="inline-block rounded-full border border-white/10 bg-white/5 px-3 py-0.5 text-xs text-muted">
             {t.game.evening.abstained(beat.abstained)}
+          </span>
+        </div>
+      ) : null}
+      {beat.ghostChoice ? (
+        <div className="mt-2 text-center">
+          <span className="inline-block rounded-full border border-gold-400/35 bg-gold-400/10 px-3 py-0.5 text-xs font-medium text-gold-200">
+            Голос призраков (+1): {name(beat.ghostChoice)}
           </span>
         </div>
       ) : null}
@@ -306,6 +334,18 @@ function VerdictScene({ presentation, view, name, live, onDone }: RendererProps<
               <li key={i}>
                 <Tally beat={beat} view={view} name={name} index={i} />
               </li>
+            ) : beat.kind === 'shieldGranted' ? (
+              <motion.li
+                key={i}
+                custom={i}
+                variants={item}
+                initial="hidden"
+                animate="show"
+                className="rounded-2xl border border-gold-300/50 bg-gradient-to-b from-gold-400/15 to-black/60 p-4 text-center"
+              >
+                <p className="text-[10px] font-bold tracking-[0.25em] text-gold-300 uppercase">Бронежилет на 1 ночь</p>
+                <p className="mt-1 font-display text-xl font-bold text-paper">{name(beat.target)}</p>
+              </motion.li>
             ) : beat.kind === 'death' ? (
               <ExecutionCard key={i} beat={beat} view={view} name={name} index={i} />
             ) : beat.kind === 'ballots' ? (

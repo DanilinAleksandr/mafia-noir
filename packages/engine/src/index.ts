@@ -3,6 +3,15 @@
  * Чистые функции, неизменяемое состояние, детерминированность по seed.
  */
 export * from './types';
+export {
+  CITY_EVENTS,
+  CITY_EVENT_IDS,
+  CITY_EVENT_LIST,
+  isCityEventId,
+  type CityEventCategory,
+  type CityEventDef,
+  type CityEventId,
+} from './cityEvents';
 
 export { createGame, roleAffinityWeight, assignRolesWeighted } from './game';
 export {

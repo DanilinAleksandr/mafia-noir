@@ -153,6 +153,18 @@ describe('Полная партия ботов с прослушкой всех 
     expect(seeds.size).toBe(3);
     await table.closeAll();
   });
+
+  it('полная партия ботов со 100% шансом «Событий города» без утечек', async () => {
+    const table = await Table.create(8, {
+      settings: { rules: { cityEventsChance: 100, revealRoleOnDeath: false } },
+    });
+    const tap = new Wiretap(table);
+    await table.start();
+    const result = await playBots(table, { seed: 314, afterStep: () => tap.verify() });
+    expect(tap.problems).toEqual([]);
+    expect(result.state.stage).toBe('finished');
+    await table.closeAll();
+  });
 });
 
 describe('Прослушка действительно ловит утечки', () => {

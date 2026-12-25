@@ -5,6 +5,8 @@
  * чтобы его можно было хранить в Durable Object storage и передавать как есть.
  */
 
+import type { CityEventId } from './cityEvents';
+
 export type PlayerId = string;
 
 // ───────────────────────────── Роли и команды ─────────────────────────────
@@ -168,6 +170,10 @@ export interface Rules {
   announceSaves: boolean;
   /** Доктор может лечить себя. */
   doctorSelfHeal: boolean;
+  /** Шанс утреннего события города (0..100%). 0 — выключено. */
+  cityEventsChance: number;
+  /** Выключенные события города. */
+  disabledCityEvents: CityEventId[];
 }
 
 export interface Quota {
@@ -256,7 +262,7 @@ export interface PlayerState {
   role: RoleId;
   team: Team;
   alive: boolean;
-  death: { round: number; phase: Phase; cause: DeathCause } | null;
+  death: { round: number; phase: Phase; cause: DeathCause; causeHidden?: boolean } | null;
   /** Роль объявлена всем (после смерти или личной победы). */
   revealed: boolean;
   /** Сколько раз применена каждая способность. */
@@ -265,6 +271,8 @@ export interface PlayerState {
   last: Partial<Record<AbilityId, { round: number; targets: PlayerId[] }>>;
   /** Цел ли щит Героя. */
   armor: boolean;
+  /** Временный бронежилет на 1 ночь (от «Охраны мэрии» или «Главной темы выпуска»). */
+  tempArmor?: boolean;
   /** Использовал ли Судья отмену. */
   vetoUsed: boolean;
 }
@@ -286,6 +294,15 @@ export interface NightState {
   silenced: PlayerId[];
   /** Кого Священник защитил от казни завтра. */
   blessed: PlayerId[];
+  /** Кто реально выходил из дома этой ночью (для событий «Следы под дверью» и «Следы на мостовой»). */
+  visitors?: PlayerId[];
+  /** Активные модификаторы «Событий города» на эту ночь. */
+  thickFog?: boolean;
+  fullMoon?: boolean;
+  swappedAddresses?: boolean;
+  truceNight?: boolean;
+  volunteer?: PlayerId | null;
+  mercyNight?: boolean;
 }
 
 export interface DayState {
@@ -299,6 +316,24 @@ export interface DayState {
   protected: PlayerId[];
   /** Приговорённый, пока Судья решает. */
   condemned: PlayerId | null;
+  /** Активное событие города этого дня и его модификаторы. */
+  cityEvent?: CityEventId | null;
+  mode?: 'execute' | 'shield';
+  revealExecutedRole?: boolean;
+  votingModeOverride?: VotingMode | null;
+  doubleVerdict?: boolean;
+  doubleVotePlayer?: PlayerId | null;
+  strictMajority?: boolean;
+  curfew?: boolean;
+  immune?: PlayerId[];
+  allowedVoters?: PlayerId[] | null;
+  appeal?: boolean;
+  allowAbstain?: boolean;
+  headlineTarget?: PlayerId | null;
+  ghostVote?: boolean;
+  ghostVotes?: Record<PlayerId, PlayerId | null>;
+  bannedVoter?: PlayerId | null;
+  bounty?: boolean;
 }
 
 /** Отложенное решение игрока, без которого игра не идёт дальше. */
@@ -354,6 +389,21 @@ export interface GameState {
   doused?: PlayerId[];
   /** Цели отложенного яда Отравителя. */
   poisoned?: { target: PlayerId; by: PlayerId; round: number }[];
+  /** Модификаторы «Событий города», переносимые на следующую ночь. */
+  nextNightEffects?: {
+    thickFog?: boolean;
+    fullMoon?: boolean;
+    swappedAddresses?: boolean;
+    truceNight?: boolean;
+    volunteer?: PlayerId | null;
+    mercyNight?: boolean;
+  };
+  /** История уже выпадавших событий города (для анти-повторов). */
+  cityEventsHistory?: CityEventId[];
+  /** Данные последней казни (для события «Архив голосования»). */
+  lastExecution?: { target: PlayerId; hadBlackVoter: boolean } | null;
+  /** Флаг внеочередной «Утечки в прессе» следующим утром («Премия за поимку»). */
+  pendingBonusLeak?: boolean;
   /** Полный журнал событий с начала игры. */
   log: GameEvent[];
   result: GameResult | null;
@@ -477,18 +527,33 @@ export interface EventDataMap {
     tally: Record<PlayerId, number>;
     abstained: number;
     outcome: 'condemned' | 'tie' | 'noVotes' | 'abstained';
+    mode?: 'execute' | 'shield';
+    ghostChoice?: PlayerId | null;
   };
   /** Кто за кого голосовал. В режиме secret не виден никому до конца игры. */
   ballotsRevealed: { ballots: Record<PlayerId, PlayerId | null> };
   /** targets: кандидаты переголосования. */
   revoteStarted: NoData;
-  noExecution: { reason: 'noVotes' | 'tie' | 'abstained' };
+  noExecution: { reason: 'noVotes' | 'tie' | 'abstained' | 'amnesty' | 'appeal' };
   /** actors: [Священник], targets: [приговорённый]. Все видят скрытный вид. */
   executionPrevented: { reason: 'blessing' };
   /** actors: [Судья], targets: [приговорённый]. Все видят скрытный вид. */
   voteCancelled: NoData;
   /** targets: [игрок]. Личная победа Шута или Подрывника. */
   personalWin: { role: RoleId };
+  /** Утреннее событие города (видимость: всем). */
+  cityEvent: {
+    eventId: CityEventId;
+    role?: RoleId;
+    roles?: [RoleId, RoleId];
+    count?: number;
+    flag?: boolean;
+    bonus?: boolean;
+  };
+  /** Временный бронежилет выдан игроку (Охрана мэрии / Главная тема выпуска). */
+  shieldGranted: { source: 'mayorShield' | 'headlineShield' };
+  /** Ночью город перепутал адреса двух игроков. */
+  addressesSwapped: NoData;
   // конец
   gameEnded: {
     outcome: Outcome;
@@ -596,6 +661,10 @@ export interface PlayerView {
     teamVotes: Record<PlayerId, PlayerId | null> | null;
     /** Чёрные, уже нажавшие «Принять» за свой текущий голос (только для чёрных). */
     teamConfirmed?: PlayerId[] | null;
+    /** Активные публичные события города этой ночью. */
+    cityEvents?: CityEventId[];
+    /** Только лично добровольцу полиции: у него разовая проверка Комиссара. */
+    isVolunteer?: boolean;
   } | null;
   day: {
     stage: 'vote' | 'revote';
@@ -607,6 +676,21 @@ export interface PlayerView {
     /** Все голоса — только в режиме open. */
     ballots: Record<PlayerId, PlayerId | null> | null;
     canVote: boolean;
+    /** Активное событие города этого дня и его публичные модификаторы. */
+    cityEvent?: CityEventId | null;
+    mode?: 'execute' | 'shield';
+    allowAbstain?: boolean;
+    immune?: PlayerId[];
+    doubleVotePlayer?: PlayerId | null;
+    bannedVoter?: PlayerId | null;
+    juryExcluded?: boolean;
+    isGhostVoter?: boolean;
+    headlineTarget?: PlayerId | null;
+    bounty?: boolean;
+    curfew?: boolean;
+    doubleVerdict?: boolean;
+    strictMajority?: boolean;
+    appeal?: boolean;
   } | null;
   /** Игра ждёт чьего-то решения (чьего именно — не раскрывается). */
   waitingForDecision: boolean;

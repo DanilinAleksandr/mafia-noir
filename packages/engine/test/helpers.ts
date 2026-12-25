@@ -276,6 +276,14 @@ export function allowedToKnow(state: GameState, viewerId: PlayerId | null): Set<
   }
   if (viewer) {
     for (const e of state.log) {
+      if (e.type === 'roleRevealed' && e.visibility.all) {
+        for (const t of e.targets) known.add(t);
+        continue;
+      }
+      if (e.type === 'cityEvent' && e.data.eventId === 'morgueRumors') {
+        for (const t of e.targets) known.add(t);
+        continue;
+      }
       if (e.type !== 'roleLearned') continue;
       const actor = state.players.find((p) => p.id === e.actors[0]);
       const own = e.actors.includes(viewer.id);
@@ -300,10 +308,22 @@ export function findLeaks(state: GameState, viewerId: PlayerId | null): string[]
       leaks.push(`роль/команда ${vp.id} видна зрителю ${viewerId}`);
     }
   }
+  // анонимные газетные события (pressLeak / twoVersions) специально называют роль без владельца
+  const sanitized = {
+    ...view,
+    events: view.events.filter(
+      (e) =>
+        !(
+          e.type === 'cityEvent' &&
+          (e.data.eventId === 'pressLeak' || e.data.eventId === 'twoVersions') &&
+          e.targets.length === 0
+        ),
+    ),
+  };
   // названия ролей, которых зритель знать не должен, не встречаются в представлении нигде
   const knownRoles = new Set(state.players.filter((p) => known.has(p.id)).map((p) => p.role));
   const hiddenRoles = new Set(state.players.filter((p) => !known.has(p.id)).map((p) => p.role));
-  const json = JSON.stringify(view);
+  const json = JSON.stringify(sanitized);
   for (const role of ROLE_IDS) {
     if (hiddenRoles.has(role) && !knownRoles.has(role) && json.includes(`"${role}"`)) {
       leaks.push(`в представлении зрителя ${viewerId} встречается скрытая роль «${role}»`);

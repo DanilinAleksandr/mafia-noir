@@ -1,7 +1,7 @@
 /**
  * День: обсуждение (голоса ещё не принимаются) и голосование.
  */
-import type { PlayerId, Team, ViewPlayer } from '@mafia/engine';
+import { CITY_EVENTS, type PlayerId, type Team, type ViewPlayer } from '@mafia/engine';
 import { type ReactNode, useEffect, useState } from 'react';
 import { PlayerPicker, PlayerRow } from '../../components/players';
 import { IconCheck, IconMute } from '../../components/icons';
@@ -88,9 +88,20 @@ export function DiscussionPanel({ isHost }: { isHost: boolean }) {
   const store = useStore();
   const { game, tags } = useRoomState();
   const view = game!.view;
+  const eventId = view.day?.cityEvent;
   return (
     <div className={cx('space-y-3', isHost && 'pb-16 lg:pb-0')}>
       <DayTitle subtitle={t.game.day.discussionHint} />
+      {eventId ? (
+        <div
+          className="rounded-2xl border border-gold-300/45 bg-gradient-to-b from-[#2c2317]/85 to-black/75 px-3.5 py-2.5 text-center backdrop-blur-sm"
+          data-testid="day-city-event"
+        >
+          <p className="text-[10px] font-bold tracking-[0.24em] text-gold-300/90 uppercase">Событие дня</p>
+          <p className="font-display text-base font-bold text-[#f6e6c1]">{CITY_EVENTS[eventId].name}</p>
+          <p className="mt-0.5 text-xs leading-snug text-[#e8dcc2]/85">{CITY_EVENTS[eventId].description}</p>
+        </div>
+      ) : null}
       {view.you?.alive && view.you.silenced ? (
         <div className="flex items-center gap-3 rounded-2xl border border-wine-400/40 bg-wine-700/30 px-4 py-3 text-sm" data-testid="silenced-me">
           <IconMute size={20} className="shrink-0" /> {t.game.day.silencedYou}
@@ -129,7 +140,12 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
 
   const me = view.you?.id ?? null;
   const revote = day.stage === 'revote';
-  const candidates = (day.candidates ?? view.players.filter((p) => p.alive).map((p) => p.id)).filter((id) => id !== me);
+  const shieldMode = day.mode === 'shield';
+  const immuneSet = new Set(day.immune ?? []);
+  const allowAbstain = day.allowAbstain !== false;
+  const candidates = (day.candidates ?? view.players.filter((p) => p.alive).map((p) => p.id)).filter(
+    (id) => (day.isGhostVoter || id !== me) && !immuneSet.has(id),
+  );
   const voted = Object.fromEntries(day.voted.map((id) => [id, true]));
   const hasVoted = day.myVote !== undefined;
 
@@ -143,7 +159,10 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
   for (const p of view.players) {
     const tag = state.tags[p.id];
     const vn = voteNotes[p.id];
-    if (tag && vn) {
+    const isImmune = immuneSet.has(p.id);
+    if (isImmune) {
+      marks[p.id] = <span className="font-semibold text-gold-300">Иммунитет</span>;
+    } else if (tag && vn) {
       marks[p.id] = (
         <span className="flex flex-col items-center gap-0.5">
           <TagPill tag={tag} />
@@ -168,7 +187,21 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
 
   return (
     <div className="space-y-4">
-      <DayTitle subtitle={revote ? t.game.day.revote : t.game.day.vote} />
+      <DayTitle subtitle={shieldMode ? 'Охрана мэрии' : revote ? t.game.day.revote : t.game.day.vote} />
+      {day.cityEvent ? (
+        <div
+          className="rounded-2xl border border-gold-300/45 bg-gradient-to-b from-[#2c2317]/85 to-black/75 px-3.5 py-2 text-center backdrop-blur-sm"
+          data-testid="day-city-event"
+        >
+          <p className="text-[10px] font-bold tracking-[0.24em] text-gold-300/90 uppercase">Событие дня</p>
+          <p className="font-display text-base font-bold text-[#f6e6c1]">{CITY_EVENTS[day.cityEvent].name}</p>
+        </div>
+      ) : null}
+      {day.isGhostVoter ? (
+        <div className="rounded-2xl border border-gold-400/40 bg-gold-400/10 px-4 py-2.5 text-center text-sm text-gold-100" data-testid="ghost-vote-banner">
+          Голос призраков: выберите кандидата молча (+1 голос на суде).
+        </div>
+      ) : null}
       {revote ? (
         <div className="rounded-2xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm" data-testid="revote">
           {t.game.day.revoteHint}
@@ -208,7 +241,10 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
           </Panel>
         ) : (
           <Panel>
-            <SectionTitle>{t.game.day.votePrompt}</SectionTitle>
+            <SectionTitle>{shieldMode ? 'Кому выдать бронежилет?' : t.game.day.votePrompt}</SectionTitle>
+            {!allowAbstain ? (
+              <p className="mb-2 text-xs font-medium text-gold-200">Сегодня нельзя воздержаться — выберите кандидата.</p>
+            ) : null}
             <PlayerPicker
               players={view.players}
               candidates={candidates}
@@ -219,17 +255,30 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
               me={me}
             />
             <div className="mt-4 flex gap-3">
-              <Button tone="quiet" block disabled={busy} onClick={() => void send(null)}>
-                {t.game.day.abstain}
-              </Button>
-              <Button tone="wine" block disabled={busy || selected.length !== 1} onClick={() => void send(selected[0] ?? null)}>
-                {t.game.day.castVote}
+              {allowAbstain ? (
+                <Button tone="quiet" block disabled={busy} onClick={() => void send(null)}>
+                  {t.game.day.abstain}
+                </Button>
+              ) : null}
+              <Button
+                tone={shieldMode ? 'gold' : 'wine'}
+                block
+                disabled={busy || selected.length !== 1}
+                onClick={() => void send(selected[0] ?? null)}
+              >
+                {shieldMode ? 'Выдать щит' : t.game.day.castVote}
               </Button>
             </div>
           </Panel>
         )
       ) : (
-        <p className="text-center text-sm text-muted">{t.game.day.cannotVote}</p>
+        <p className="text-center text-sm text-muted">
+          {day.juryExcluded
+            ? 'Сегодня вы не в коллегии присяжных — голосование проходит без вас.'
+            : day.bannedVoter === me
+              ? 'У вас подписка о невыезде: сегодня вы лишены права голоса, но можете говорить.'
+              : t.game.day.cannotVote}
+        </p>
       )}
 
       {game.progress ? (

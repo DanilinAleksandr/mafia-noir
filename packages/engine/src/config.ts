@@ -11,6 +11,8 @@ export const DEFAULT_RULES: Rules = {
   jesterWinEndsGame: false,
   announceSaves: true,
   doctorSelfHeal: true,
+  cityEventsChance: 0,
+  disabledCityEvents: [],
 };
 
 /** Минимальное число игроков. */
@@ -23,7 +25,13 @@ export const CIVILIANS_SHARE_FROM_PLAYERS = 8;
 /** Заполняет пропуски в конфиге значениями по умолчанию. Результат — обычный JSON. */
 export function resolveConfig(input: GameConfigInput = {}): GameConfig {
   return {
-    rules: { ...DEFAULT_RULES, ...(input.rules ?? {}) },
+    rules: {
+      ...DEFAULT_RULES,
+      ...(input.rules ?? {}),
+      disabledCityEvents: input.rules?.disabledCityEvents
+        ? [...input.rules.disabledCityEvents]
+        : [...DEFAULT_RULES.disabledCityEvents],
+    },
     composition: {
       roles: { ...(input.composition?.roles ?? {}) },
       quotas: { ...(input.composition?.quotas ?? {}) },
