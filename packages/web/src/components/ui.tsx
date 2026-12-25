@@ -277,11 +277,11 @@ export function Spinner({ className }: { className?: string }) {
 export function Progress({ done, total, label }: { done: number; total: number; label: string }) {
   const share = total > 0 ? Math.min(1, done / total) : 0;
   return (
-    <div>
-      <div className="mb-1.5 flex justify-between text-xs text-muted">
+    <div className="rounded-2xl border border-white/8 bg-black/50 px-3.5 py-2.5 backdrop-blur-sm">
+      <div className="mb-1.5 flex justify-between text-xs text-paper/85">
         <span>{label}</span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+      <div className="h-1.5 overflow-hidden rounded-full bg-white/12">
         <motion.div
           className="h-full rounded-full bg-phase-accent"
           initial={false}
