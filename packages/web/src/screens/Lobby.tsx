@@ -52,7 +52,7 @@ export function Lobby() {
   };
 
   return (
-    <Screen wide className="safe-top pb-40 lg:pb-12">
+    <Screen wide className="safe-top pb-52 lg:pb-12">
       <header className="relative flex items-center justify-between pt-2">
         <IconButton label={t.connection.home} onClick={() => navigate('/')}>
           <IconDoor className="rotate-180" />
@@ -81,7 +81,9 @@ export function Lobby() {
           <section className="mt-2 text-center lg:mt-0 lg:rounded-xl lg:border lg:border-gold-400/22 lg:bg-[#110f14]/82 lg:p-5">
             <p className="flex items-center justify-center gap-2 text-xs tracking-[0.22em] text-muted uppercase">
               <span className="hairline w-6" aria-hidden />
+              <span className="text-[10px] text-gold-300/75" aria-hidden>◇</span>
               {t.lobby.code}
+              <span className="text-[10px] text-gold-300/75" aria-hidden>◇</span>
               <span className="hairline w-6" aria-hidden />
             </p>
             <p data-testid="room-code" className="gold-text font-display text-[52px] leading-tight font-bold tracking-[0.16em] drop-shadow-[0_4px_14px_rgba(0,0,0,0.9)] lining-nums tabular-nums">
@@ -196,34 +198,33 @@ export function Lobby() {
 
           {isHost && narrator ? <p className="mt-4 text-center text-sm text-gold-200/80">{t.lobby.narratorNote}</p> : null}
 
-          {room.startIssues.length > 0 || room.startWarnings.length > 0 ? (
-            <div className="mt-4 space-y-2 text-sm" data-testid="start-issues">
-              {room.startIssues.length > 0 ? (
-                <div className="rounded-2xl border border-danger/30 bg-danger/8 p-3">
-                  <p className="mb-1 font-semibold text-danger">{t.lobby.cannotStart}</p>
-                  <ul className="list-disc space-y-0.5 pl-5 text-paper/85">
-                    {room.startIssues.map((issue) => (
-                      <li key={issue}>{issue}</li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-              {room.startWarnings.length > 0 ? (
-                <div className="rounded-2xl border border-warn/30 bg-warn/8 p-3">
-                  <p className="mb-1 font-semibold text-warn">{t.lobby.warnings}</p>
-                  <ul className="list-disc space-y-0.5 pl-5 text-paper/80">
-                    {room.startWarnings.map((w) => (
-                      <li key={w}>{w}</li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
           {/* одна панель действий: фиксированная снизу на телефоне, встроенная справа на ПК */}
-          <footer className="safe-bottom fixed inset-x-0 bottom-0 z-10 bg-gradient-to-t from-ink via-ink/95 to-transparent px-4 pt-8 lg:static lg:mt-5 lg:bg-none lg:p-0">
+          <footer className="safe-bottom fixed inset-x-0 bottom-0 z-10 bg-gradient-to-t from-ink via-ink/96 to-transparent px-4 pt-6 lg:static lg:mt-5 lg:bg-none lg:p-0">
             <div className="mx-auto max-w-md space-y-2 lg:max-w-none">
+              {room.startIssues.length > 0 || room.startWarnings.length > 0 ? (
+                <div className="max-h-28 space-y-1.5 overflow-y-auto text-xs leading-snug lg:max-h-none lg:text-sm" data-testid="start-issues">
+                  {room.startIssues.length > 0 ? (
+                    <div className="rounded-xl border border-danger/35 bg-[#1e0a0e]/92 px-3 py-2 backdrop-blur-sm lg:p-3">
+                      <p className="mb-0.5 font-semibold text-danger">{t.lobby.cannotStart}</p>
+                      <ul className="list-disc space-y-0.5 pl-4 text-paper/85">
+                        {room.startIssues.map((issue) => (
+                          <li key={issue}>{issue}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  {room.startWarnings.length > 0 ? (
+                    <div className="rounded-xl border border-warn/35 bg-[#1f160a]/92 px-3 py-2 backdrop-blur-sm lg:p-3">
+                      <p className="mb-0.5 font-semibold text-warn">{t.lobby.warnings}</p>
+                      <ul className="list-disc space-y-0.5 pl-4 text-paper/80">
+                        {room.startWarnings.map((w) => (
+                          <li key={w}>{w}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
               {isHost ? (
                 <Button block size="lg" disabled={room.startIssues.length > 0} onClick={() => void store.start()}>
                   {t.lobby.start}

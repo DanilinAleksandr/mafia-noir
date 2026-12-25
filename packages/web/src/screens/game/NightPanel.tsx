@@ -14,7 +14,7 @@ import { useState } from 'react';
 import { RoleCard } from '../../components/RoleCard';
 import { IconCheck } from '../../components/icons';
 import { PlayerPicker } from '../../components/players';
-import { Button, Panel, Progress, SectionTitle, Segmented, cx } from '../../components/ui';
+import { Button, CenteredTitle, Panel, Progress, SectionTitle, Segmented, cx } from '../../components/ui';
 import { roleName, t } from '../../i18n';
 import { useRoomState, useStore } from '../../store/context';
 import { TEAM_PALETTE } from '../../theme/tokens';
@@ -92,8 +92,7 @@ function RoleHeader() {
   const palette = TEAM_PALETTE[you.team];
   return (
     <div
-      className="flex items-center gap-3 rounded-xl border bg-[#110f14]/85 px-3 py-2.5 backdrop-blur-md"
-      style={{ borderColor: `${palette.trim}55` }}
+      className="flex items-center gap-3 rounded-xl border border-gold-400/35 bg-[#121014]/88 px-3 py-2.5 backdrop-blur-md"
       data-testid="night-role-header"
     >
       <div className="shrink-0">
@@ -305,7 +304,7 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
         <div className="mt-3 flex flex-col gap-2">
           {myConfirmed ? (
             <div
-              className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-emerald-400/50 bg-emerald-400/15 px-4 text-sm font-semibold text-emerald-200"
+              className="flex h-12 items-center justify-center gap-2 rounded-xl border border-emerald-400/50 bg-emerald-400/15 px-4 text-sm font-semibold text-emerald-200"
               data-testid="mafia-accepted"
             >
               <IconCheck size={16} /> Вы приняли (ждём остальных)
@@ -480,7 +479,11 @@ function AbilityCard({
   return (
     <Panel>
       <div data-testid={side ? 'side-ability' : 'night-move'}>
-        <SectionTitle>{side ? `Способность: ${abilityText.label}` : abilityText.label}</SectionTitle>
+        {side ? (
+          <SectionTitle>{`Способность: ${abilityText.label}`}</SectionTitle>
+        ) : (
+          <CenteredTitle>{abilityText.label}</CenteredTitle>
+        )}
         {switcher}
         <p className="mb-3 text-[13.5px] leading-snug text-paper/90">
           {abilityText.prompt}
@@ -542,7 +545,7 @@ function PassiveCard() {
   return (
     <Panel>
       <div data-testid="night-passive" className="space-y-3 text-center">
-        <SectionTitle>Ночного действия нет</SectionTitle>
+        <CenteredTitle>Ночного действия нет</CenteredTitle>
         <p className="text-[14px] leading-snug text-paper/85">
           Ваш выбор этой ночью ни на что не повлияет. Нажмите кнопку ниже, чтобы перейти к утру.
         </p>

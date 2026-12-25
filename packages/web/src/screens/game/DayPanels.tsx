@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { NewspaperCard } from '../../components/NewspaperCard';
 import { PlayerPicker, PlayerRow } from '../../components/players';
 import { IconCheck, IconMute } from '../../components/icons';
-import { Button, Panel, Progress, SectionTitle, cx } from '../../components/ui';
+import { Button, CenteredTitle, Panel, Progress, SectionTitle, cx } from '../../components/ui';
 import { roleName, t } from '../../i18n';
 import { describeCityEvent } from '../../lib/describe';
 import { segment } from '../../presenter/digest';
@@ -64,7 +64,7 @@ function InlineTagEditor({
   };
 
   return (
-    <div className="space-y-2 rounded-xl border border-white/10 bg-black/45 p-2.5" data-testid="tag-editor">
+    <div className="space-y-2 rounded-xl border border-gold-400/24 bg-[#110e10]/85 p-2.5" data-testid="tag-editor">
       <div className="flex flex-wrap items-center gap-1.5">
         {TEAM_ORDER.map((team) => {
           const selected = activeTeam === team;
@@ -132,7 +132,7 @@ function DayTitle({ subtitle }: { subtitle: string }) {
   const { game } = useRoomState();
   return (
     <div className="pt-1 pb-2 text-center">
-      <h2 className="font-display text-3xl">{t.game.day.title(game!.view.round)}</h2>
+      <h2 className="gold-text font-display text-3xl font-bold">{t.game.day.title(game!.view.round)}</h2>
       <p className="font-display text-muted italic">{subtitle}</p>
     </div>
   );
@@ -426,13 +426,7 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
           </Panel>
         ) : (
           <Panel>
-            <h2 className="mb-3 flex items-center justify-center gap-2 text-center text-xs font-bold tracking-[0.2em] text-gold-300/95 uppercase">
-              <span className="h-px flex-1 bg-gradient-to-r from-transparent to-gold-400/45" aria-hidden />
-              <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
-              <span className="shrink-0">{shieldMode ? 'Кому выдать бронежилет?' : t.game.day.votePrompt}</span>
-              <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
-              <span className="h-px flex-1 bg-gradient-to-l from-transparent to-gold-400/45" aria-hidden />
-            </h2>
+            <CenteredTitle>{shieldMode ? 'Кому выдать бронежилет?' : t.game.day.votePrompt}</CenteredTitle>
             {!allowAbstain ? (
               <p className="mb-2 text-xs font-medium text-gold-200">Сегодня нельзя воздержаться — выберите кандидата.</p>
             ) : null}

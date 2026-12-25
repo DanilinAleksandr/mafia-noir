@@ -502,7 +502,13 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
       />
 
       <header className="dk-title safe-top fixed inset-x-0 top-0 pt-2 text-center">
-        <p className="text-[11px] font-bold tracking-[0.4em] text-gold-300/85 uppercase">{t.game.yourRole}</p>
+        <p className="mx-auto flex max-w-[260px] items-center justify-center gap-2 text-[11px] font-bold tracking-[0.3em] text-gold-300/90 uppercase">
+          <span className="h-px flex-1 bg-gradient-to-r from-transparent to-gold-400/50" aria-hidden />
+          <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
+          <span className="shrink-0">{t.game.yourRole}</span>
+          <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
+          <span className="h-px flex-1 bg-gradient-to-l from-transparent to-gold-400/50" aria-hidden />
+        </p>
         <p className="dk-subtitle mt-16 font-display text-xl text-paper/90 italic">Ваша карта на столе</p>
       </header>
 

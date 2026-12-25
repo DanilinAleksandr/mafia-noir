@@ -12,7 +12,7 @@ import { RoleCard, CardBack } from '../components/RoleCard';
 import { TableBackdropOwnedContext } from '../components/TableStage';
 import { Avatar } from '../components/players';
 import { IconEye, IconLock, IconSun } from '../components/icons';
-import { Button, Ornament, cx } from '../components/ui';
+import { Button, CenteredTitle, Ornament, cx } from '../components/ui';
 import { TONE_CLASS } from '../components/Journal';
 import { roleName, t } from '../i18n';
 import { type NameOf, describeBeat, describeCityEvent } from '../lib/describe';
@@ -231,15 +231,9 @@ function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteR
       animate="show"
       className="panel p-4"
     >
-      <p className="mb-3 flex items-center justify-center gap-2 text-center text-[11px] font-bold tracking-[0.2em] text-gold-300 uppercase">
-        <span className="h-px flex-1 bg-gradient-to-r from-transparent to-gold-400/45" aria-hidden />
-        <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
-        <span className="shrink-0">
-          {beat.mode === 'shield' ? 'Охрана мэрии · Бронежилет' : beat.stage === 'revote' ? t.game.day.revote : t.game.evening.tally}
-        </span>
-        <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
-        <span className="h-px flex-1 bg-gradient-to-l from-transparent to-gold-400/45" aria-hidden />
-      </p>
+      <CenteredTitle>
+        {beat.mode === 'shield' ? 'Охрана мэрии · Бронежилет' : beat.stage === 'revote' ? t.game.day.revote : t.game.evening.tally}
+      </CenteredTitle>
       {entries.length > 0 ? (
         <div className="grid grid-cols-2 gap-2.5">
           {entries.map(([id, n], i) => {

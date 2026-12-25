@@ -150,8 +150,8 @@ export function SettingsSheet({ open, onClose, editable }: { open: boolean; onCl
                     if (!unavailable) change({ display: mode });
                   }}
                   className={cx(
-                    'w-full rounded-2xl border p-3 text-left transition disabled:cursor-default',
-                    draft.display === mode ? 'border-gold-400/70 bg-gold-400/10' : 'border-white/8 bg-black/20',
+                    'w-full rounded-xl border p-3 text-left transition disabled:cursor-default',
+                    draft.display === mode ? 'border-gold-400/70 bg-gold-400/10' : 'border-gold-400/18 bg-black/25',
                     unavailable && 'opacity-55',
                   )}
                 >
@@ -237,7 +237,7 @@ function PacingSection({
       title={`Темп и убийцы (на ${t.common.players(n)})`}
       hint="Ограничивает, сколько разных убийц одновременно попадает в партию, чтобы игра не кончалась за 1–2 ночи."
     >
-      <div className="mb-3 rounded-2xl border border-gold-400/25 bg-gold-400/6 px-3.5 py-2.5 text-xs leading-snug text-paper/90">
+      <div className="mb-3 rounded-xl border border-gold-400/25 bg-gold-400/6 px-3.5 py-2.5 text-xs leading-snug text-paper/90">
         <p className="font-semibold text-gold-200">
           Чёрных по умолчанию: {blackCount} · Убийц за ночь: {budget ? `до ${budget.permanent}` : 'без лимита'}
         </p>
@@ -326,8 +326,8 @@ function PresetsSection({ settings, onApply }: { settings: RoomSettings; onApply
             aria-pressed={sameRoles(set, settings)}
             onClick={() => onApply(patchFromSet(set))}
             className={cx(
-              'rounded-2xl border p-3 text-left transition hover:border-gold-400/50 active:scale-[0.98]',
-              sameRoles(set, settings) ? 'border-gold-400/70 bg-gold-400/10' : 'border-white/10 bg-black/25',
+              'rounded-xl border p-3 text-left transition hover:border-gold-400/50 active:scale-[0.98]',
+              sameRoles(set, settings) ? 'border-gold-400/70 bg-gold-400/10' : 'border-gold-400/18 bg-black/25',
             )}
           >
             <span className="block font-display text-[17px]">{set.name}</span>
@@ -369,7 +369,7 @@ function PresetsSection({ settings, onApply }: { settings: RoomSettings; onApply
           placeholder={t.settings.saveName}
           aria-label={t.settings.saveName}
           onChange={(e) => setName(e.target.value)}
-          className="h-12 min-w-0 flex-1 rounded-2xl border border-white/10 bg-black/35 px-4 text-base outline-none placeholder:text-faint focus:border-gold-400/70"
+          className="h-12 min-w-0 flex-1 rounded-xl border border-gold-400/18 bg-black/35 px-4 text-base outline-none placeholder:text-faint focus:border-gold-400/70"
         />
         <Button tone="ghost" onClick={save} disabled={!name.trim()}>
           {t.settings.saveCurrent}
@@ -509,13 +509,13 @@ function RolesSection({
       {needle ? (
         matched.length > 0 ? (
           <ul
-            className="divide-y divide-white/6 rounded-2xl border border-white/8 bg-black/20 px-3"
+            className="divide-y divide-white/6 rounded-xl border border-gold-400/18 bg-black/25 px-3"
             data-testid="roles-search-results"
           >
             {matched.map(renderRoleItem)}
           </ul>
         ) : (
-          <p className="rounded-2xl border border-white/8 bg-black/20 px-3.5 py-3 text-center text-xs text-muted">
+          <p className="rounded-xl border border-gold-400/18 bg-black/25 px-3.5 py-3 text-center text-xs text-muted">
             Роль не найдена
           </p>
         )
@@ -526,7 +526,7 @@ function RolesSection({
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
             data-testid="roles-toggle-list"
-            className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-left text-sm font-medium text-paper hover:border-gold-400/40"
+            className="flex w-full items-center justify-between rounded-xl border border-gold-400/18 bg-black/25 px-3.5 py-2.5 text-left text-sm font-medium text-paper hover:border-gold-400/40"
           >
             <span>Список ролей ({enabledCount}/{ROLE_LIST.length})</span>
             <span className="text-xs text-gold-300">{open ? 'Свернуть' : 'Открыть'}</span>
@@ -540,7 +540,7 @@ function RolesSection({
                 return (
                   <div key={category}>
                     <h4 className="mb-1 text-xs text-muted">{t.categories[category]}</h4>
-                    <ul className="divide-y divide-white/6 rounded-2xl border border-white/8 bg-black/20 px-3">
+                    <ul className="divide-y divide-white/6 rounded-xl border border-gold-400/18 bg-black/25 px-3">
                       {roles.map(renderRoleItem)}
                     </ul>
                   </div>
@@ -590,7 +590,7 @@ function QuotasSection({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         data-testid="quotas-toggle-list"
-        className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-left text-sm font-medium text-paper hover:border-gold-400/40"
+        className="flex w-full items-center justify-between rounded-xl border border-gold-400/18 bg-black/25 px-3.5 py-2.5 text-left text-sm font-medium text-paper hover:border-gold-400/40"
       >
         <span>{customCount > 0 ? `Изменено квот: ${customCount}` : 'Все квоты · Авто'}</span>
         <span className="text-xs text-gold-300">{open ? 'Свернуть' : 'Открыть'}</span>
@@ -602,7 +602,7 @@ function QuotasSection({
           const quota = quotas[key];
           const mode = quotaMode(quota);
           return (
-            <li key={key} className="rounded-2xl border border-white/8 bg-black/20 p-3">
+            <li key={key} className="rounded-xl border border-gold-400/18 bg-black/25 p-3">
               <div className="mb-2 text-sm font-semibold">{t.categories[key]}</div>
               <Segmented<QuotaMode>
                 label={t.categories[key]}
@@ -654,7 +654,7 @@ function QuotasSection({
             </li>
           );
         })}
-        <li className="rounded-2xl border border-white/8 bg-black/20 p-3">
+        <li className="rounded-xl border border-gold-400/18 bg-black/25 p-3">
           <div className="mb-1 text-sm font-semibold">{t.settings.civilianShare}</div>
           <p className="mb-2 text-xs text-muted">{t.settings.civilianShareHint}</p>
           <div className="flex items-center justify-between gap-2">
@@ -728,7 +728,7 @@ function ManualSection({
           <p className={cx('mt-1 mb-2 text-sm', preset.length === playerCount ? 'text-ok' : 'text-warn')}>
             {t.settings.manualSum(preset.length, playerCount)}
           </p>
-          <ul className="divide-y divide-white/6 rounded-2xl border border-white/8 bg-black/20 px-3">
+          <ul className="divide-y divide-white/6 rounded-xl border border-gold-400/18 bg-black/25 px-3">
             {ROLE_LIST.map((r) => (
               <li key={r.id} className="flex items-center justify-between gap-2 py-1.5 text-sm">
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -854,7 +854,7 @@ function CityEventsSection({
       title={`События города · ${chance === 0 ? 'выкл' : `${chance}%`}`}
       hint="Случайное газетное событие, которое может произойти утром и поменять правила дня или ночи."
     >
-      <div className="rounded-2xl border border-gold-400/25 bg-black/25 p-3.5">
+      <div className="rounded-xl border border-gold-400/25 bg-black/25 p-3.5">
         <div className="mb-2 flex items-center justify-between text-sm">
           <span className="text-muted">Вероятность каждое утро</span>
           <span className="font-semibold text-gold-200 tabular-nums" data-testid="city-events-chance">
@@ -916,7 +916,7 @@ function CityEventsSection({
           type="button"
           onClick={() => setListOpen((v) => !v)}
           data-testid="city-events-toggle-list"
-          className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-left text-sm font-medium text-paper hover:border-gold-400/40"
+          className="flex w-full items-center justify-between rounded-xl border border-gold-400/18 bg-black/25 px-3.5 py-2.5 text-left text-sm font-medium text-paper hover:border-gold-400/40"
         >
           <span>Список событий ({enabledCount}/{CITY_EVENT_LIST.length})</span>
           <span className="text-xs text-gold-300">{listOpen ? 'Свернуть' : 'Открыть'}</span>
@@ -944,7 +944,7 @@ function CityEventsSection({
                 </Button>
               </div>
             ) : null}
-            <ul className="max-h-96 divide-y divide-white/6 overflow-y-auto rounded-2xl border border-white/8 bg-black/20 px-3" data-testid="city-events-list">
+            <ul className="max-h-96 divide-y divide-white/6 overflow-y-auto rounded-xl border border-gold-400/18 bg-black/25 px-3" data-testid="city-events-list">
               {CITY_EVENT_LIST.map((ev) => {
                 const isOpen = expanded === ev.id;
                 const enabled = !disabled.has(ev.id);
@@ -970,14 +970,23 @@ function CityEventsSection({
                         onClick={() => toggleEvent(ev.id, !enabled)}
                         className={cx(
                           'relative h-6 w-10 shrink-0 rounded-full border transition disabled:opacity-50',
-                          enabled ? 'border-gold-400/70 bg-gold-500/80' : 'border-white/15 bg-white/8',
+                          enabled
+                            ? 'border-[#f4e4b8]/75 bg-gradient-to-r from-[#a88240] via-[#d7ba74] to-[#e9d59f] shadow-[inset_0_1px_2px_rgba(74,48,12,0.45),0_0_12px_-4px_rgba(212,173,79,0.5)]'
+                            : 'border-white/16 bg-white/8 shadow-[inset_0_1px_2px_rgba(0,0,0,0.65)]',
                         )}
                       >
                         <span
                           className={cx(
-                            'absolute top-0.5 h-[18px] w-[18px] rounded-full shadow transition-all',
-                            enabled ? 'left-[18px] bg-ink' : 'left-0.5 bg-muted',
+                            'absolute top-0.5 h-[18px] w-[18px] rounded-full transition-all',
+                            enabled
+                              ? 'left-[18px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.85),0_2px_4px_rgba(0,0,0,0.6)]'
+                              : 'left-0.5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.22),0_1px_3px_rgba(0,0,0,0.6)]',
                           )}
+                          style={
+                            enabled
+                              ? { background: 'radial-gradient(circle at 35% 30%, #fffaf0 0%, #f1dfb2 55%, #b8914a 100%)' }
+                              : { background: 'radial-gradient(circle at 35% 30%, #8e8579 0%, #5c554c 65%, #3d3833 100%)' }
+                          }
                         />
                       </button>
                     </div>
@@ -1015,7 +1024,7 @@ function TimersSection({
           const value = timers[key] ?? null;
           const index = Math.max(0, TIMER_STEPS.findIndex((s) => s === value));
           return (
-            <li key={key} className="flex items-center justify-between rounded-2xl border border-white/8 bg-black/20 px-3 py-2">
+            <li key={key} className="flex items-center justify-between rounded-xl border border-gold-400/18 bg-black/25 px-3 py-2">
               <span className="text-sm">{t.settings.timerNames[key]}</span>
               <Stepper
                 label={t.settings.timerNames[key]}

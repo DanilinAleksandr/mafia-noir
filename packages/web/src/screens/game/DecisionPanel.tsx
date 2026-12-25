@@ -106,9 +106,9 @@ function TargetDecision({ kind, options }: { kind: 'hunterShot' | 'bomberBlast';
   };
 
   return (
-    <Panel className="mt-2 border-wine-300/45">
+    <Panel className="mt-2 border-wine-300/55 bg-gradient-to-b from-[#2b1016]/92 to-[#120b0e]/95">
       <div data-testid="decision">
-        <h2 className="font-display text-2xl font-bold text-paper">{hunter ? t.game.decision.hunterTitle : t.game.decision.bomberTitle}</h2>
+        <h2 className="gold-text font-display text-2xl font-bold">{hunter ? t.game.decision.hunterTitle : t.game.decision.bomberTitle}</h2>
         <p className="mt-1 mb-4 text-[15px] text-paper/85">{hunter ? t.game.decision.hunterText : t.game.decision.bomberText}</p>
         <PlayerPicker players={view.players} candidates={options} selected={selected} max={1} onChange={setSelected} />
         <div className="mt-4 flex gap-3">
