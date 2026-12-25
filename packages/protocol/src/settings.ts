@@ -3,7 +3,7 @@
  */
 import { CITY_EVENT_IDS, DEFAULT_RULES, ROLE_IDS, isCityEventId, isRoleId } from '@mafia/engine';
 import type { Quota, QuotaKey, RoleId, RoleSetting, Rules } from '@mafia/engine';
-import type { DisplayMode, HostMode, RoomSettings, SettingsPatch, TimerSettings } from './messages';
+import type { DisplayMode, HostMode, RoomSettings, SettingsPatch, TableThemeId, TableThemeSetting, TimerSettings } from './messages';
 
 export const LIMITS = {
   /** Максимальный размер входящего сообщения, символов. */
@@ -23,6 +23,8 @@ export const LIMITS = {
 
 export const HOST_MODES: readonly HostMode[] = ['player', 'narrator'];
 export const DISPLAY_MODES: readonly DisplayMode[] = ['stealth', 'open', 'cinema'];
+export const TABLE_THEME_IDS: readonly TableThemeId[] = ['granite', 'casino', 'marble', 'mahogany'];
+export const TABLE_THEME_SETTINGS: readonly TableThemeSetting[] = ['auto', ...TABLE_THEME_IDS];
 export const QUOTA_KEYS: readonly QuotaKey[] = [
   'red',
   'redInfo',
@@ -71,7 +73,8 @@ export function defaultRoomSettings(hostMode: HostMode = 'player'): RoomSettings
   return {
     hostMode,
     display: 'stealth',
-    timers: { night: null, discussion: 15, day: null, decision: null },
+    tableTheme: 'auto',
+    timers: { night: null, discussion: 60, day: null, decision: null },
     rules: { ...DEFAULT_ROOM_RULES },
     composition: {
       roles: {},
@@ -102,7 +105,7 @@ export function checkSettingsPatch(input: unknown): Checked<SettingsPatch> {
   const patch: SettingsPatch = {};
 
   for (const key of Object.keys(input)) {
-    if (!['hostMode', 'display', 'timers', 'rules', 'composition'].includes(key)) {
+    if (!['hostMode', 'display', 'tableTheme', 'timers', 'rules', 'composition'].includes(key)) {
       return fail(`Неизвестная настройка: ${key}`);
     }
   }
@@ -114,6 +117,12 @@ export function checkSettingsPatch(input: unknown): Checked<SettingsPatch> {
   if (input.display !== undefined) {
     if (!DISPLAY_MODES.includes(input.display as DisplayMode)) return fail('Неизвестный режим показа событий');
     patch.display = input.display as DisplayMode;
+  }
+  if (input.tableTheme !== undefined) {
+    if (!TABLE_THEME_SETTINGS.includes(input.tableTheme as TableThemeSetting)) {
+      return fail('Неизвестная локация стола');
+    }
+    patch.tableTheme = input.tableTheme as TableThemeSetting;
   }
 
   if (input.timers !== undefined) {
@@ -267,6 +276,7 @@ export function applySettingsPatch(settings: RoomSettings, patch: SettingsPatch)
   return {
     hostMode: patch.hostMode ?? settings.hostMode,
     display: patch.display ?? settings.display,
+    tableTheme: patch.tableTheme ?? settings.tableTheme ?? 'auto',
     timers: { ...settings.timers, ...(patch.timers ?? {}) },
     rules: {
       ...settings.rules,

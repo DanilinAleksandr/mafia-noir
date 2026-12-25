@@ -33,6 +33,7 @@ import {
   ERROR_MESSAGES,
   LIMITS,
   PROTOCOL_VERSION,
+  TABLE_THEME_IDS,
   applySettingsPatch,
   defaultRoomSettings,
   engineErrorCode,
@@ -51,6 +52,8 @@ import type {
   RoomInfoResponse,
   RoomSnapshot,
   ServerMessage,
+  TableThemeId,
+  TableThemeSetting,
 } from '@mafia/protocol';
 import { type PasswordHash, hashPassword, hashToken, newSeed, newToken, verifyPassword } from './crypto';
 import { compositionOf, personalScenes, stageOf } from './game-view';
@@ -59,6 +62,18 @@ import { LIMITS_SERVER, ROOM_STATE_VERSION, type Member, type RoomState, type So
 export interface Env {
   ROOM: DurableObjectNamespace<Room>;
   GATE: DurableObjectNamespace<import('./gate').Gate>;
+}
+
+function pickTableTheme(
+  setting: TableThemeSetting | undefined,
+  previous: TableThemeId | undefined,
+): TableThemeId {
+  if (setting && setting !== 'auto' && TABLE_THEME_IDS.includes(setting)) return setting;
+  const withoutPrev = TABLE_THEME_IDS.filter((id) => id !== previous);
+  const pool = withoutPrev.length > 0 ? withoutPrev : TABLE_THEME_IDS;
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return pool[buf[0]! % pool.length] ?? 'granite';
 }
 
 /** Ошибка, которую нужно вернуть клиенту как есть. */
@@ -607,6 +622,7 @@ export class Room extends DurableObject<Env> {
     }
     room.stage = 'game';
     room.players = players.map((m) => m.id);
+    room.tableTheme = pickTableTheme(room.settings.tableTheme, room.tableTheme);
     room.game = created.state;
     room.sync = null;
     room.discussion = false;
@@ -820,6 +836,7 @@ export class Room extends DurableObject<Env> {
         startIssues = check.errors.map((e) => e.message);
       }
     }
+    const baseSettings = { ...room.settings, tableTheme: room.settings.tableTheme ?? 'auto' };
     return {
       rev: room.rev,
       code: room.code,
@@ -827,8 +844,8 @@ export class Room extends DurableObject<Env> {
       hostId: room.hostId,
       members,
       settings: presetHidden
-        ? { ...room.settings, composition: { ...room.settings.composition, preset: null } }
-        : room.settings,
+        ? { ...baseSettings, composition: { ...baseSettings.composition, preset: null } }
+        : baseSettings,
       presetHidden,
       startIssues,
       // предупреждения называют роли состава — вместе со скрытым составом скрываются и они
@@ -864,6 +881,7 @@ export class Room extends DurableObject<Env> {
       deadline: room.sync && (stage === 'morning' || stage === 'evening') ? room.sync.deadline : room.stageDeadline,
       serverTime: this.now(),
       display: room.settings.display,
+      tableTheme: room.tableTheme ?? 'granite',
       composition: room.settings.display === 'stealth' ? null : compositionOf(game),
       progress,
     };

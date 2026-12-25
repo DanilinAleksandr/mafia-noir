@@ -8,14 +8,14 @@
 import { CITY_EVENT_LIST, ROLES, ROLE_LIST, categoryOf, defaultBlackCount, effectiveKillerBudget, teamOf } from '@mafia/engine';
 import type { Category, CityEventId, Quota, QuotaKey, RoleId, Rules } from '@mafia/engine';
 import { LIMITS, QUOTA_KEYS, applySettingsPatch, defaultRoomSettings } from '@mafia/protocol';
-import type { DisplayMode, HostMode, RoomSettings, RoomSnapshot, SettingsPatch, TimerSettings } from '@mafia/protocol';
+import type { DisplayMode, HostMode, RoomSettings, RoomSnapshot, SettingsPatch, TableThemeSetting, TimerSettings } from '@mafia/protocol';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { TableThemeGrid } from '../../components/PrefsSheet';
 import { RoleCard } from '../../components/RoleCard';
+import { tableThemeLabel } from '../../components/tableThemes';
 import { IconX } from '../../components/icons';
 import { Button, Segmented, Sheet, Stepper, Toggle, cx } from '../../components/ui';
 import { t } from '../../i18n';
-import { setPrefs, usePrefs } from '../../settings/prefs';
 import { useRoomState, useStore } from '../../store/context';
 import { TEAM_CLASS } from '../../theme/tokens';
 import { BUILT_IN_SETS, type RoleSet, loadSavedSets, patchFromSet, saveSets, setFromSettings } from './presets';
@@ -172,7 +172,11 @@ export function SettingsSheet({ open, onClose, editable }: { open: boolean; onCl
         <RulesSection rules={draft.rules} editable={editable} onChange={(rules) => change({ rules })} />
         <CityEventsSection rules={draft.rules} editable={editable} onChange={(rules) => change({ rules })} />
         <TimersSection timers={draft.timers} editable={editable} onChange={(timers) => change({ timers })} />
-        <TableThemeSection />
+        <TableThemeSection
+          value={draft.tableTheme ?? 'auto'}
+          editable={editable}
+          onChange={(tableTheme) => change({ tableTheme })}
+        />
       </div>
     </Sheet>
   );
@@ -916,11 +920,18 @@ function TimersSection({
   );
 }
 
-function TableThemeSection() {
-  const prefs = usePrefs();
+function TableThemeSection({
+  value,
+  editable,
+  onChange,
+}: {
+  value: TableThemeSetting;
+  editable: boolean;
+  onChange: (next: TableThemeSetting) => void;
+}) {
   return (
-    <Section title="Локация стола" hint="Личная настройка этого устройства (не зависит от хоста).">
-      <TableThemeGrid value={prefs.tableTheme} onChange={(tableTheme) => setPrefs({ tableTheme })} />
+    <Section title="Локация стола" hint="Единая локация стола для всех игроков (при «Случайная» выбирается одна на всех и меняется каждую партию).">
+      <TableThemeGrid value={value} disabled={!editable} onChange={onChange} />
     </Section>
   );
 }
@@ -961,6 +972,9 @@ export function SettingsSummary({ room }: { room: RoomSnapshot }) {
           <span className="text-paper">
             {(s.rules.cityEventsChance ?? 0) === 0 ? 'выкл' : `${s.rules.cityEventsChance}%`}
           </span>
+        </span>
+        <span>
+          Стол: <span className="text-paper">{tableThemeLabel(s.tableTheme)}</span>
         </span>
       </div>
       {room.presetHidden ? (

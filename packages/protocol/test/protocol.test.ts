@@ -143,11 +143,12 @@ describe('Имена, чат, создание комнаты', () => {
 });
 
 describe('Настройки комнаты', () => {
-  it('по умолчанию: скрытный режим, обсуждение 15 с, правила комнаты по умолчанию', () => {
+  it('по умолчанию: скрытный режим, случайный стол, обсуждение 60 с, правила комнаты по умолчанию', () => {
     expect(defaultRoomSettings()).toEqual({
       hostMode: 'player',
       display: 'stealth',
-      timers: { night: null, discussion: 15, day: null, decision: null },
+      tableTheme: 'auto',
+      timers: { night: null, discussion: 60, day: null, decision: null },
       rules: DEFAULT_ROOM_RULES,
       composition: {
         roles: {},
@@ -166,6 +167,7 @@ describe('Настройки комнаты', () => {
     const snapshot = JSON.stringify(before);
     const checked = checkSettingsPatch({
       display: 'open',
+      tableTheme: 'marble',
       timers: { day: 120 },
       rules: { votingMode: 'open' },
       composition: { roles: { maniac: { enabled: false }, doctor: { max: 2 } }, preset: ['mafia', 'civilian'] },
@@ -175,7 +177,8 @@ describe('Настройки комнаты', () => {
     expect(JSON.stringify(before)).toBe(snapshot);
     expect(after).toMatchObject({
       display: 'open',
-      timers: { night: null, discussion: 15, day: 120, decision: null },
+      tableTheme: 'marble',
+      timers: { night: null, discussion: 60, day: 120, decision: null },
       composition: { roles: { maniac: { enabled: false }, doctor: { max: 2 } }, quotas: {}, preset: ['mafia', 'civilian'] },
     });
     expect(after.rules).toEqual({ ...DEFAULT_ROOM_RULES, votingMode: 'open' });
@@ -209,6 +212,7 @@ describe('Настройки комнаты', () => {
       null,
       [],
       { hostMode: 'bot' },
+      { tableTheme: 'space' },
       { timers: { night: 5 } },
       { timers: { night: 5000 } },
       { timers: { lunch: 30 } },

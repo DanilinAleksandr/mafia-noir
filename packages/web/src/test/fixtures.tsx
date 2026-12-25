@@ -39,6 +39,7 @@ export function snapshot(
     deadline: null,
     serverTime: Date.now(),
     display: 'stealth',
+    tableTheme: 'granite',
     composition: null,
     progress: null,
     view,

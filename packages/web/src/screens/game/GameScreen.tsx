@@ -97,9 +97,7 @@ function PlayerGame() {
   };
 
   const teammates = view.players.filter((p) => p.team === 'black' && p.id !== you?.id && you?.team === 'black');
-  const [baseThemeSeed] = useState(() => Math.floor(Math.random() * 1000));
-  const gameStarts = state.events.filter((e) => e.type === 'gameStarted').length;
-  const tableTheme = resolveTableTheme(prefs.tableTheme, baseThemeSeed + gameStarts);
+  const tableTheme = resolveTableTheme(game.tableTheme);
   const sceneOpen = state.presentation !== null;
   const isRoleReveal = state.presentation?.kind === 'roleReveal';
   const lit = isRoleReveal || phase !== 'night';

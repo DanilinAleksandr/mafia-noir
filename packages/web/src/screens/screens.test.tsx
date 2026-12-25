@@ -363,7 +363,7 @@ describe('День', () => {
     expect(screen.getByRole('button', { name: 'Проголосовать' })).toBeDisabled();
   });
 
-  it('сводка настроек показывает темп и обязательные роли', () => {
+  it('сводка настроек показывает темп, обязательные роли, локацию и обсуждение 1 мин', () => {
     const r = room(6, 'm1');
     r.settings.composition.maxKillers = 1;
     r.settings.composition.roles = {
@@ -375,6 +375,34 @@ describe('День', () => {
     expect(summary).toHaveTextContent('до 1 убийцы');
     expect(summary).toHaveTextContent('★ Комиссар');
     expect(summary).toHaveTextContent('События: 15%');
+    expect(summary).toHaveTextContent('Стол: Случайная');
+    expect(summary).toHaveTextContent('обсуждение 1 мин');
+  });
+
+  it('настройки стола: хост меняет локацию комнаты, у гостя выбор заблокирован', async () => {
+    vi.useFakeTimers();
+    try {
+      const hostStore = storeWith({ memberId: 'm1', room: room(6, 'm1') });
+      const send = vi.spyOn(hostStore, 'settings').mockResolvedValue(OK);
+      const { unmount } = renderWith(hostStore, <SettingsSheet open onClose={() => {}} editable />);
+      const group = screen.getByRole('radiogroup', { name: 'Локация стола' });
+      const marble = within(group).getByRole('radio', { name: 'Мрамор' });
+      expect(marble).toBeEnabled();
+      fireEvent.click(marble);
+      expect(marble).toHaveAttribute('aria-checked', 'true');
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(send).toHaveBeenCalledWith({ tableTheme: 'marble' });
+      unmount();
+
+      const guestStore = storeWith({ memberId: 'm2', room: room(6, 'm1') });
+      renderWith(guestStore, <SettingsSheet open onClose={() => {}} editable={false} />);
+      const guestGroup = screen.getByRole('radiogroup', { name: 'Локация стола' });
+      expect(within(guestGroup).getByRole('radio', { name: 'Мрамор' })).toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('настройки «События города»: ползунок вероятности и раскрытие описания по клику на название', async () => {
