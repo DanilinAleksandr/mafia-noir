@@ -156,8 +156,12 @@ export class Presenter {
   }
 
   private nightReport(input: PresenterInput, me: PlayerId | null, step: number | null): Draft {
-    const events = segment(input.events, 'nightStarted');
-    const round = events.find((e) => e.phase === 'night')?.round ?? input.game.view.round;
+    const nightEvents = segment(input.events, 'nightStarted');
+    const round = nightEvents.find((e) => e.phase === 'night')?.round ?? input.game.view.round;
+    const morningCityEvents = input.events.filter(
+      (e) => e.type === 'cityEvent' && e.phase === 'day' && e.round === round,
+    );
+    const events = [...nightEvents, ...morningCityEvents];
     return {
       kind: 'nightReport',
       round,

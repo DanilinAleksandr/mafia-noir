@@ -102,13 +102,15 @@ function BeatLine({ beat, name, index, view }: { beat: Beat; name: NameOf; index
         initial="hidden"
         animate="show"
         data-testid="city-event-card"
-        className="rounded-2xl border border-gold-300/50 bg-gradient-to-b from-[#2c2317]/90 to-[#14100b]/92 p-4 text-center shadow-[0_0_26px_-10px_rgba(212,173,79,0.45)]"
+        className="rounded-2xl border border-gold-300/55 bg-gradient-to-b from-[#2c2317]/92 to-[#14100b]/94 px-4 py-3.5 text-center shadow-[0_0_26px_-10px_rgba(212,173,79,0.45)]"
       >
-        <p className="text-[10px] font-bold tracking-[0.28em] text-gold-300/90 uppercase">
-          Экстренный выпуск{beat.bonus ? ' · Награда' : ''}
-        </p>
-        <h3 className="mt-1 font-display text-xl font-bold text-[#f6e6c1]">{CITY_EVENTS[beat.eventId].name}</h3>
-        <p className="mt-1 text-sm leading-snug text-[#e8dcc2]/90">
+        <div className="border-y border-gold-300/35 py-1">
+          <p className="text-[10px] font-bold tracking-[0.28em] text-gold-300/95 uppercase">
+            Экстренный выпуск{beat.bonus ? ' · Награда' : ` · Выпуск №${view.round}`}
+          </p>
+        </div>
+        <h3 className="mt-2 font-display text-xl font-bold text-[#f6e6c1]">{CITY_EVENTS[beat.eventId].name}</h3>
+        <p className="mt-1 text-sm leading-snug text-[#e8dcc2]/92">
           {describeCityEvent(beat.eventId, beat.targets, beat, name)}
         </p>
       </motion.li>
@@ -230,6 +232,7 @@ function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteR
         <div className="grid grid-cols-2 gap-2.5">
           {entries.map(([id, n], i) => {
             const leader = beat.leaders.includes(id);
+            const shieldMode = beat.mode === 'shield';
             const spanLast = entries.length % 2 === 1 && i === entries.length - 1;
             return (
               <motion.div
@@ -241,7 +244,9 @@ function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteR
                   'flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-center',
                   spanLast && 'col-span-2',
                   leader
-                    ? 'border-wine-300/65 bg-wine-950/45 shadow-[0_0_20px_-8px_rgba(240,138,143,0.6)]'
+                    ? shieldMode
+                      ? 'border-gold-300/65 bg-gold-400/15 shadow-[0_0_20px_-8px_rgba(212,173,79,0.55)]'
+                      : 'border-wine-300/65 bg-wine-950/45 shadow-[0_0_20px_-8px_rgba(240,138,143,0.6)]'
                     : 'border-white/10 bg-black/45',
                 )}
               >
@@ -252,7 +257,11 @@ function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteR
                 <span
                   className={cx(
                     'inline-flex items-baseline gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums',
-                    leader ? 'bg-wine-400/25 text-[#f7a8ac]' : 'bg-white/8 text-muted',
+                    leader
+                      ? shieldMode
+                        ? 'bg-gold-400/25 text-gold-200'
+                        : 'bg-wine-400/25 text-[#f7a8ac]'
+                      : 'bg-white/8 text-muted',
                   )}
                 >
                   <strong className="text-sm">{n}</strong> {votesWord(n)}

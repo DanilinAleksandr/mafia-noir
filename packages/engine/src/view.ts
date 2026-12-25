@@ -235,6 +235,7 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
           alive: viewer.alive,
           uses: { ...viewer.uses },
           armor: viewer.armor,
+          ...(viewer.tempArmor ? { tempArmor: true } : {}),
           vetoUsed: viewer.vetoUsed,
           lovers,
           silenced: silencedToday.includes(viewer.id),

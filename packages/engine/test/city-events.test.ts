@@ -97,6 +97,7 @@ describe('События города: каталог и механики', () =
     const r = resolveVote(s);
     expect(r.state.players.find((p) => p.id === 'p2')?.alive).toBe(true);
     expect(r.state.players.find((p) => p.id === 'p2')?.tempArmor).toBe(true);
+    expect(viewFor(r.state, 'p2').you?.tempArmor).toBe(true);
     expect(r.events.some((e) => e.type === 'shieldGranted' && e.targets[0] === 'p2')).toBe(true);
 
     // ночью атака мафии в p2 разбивает бронежилет
@@ -161,18 +162,24 @@ describe('События города: каталог и механики', () =
     s = resolveVote(s).state;
     expect(s.night?.swappedAddresses).toBe(true);
 
-    // проверим что на одном из сидов адреса меняются и мафия убивает сама себя
+    // проверим что на одном из сидов адреса меняются, мафия убивает сама себя, а Патрульный не видит самовизита
     let sawSelfKill = false;
-    for (let i = 0; i < 30; i++) {
-      let trial = forceOnlyEvent('swappedAddresses', ['mafia', 'civilian', 'civilian'], {}, `ff-${i}`);
+    for (let i = 0; i < 40; i++) {
+      let trial = forceOnlyEvent('swappedAddresses', ['mafia', 'patrol', 'civilian', 'civilian'], {}, `ff-${i}`);
       trial = resolveNight(passAllNight(trial)).state;
-      trial = resolveVote(castVote(castVote(castVote(trial, 'p1', null).state, 'p2', null).state, 'p3', null).state).state;
-      trial = submitNightAction(trial, 'p1', { kind: 'mafiaVote', target: 'p2' }).state;
-      trial = passAllNight(trial, (_st, id) => id === 'p1');
+      trial = resolveVote(
+        castVote(castVote(castVote(castVote(trial, 'p1', null).state, 'p2', null).state, 'p3', null).state, 'p4', null)
+          .state,
+      ).state;
+      trial = submitNightAction(trial, 'p1', { kind: 'mafiaVote', target: 'p3' }).state;
+      trial = submitNightAction(trial, 'p2', { kind: 'ability', ability: 'watch', targets: ['p1'] }).state;
+      trial = passAllNight(trial, (_st, id) => id === 'p1' || id === 'p2');
       const res = resolveNight(trial);
       if (!res.state.players.find((p) => p.id === 'p1')?.alive) {
         sawSelfKill = true;
         expect(res.events.some((e) => e.type === 'addressesSwapped')).toBe(true);
+        const watch = res.events.find((e) => e.type === 'visitorsSeen');
+        expect(watch?.data.visitors).not.toContain('p1');
         break;
       }
     }
@@ -192,6 +199,7 @@ describe('События города: каталог и механики', () =
     const rFm = resolveNight(fm);
     const chk = rFm.events.find((e) => e.type === 'checked');
     expect(chk?.data.isMafia).toBe(true);
+    expect(rFm.events.some((e) => e.type === 'covered')).toBe(false);
 
     // truceNight: никто не погибает от атак
     let tr = forceOnlyEvent('truceNight', ['mafia', 'maniac', 'doctor', 'civilian', 'civilian']);
@@ -203,15 +211,22 @@ describe('События города: каталог и механики', () =
     const rTr = resolveNight(tr);
     expect(rTr.state.players.every((p) => p.alive)).toBe(true);
 
-    // volunteer: мирный получает разовую проверку Комиссара
-    let vol = forceOnlyEvent('volunteer', ['mafia', 'doctor', 'civilian', 'civilian']);
+    // volunteer: даже если одного мирного казнили днём, ночью добровольцем выбирается живой мирный
+    let vol = forceOnlyEvent('volunteer', ['mafia', 'doctor', 'civilian', 'civilian', 'civilian']);
     vol = resolveNight(passAllNight(vol)).state;
+    expect(vol.nextNightEffects?.volunteer).toBe(true);
+    vol = castVote(vol, 'p1', 'p3').state;
+    vol = castVote(vol, 'p2', 'p3').state;
+    vol = castVote(vol, 'p4', 'p3').state;
+    vol = castVote(vol, 'p5', 'p3').state;
     vol = resolveVote(vol).state;
+    expect(vol.players.find((p) => p.id === 'p3')?.alive).toBe(false);
     const vid = vol.night?.volunteer;
     expect(vid).toBeTruthy();
+    expect(vol.players.find((p) => p.id === vid)?.alive).toBe(true);
     expect(viewFor(vol, vid!).night?.isVolunteer).toBe(true);
     expect(nightOptions(vol, vid!)?.abilities.some((a) => a.id === 'check')).toBe(true);
-    const otherCiv = vol.players.find((p) => p.role === 'civilian' && p.id !== vid)!.id;
+    const otherCiv = vol.players.find((p) => p.alive && p.role === 'civilian' && p.id !== vid)!.id;
     expect(viewFor(vol, otherCiv).night?.isVolunteer).toBeUndefined();
 
     // mercyNight: Доктор может лечить себя даже при doctorSelfHeal: false

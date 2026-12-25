@@ -395,7 +395,7 @@ export interface GameState {
     fullMoon?: boolean;
     swappedAddresses?: boolean;
     truceNight?: boolean;
-    volunteer?: PlayerId | null;
+    volunteer?: boolean | PlayerId | null;
     mercyNight?: boolean;
   };
   /** История уже выпадавших событий города (для анти-повторов). */
@@ -645,6 +645,8 @@ export interface PlayerView {
     alive: boolean;
     uses: Partial<Record<AbilityId, number>>;
     armor: boolean;
+    /** Есть ли временный бронежилет на 1 ночь. */
+    tempArmor?: boolean;
     vetoUsed: boolean;
     lovers: PlayerId[];
     silenced: boolean;

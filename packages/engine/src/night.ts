@@ -296,6 +296,8 @@ export function resolveNight(state: GameState): StepResult {
 
   /** Визиты: [гость, хозяин]. */
   const visits: [PlayerId, PlayerId][] = [];
+  /** Игроки, выходившие из дома, но не создающие визит к другому (например, самовыстрел мафии при перепутанных адресах). */
+  const extraVisitors: PlayerId[] = [];
   const addVisits = (act: Act): void => {
     if (!act.def.visit) return;
     for (const t of act.targets) if (t !== act.actor.id) visits.push([act.actor.id, t]);
@@ -439,7 +441,8 @@ export function resolveNight(state: GameState): StepResult {
     // исполнитель — случайный из голосовавших за выбранную жертву; он и «приходит» к фактической цели
     const killer = ctx.rng.pick(voters.filter((v) => votes[v.id] === victim)).id;
     const actualVictim = redirect(victim);
-    visits.push([killer, actualVictim]);
+    if (actualVictim !== killer) visits.push([killer, actualVictim]);
+    else extraVisitors.push(killer);
     attacks.push({ attacker: killer, target: actualVictim, cause: 'mafiaKill' });
     emit(ctx, 'mafiaTargetChosen', {
       actors: [killer],
@@ -562,13 +565,15 @@ export function resolveNight(state: GameState): StepResult {
   for (const act of ofStep(live, 'effect')) {
     const target = act.targets[0] as PlayerId;
     if (act.def.id === 'cover') {
-      if (!night.fullMoon) covered.add(target);
-      emit(ctx, 'covered', {
-        actors: [act.actor.id],
-        targets: [target],
-        data: {},
-        visibility: toTeam('black'),
-      });
+      if (!night.fullMoon) {
+        covered.add(target);
+        emit(ctx, 'covered', {
+          actors: [act.actor.id],
+          targets: [target],
+          data: {},
+          visibility: toTeam('black'),
+        });
+      }
     } else if (act.def.id === 'silence') {
       silenced.push(target);
       emit(ctx, 'silenced', {
@@ -669,7 +674,7 @@ export function resolveNight(state: GameState): StepResult {
   // ── 7. смерти и цепочки ──
   applyDeaths(ctx, kills);
 
-  night.visitors = [...new Set(visits.map(([guest]) => guest))].sort(bySeat);
+  night.visitors = [...new Set([...visits.map(([guest]) => guest), ...extraVisitors])].sort(bySeat);
   night.silenced = silenced;
   night.blessed = blessed;
   s.transition = 'toDay';

@@ -159,13 +159,15 @@ export default function TableMorningScene({ presentation, view, name, display, q
             <div
               key={`${ev.eventId}-${i}`}
               data-testid="city-event-card"
-              className="rounded-2xl border border-gold-300/50 bg-gradient-to-b from-[#2c2317]/90 to-[#14100b]/92 p-4 text-center shadow-[0_0_26px_-10px_rgba(212,173,79,0.45)] backdrop-blur-md"
+              className="rounded-2xl border border-gold-300/55 bg-gradient-to-b from-[#2c2317]/92 to-[#14100b]/94 px-4 py-3.5 text-center shadow-[0_0_26px_-10px_rgba(212,173,79,0.45)] backdrop-blur-md"
             >
-              <p className="text-[10px] font-bold tracking-[0.28em] text-gold-300/90 uppercase">
-                Экстренный выпуск{ev.bonus ? ' · Награда' : ''}
-              </p>
-              <h3 className="mt-1 font-display text-xl font-bold text-[#f6e6c1]">{CITY_EVENTS[ev.eventId].name}</h3>
-              <p className="mt-1.5 text-sm leading-snug text-[#e8dcc2]/90">
+              <div className="border-y border-gold-300/35 py-1">
+                <p className="text-[10px] font-bold tracking-[0.28em] text-gold-300/95 uppercase">
+                  Экстренный выпуск · {ev.bonus ? 'Награда' : `Выпуск №${plan.round}`}
+                </p>
+              </div>
+              <h3 className="mt-2 font-display text-xl font-bold text-[#f6e6c1]">{CITY_EVENTS[ev.eventId].name}</h3>
+              <p className="mt-1.5 text-sm leading-snug text-[#e8dcc2]/92">
                 {describeCityEvent(ev.eventId, ev.targets, ev, name)}
               </p>
             </div>
