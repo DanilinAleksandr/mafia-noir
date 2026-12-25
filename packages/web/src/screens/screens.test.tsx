@@ -168,7 +168,7 @@ describe('Ночь', () => {
     const civStore = storeWith({ memberId: 'm4', room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, 'm4', 'night') });
     const { unmount } = renderWith(civStore, <NightPanel />);
     expect(screen.queryByTestId('night-role-header')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Завершить ночь' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Лечь спать' })).toBeEnabled();
     unmount();
 
     const comStore = storeWith({ memberId: 'm2', room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, 'm2', 'night') });
@@ -179,13 +179,13 @@ describe('Ночь', () => {
     expect(screen.getAllByRole('option')).toHaveLength(5);
   });
 
-  it('мирный видит понятную подсказку и кнопку «Завершить ночь»', async () => {
+  it('мирный видит понятную подсказку и кнопку «Лечь спать»', async () => {
     const store = storeWith({ memberId: 'm4', room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, 'm4', 'night') });
     const night = vi.spyOn(store, 'night').mockResolvedValue(OK);
     renderWith(store, <NightPanel />);
     expect(screen.queryByTestId('night-role-header')).toBeNull();
     expect(screen.getByText(/Ваш выбор этой ночью ни на что не повлияет/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Завершить ночь' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Лечь спать' }));
     expect(night).toHaveBeenCalledWith({ kind: 'pass' });
   });
 

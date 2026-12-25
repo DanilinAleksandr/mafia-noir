@@ -524,7 +524,7 @@ function PassiveCard() {
           Ваш выбор этой ночью ни на что не повлияет. Нажмите кнопку ниже, чтобы перейти к утру.
         </p>
         <Button block disabled={busy} onClick={() => void finishNight()}>
-          Завершить ночь
+          Лечь спать
         </Button>
       </div>
     </Panel>

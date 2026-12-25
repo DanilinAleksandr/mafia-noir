@@ -188,9 +188,9 @@ export function Lobby() {
                 <button
                   type="button"
                   onClick={() => setSettingsOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gold-400/35 bg-black/35 px-3 text-xs font-semibold text-paper/90 transition hover:border-gold-300/65 hover:text-gold-200 active:scale-[0.98]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gold-400/35 bg-black/35 px-3 text-sm font-semibold text-paper/90 transition hover:border-gold-300/65 hover:text-gold-200 active:scale-[0.98]"
                 >
-                  {isHost ? <IconCog size={15} className="text-gold-300/90" /> : <IconEye size={15} className="text-gold-300/90" />}
+                  {isHost ? <IconCog size={16} className="text-gold-300/90" /> : <IconEye size={16} className="text-gold-300/90" />}
                   {isHost ? t.lobby.settings : t.lobby.viewSettings}
                 </button>
               }
