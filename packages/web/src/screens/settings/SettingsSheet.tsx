@@ -369,7 +369,7 @@ function PresetsSection({ settings, onApply }: { settings: RoomSettings; onApply
           placeholder={t.settings.saveName}
           aria-label={t.settings.saveName}
           onChange={(e) => setName(e.target.value)}
-          className="h-12 min-w-0 flex-1 rounded-2xl border border-white/10 bg-black/35 px-4 text-[15px] outline-none placeholder:text-faint focus:border-gold-400/70"
+          className="h-12 min-w-0 flex-1 rounded-2xl border border-white/10 bg-black/35 px-4 text-base outline-none placeholder:text-faint focus:border-gold-400/70"
         />
         <Button tone="ghost" onClick={save} disabled={!name.trim()}>
           {t.settings.saveCurrent}
@@ -418,11 +418,7 @@ function RolesSection({
   const enabledCount = ROLE_LIST.filter((r) => roleEnabled(settings, r.id)).length;
   const needle = query.trim().toLowerCase();
   const matched = needle
-    ? ROLE_LIST.filter(
-        (r) =>
-          t.roles[r.id].name.toLowerCase().includes(needle) ||
-          t.roles[r.id].short.toLowerCase().includes(needle),
-      )
+    ? ROLE_LIST.filter((r) => t.roles[r.id].name.toLowerCase().includes(needle))
     : [];
 
   const renderRoleItem = (r: (typeof ROLE_LIST)[number]) => {
@@ -486,7 +482,7 @@ function RolesSection({
         <h3 className="shrink-0 text-xs font-bold tracking-[0.18em] text-gold-300/90 uppercase">
           {t.settings.roles} · {enabledCount}/{ROLE_LIST.length}
         </h3>
-        <div className="relative flex min-w-0 max-w-[200px] flex-1 items-center">
+        <div className="relative flex min-w-0 max-w-[210px] flex-1 items-center">
           <input
             type="search"
             value={query}
@@ -494,7 +490,7 @@ function RolesSection({
             placeholder="Поиск роли…"
             aria-label="Поиск роли"
             data-testid="roles-search"
-            className="h-9 w-full rounded-xl border border-white/10 bg-black/35 pl-3 pr-8 text-xs text-paper outline-none placeholder:text-faint focus:border-gold-400/70 [&::-webkit-search-cancel-button]:hidden"
+            className="h-9 w-full rounded-xl border border-white/10 bg-black/35 pl-3 pr-8 text-base text-paper outline-none placeholder:text-sm placeholder:text-faint focus:border-gold-400/70 [&::-webkit-search-cancel-button]:hidden"
           />
           {query ? (
             <button

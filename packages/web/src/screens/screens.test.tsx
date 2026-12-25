@@ -455,11 +455,12 @@ describe('День', () => {
     expect(screen.getByTestId('roles-toggle-list')).toBeInTheDocument();
     expect(screen.queryByTestId('role-commissioner')).toBeNull();
 
-    // Поиск «комиссар» сразу показывает только подходящую карточку с «По желанию»
+    // Поиск «комиссар» сразу показывает только подходящую карточку (по названию, не по описанию Адвоката)
     const search = screen.getByTestId('roles-search');
     await userEvent.type(search, 'комиссар');
     expect(screen.getByTestId('role-commissioner')).toBeInTheDocument();
     expect(within(screen.getByTestId('role-commissioner')).getByRole('button', { name: 'По желанию' })).toBeInTheDocument();
+    expect(screen.queryByTestId('role-lawyer')).toBeNull();
     expect(screen.queryByTestId('role-mafia')).toBeNull();
 
     // Очистка поиска возвращает свёрнутую кнопку; клик раскрывает весь список
