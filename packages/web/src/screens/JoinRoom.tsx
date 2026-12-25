@@ -2,7 +2,7 @@ import { LIMITS, normalizeRoomCode } from '@mafia/protocol';
 import { type FormEvent, useState } from 'react';
 import { Screen } from '../App';
 import { TopBar } from '../components/TopBar';
-import { Button, Field } from '../components/ui';
+import { Button, Field, Panel } from '../components/ui';
 import { t } from '../i18n';
 import { ApiError, roomInfo } from '../net/api';
 import { setPendingJoin } from '../net/pending';
@@ -59,56 +59,58 @@ export function JoinForm({
 
   return (
     <form onSubmit={submit} className="flex flex-1 flex-col gap-5">
-      {fixedCode ? (
-        <div className="text-center">
-          <span className="text-xs tracking-[0.2em] text-muted uppercase">{t.entry.code}</span>
-          <div className="gold-text font-sans text-5xl font-extrabold tracking-[0.18em] lining-nums tabular-nums">{fixedCode}</div>
-        </div>
-      ) : (
+      <Panel className="space-y-4">
+        {fixedCode ? (
+          <div className="text-center">
+            <span className="text-xs tracking-[0.2em] text-muted uppercase">{t.entry.code}</span>
+            <div className="gold-text font-display text-5xl font-bold tracking-[0.16em] lining-nums tabular-nums">{fixedCode}</div>
+          </div>
+        ) : (
+          <Field
+            label={t.entry.code}
+            placeholder={t.entry.codePlaceholder}
+            value={code}
+            autoCapitalize="characters"
+            autoComplete="off"
+            maxLength={8}
+            className="text-center font-sans text-2xl font-bold tracking-[0.3em] uppercase lining-nums tabular-nums"
+            onChange={(e) => setCode(e.target.value.toUpperCase())}
+          />
+        )}
         <Field
-          label={t.entry.code}
-          placeholder={t.entry.codePlaceholder}
-          value={code}
-          autoCapitalize="characters"
-          autoComplete="off"
-          maxLength={8}
-          className="text-center font-sans text-2xl font-bold tracking-[0.3em] uppercase lining-nums tabular-nums"
-          onChange={(e) => setCode(e.target.value.toUpperCase())}
+          label={t.entry.name}
+          placeholder={t.entry.namePlaceholder}
+          value={name}
+          maxLength={LIMITS.nameMax}
+          autoComplete="nickname"
+          autoFocus={Boolean(initialPassword)}
+          onChange={(e) => setName(e.target.value)}
         />
-      )}
-      <Field
-        label={t.entry.name}
-        placeholder={t.entry.namePlaceholder}
-        value={name}
-        maxLength={LIMITS.nameMax}
-        autoComplete="nickname"
-        autoFocus={Boolean(initialPassword)}
-        onChange={(e) => setName(e.target.value)}
-      />
-      {initialPassword && !editPassword ? (
-        <div
-          className="flex items-center justify-between gap-3 rounded-2xl border border-ok/35 bg-ok/10 px-4 py-3 text-sm"
-          data-testid="qr-password-ready"
-        >
-          <span className="font-medium text-paper">✓ Пароль подставлен из QR-кода</span>
-          <button
-            type="button"
-            onClick={() => setEditPassword(true)}
-            className="shrink-0 text-xs font-semibold text-gold-300 underline-offset-2 hover:underline"
+        {initialPassword && !editPassword ? (
+          <div
+            className="flex items-center justify-between gap-3 rounded-xl border border-ok/35 bg-ok/10 px-4 py-3 text-sm"
+            data-testid="qr-password-ready"
           >
-            Изменить
-          </button>
-        </div>
-      ) : (
-        <Field
-          label={t.entry.password}
-          hint={initialPassword && password === initialPassword ? 'Пароль подставлен из QR-кода' : undefined}
-          value={password}
-          maxLength={LIMITS.passwordMax}
-          autoComplete="off"
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      )}
+            <span className="font-medium text-paper">✓ Пароль подставлен из QR-кода</span>
+            <button
+              type="button"
+              onClick={() => setEditPassword(true)}
+              className="shrink-0 text-xs font-semibold text-gold-300 underline-offset-2 hover:underline"
+            >
+              Изменить
+            </button>
+          </div>
+        ) : (
+          <Field
+            label={t.entry.password}
+            hint={initialPassword && password === initialPassword ? 'Пароль подставлен из QR-кода' : undefined}
+            value={password}
+            maxLength={LIMITS.passwordMax}
+            autoComplete="off"
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        )}
+      </Panel>
       {error ? (
         <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
           {error}
@@ -127,7 +129,7 @@ export function JoinRoom({ initialCode }: { initialCode: string | null }) {
   return (
     <Screen className="safe-bottom">
       <TopBar title={t.entry.joinTitle} onBack={() => navigate('/')} />
-      <div className="mt-4 flex flex-1 flex-col lg:mt-6 lg:flex-none lg:rounded-3xl lg:border lg:border-gold-400/20 lg:bg-black/45 lg:p-6 lg:backdrop-blur-md">
+      <div className="mt-4 flex flex-1 flex-col lg:mt-6 lg:flex-none">
         <JoinForm
           initialCode={initialCode}
           onJoin={(join) => {

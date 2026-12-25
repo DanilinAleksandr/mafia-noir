@@ -80,7 +80,7 @@ export function MyCardDock({
             data-testid="my-card-dock"
             aria-label={t.game.myRole}
             onClick={openCard}
-            className="flex items-center gap-2 rounded-full border border-gold-400/50 bg-black/85 px-5 py-2 text-xs font-semibold tracking-wider text-gold-200 uppercase shadow-[0_6px_22px_rgba(0,0,0,0.9)] backdrop-blur-sm transition outline-none hover:border-gold-300 active:scale-95 focus-visible:ring-2 focus-visible:ring-gold-300"
+            className="flex items-center gap-2 rounded-xl border border-gold-400/50 bg-[#110f14]/92 px-5 py-2 text-xs font-semibold tracking-[0.18em] text-gold-200 uppercase shadow-[0_8px_24px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(241,223,168,0.16)] backdrop-blur-sm transition outline-none hover:border-gold-300 active:scale-95 focus-visible:ring-2 focus-visible:ring-gold-300"
           >
             Моя карта
           </button>
@@ -107,6 +107,7 @@ export function MyCardDock({
               transition={fast ? { duration: 0.16 } : { duration: 0.28, ease: [0.22, 0.8, 0.2, 1] }}
               style={{ perspective: 1100 }}
             >
+              <p className="mb-3 text-[11px] font-bold tracking-[0.38em] text-gold-300/85 uppercase">Ваша роль</p>
               <motion.div
                 className="relative"
                 style={{ width: cardW, height: cardH, transformStyle: 'preserve-3d' }}

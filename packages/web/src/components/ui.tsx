@@ -23,11 +23,11 @@ export { cx };
 type ButtonTone = 'gold' | 'wine' | 'ghost' | 'quiet' | 'danger';
 
 const TONES: Record<ButtonTone, string> = {
-  gold: 'bg-gradient-to-b from-gold-300 to-gold-500 text-ink shadow-[0_8px_24px_-10px_rgb(212_173_79/0.7)] hover:from-gold-200 hover:to-gold-400 disabled:from-ash disabled:to-ash disabled:text-faint disabled:shadow-none',
-  wine: 'bg-gradient-to-b from-wine-400 to-wine-500 text-paper shadow-[0_8px_24px_-12px_rgb(156_34_54/0.9)] hover:from-wine-300 hover:to-wine-400 disabled:from-ash disabled:to-ash disabled:text-faint',
-  ghost: 'border border-gold-400/40 text-gold-300 bg-black/20 hover:bg-gold-400/10 disabled:opacity-40',
-  quiet: 'text-muted hover:text-paper bg-white/5 hover:bg-white/10 disabled:opacity-40',
-  danger: 'border border-danger/50 text-danger bg-danger/10 hover:bg-danger/20 disabled:opacity-40',
+  gold: 'border border-[#f5e3b0]/55 bg-gradient-to-b from-[#edd595] via-[#d5b057] to-[#b58d35] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.48),inset_0_-1px_0_rgba(70,45,8,0.35),0_10px_28px_-12px_rgba(212,173,79,0.75)] hover:from-[#f3dea6] hover:to-[#c2993e] disabled:border-white/8 disabled:from-ash disabled:via-ash disabled:to-ash disabled:text-faint disabled:shadow-none',
+  wine: 'border border-gold-300/40 bg-gradient-to-b from-[#8f1f36] via-[#6e1325] to-[#4c0b19] text-paper shadow-[inset_0_1px_0_rgba(255,210,210,0.22),0_10px_28px_-12px_rgba(122,22,40,0.9)] hover:from-[#a12640] hover:to-[#5e0f20] disabled:border-white/8 disabled:from-ash disabled:via-ash disabled:to-ash disabled:text-faint disabled:shadow-none',
+  ghost: 'border border-gold-400/40 bg-black/45 text-gold-200 shadow-[inset_0_1px_0_rgba(241,223,168,0.08)] hover:border-gold-300/65 hover:bg-gold-400/12 disabled:opacity-40',
+  quiet: 'border border-white/12 bg-[#1a181e]/90 text-paper/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-gold-400/35 hover:text-paper disabled:opacity-40',
+  danger: 'border border-danger/55 bg-danger/12 text-danger hover:bg-danger/20 disabled:opacity-40',
 };
 
 export function Button({
@@ -38,7 +38,7 @@ export function Button({
   children,
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: ButtonTone; size?: 'sm' | 'md' | 'lg'; block?: boolean }) {
-  const sizes = { sm: 'h-9 px-3 text-sm rounded-xl', md: 'h-12 px-5 text-[15px] rounded-2xl', lg: 'h-14 px-6 text-base rounded-2xl' };
+  const sizes = { sm: 'h-9 px-3.5 text-sm rounded-[10px]', md: 'h-12 px-5 text-[15px] rounded-[12px]', lg: 'h-13.5 px-6 text-base rounded-[12px]' };
   return (
     <button
       type="button"
@@ -100,7 +100,7 @@ export function Field({
         id={id}
         {...rest}
         className={cx(
-          'h-13 w-full rounded-2xl border bg-black/35 px-4 text-[17px] text-paper placeholder:text-faint outline-none transition focus:border-gold-400/70 focus:bg-black/50',
+          'h-13 w-full rounded-xl border bg-black/50 px-4 text-[17px] text-paper placeholder:text-faint outline-none transition focus:border-gold-400/75 focus:bg-black/65 focus:shadow-[0_0_0_3px_rgba(212,173,79,0.12)]',
           error ? 'border-danger/70' : 'border-white/10',
           rest.className,
         )}
@@ -145,13 +145,13 @@ export function Toggle({
       <span
         className={cx(
           'relative mt-0.5 h-7 w-12 shrink-0 rounded-full border transition',
-          checked ? 'border-gold-400/70 bg-gold-500/80' : 'border-white/15 bg-white/8',
+          checked ? 'border-gold-300/60 bg-gradient-to-r from-[#b8913a] to-[#e5c878]' : 'border-white/15 bg-white/8',
         )}
       >
         <span
           className={cx(
             'absolute top-0.5 h-[22px] w-[22px] rounded-full shadow transition-all',
-            checked ? 'left-[22px] bg-ink' : 'left-0.5 bg-muted',
+            checked ? 'left-[22px] bg-[#faf0d7] shadow-[0_1px_4px_rgba(0,0,0,0.5)]' : 'left-0.5 bg-muted',
           )}
         />
       </span>
@@ -173,7 +173,7 @@ export function Segmented<T extends string>({
   label?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-2xl border border-white/10 bg-black/30 p-1">
+    <div role="radiogroup" aria-label={label} className="flex rounded-xl border border-gold-400/22 bg-black/45 p-1">
       {options.map((option) => (
         <button
           key={option.value}
@@ -183,8 +183,10 @@ export function Segmented<T extends string>({
           disabled={disabled}
           onClick={() => onChange(option.value)}
           className={cx(
-            'h-10 flex-1 rounded-xl px-2 text-sm font-semibold transition disabled:opacity-50',
-            value === option.value ? 'bg-gold-400/90 text-ink shadow' : 'text-muted hover:text-paper',
+            'h-10 flex-1 rounded-[9px] px-2 text-sm font-semibold transition disabled:opacity-50',
+            value === option.value
+              ? 'bg-gradient-to-b from-[#ebd290] to-[#bf963f] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]'
+              : 'text-muted hover:text-paper',
           )}
         >
           {option.label}
@@ -277,7 +279,7 @@ export function Spinner({ className }: { className?: string }) {
 export function Progress({ done, total, label }: { done: number; total: number; label: string }) {
   const share = total > 0 ? Math.min(1, done / total) : 0;
   return (
-    <div className="rounded-2xl border border-white/8 bg-black/50 px-3.5 py-2.5 backdrop-blur-sm">
+    <div className="rounded-xl border border-gold-400/20 bg-black/55 px-3.5 py-2.5 backdrop-blur-sm">
       <div className="mb-1.5 flex justify-between text-xs text-paper/85">
         <span>{label}</span>
       </div>
@@ -336,7 +338,7 @@ export function Sheet({
             aria-modal="true"
             aria-label={typeof title === 'string' ? title : undefined}
             className={cx(
-              'relative mt-auto flex max-h-[92dvh] w-full flex-col rounded-t-[28px] border-t border-gold-400/25 bg-coal shadow-[0_-20px_60px_-20px_black] sm:mx-auto lg:my-auto lg:max-h-[88dvh] lg:rounded-[28px] lg:border',
+              'relative mt-auto flex max-h-[92dvh] w-full flex-col rounded-t-[28px] border-t border-gold-400/35 bg-[#121015]/96 shadow-[0_-20px_60px_-20px_black] sm:mx-auto lg:my-auto lg:max-h-[88dvh] lg:rounded-[28px] lg:border',
               size === 'lg' ? 'sm:max-w-xl lg:max-w-4xl' : 'sm:max-w-lg lg:max-w-xl',
             )}
             initial={{ y: '100%' }}
@@ -346,11 +348,12 @@ export function Sheet({
           >
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-white/20 lg:hidden" />
             <header className="flex items-center justify-between gap-2 px-5 pt-3 pb-2 lg:pt-4">
-              <h2 className="font-display text-2xl text-paper">{title}</h2>
+              <h2 className="gold-text font-display text-2xl">{title}</h2>
               <IconButton label={t.common.close} onClick={onClose}>
                 <IconX />
               </IconButton>
             </header>
+            <Ornament className="px-5 pb-2" />
             <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{children}</div>
             {footer ? <div className="safe-bottom border-t border-white/8 px-5 pt-3">{footer}</div> : <div className="safe-bottom lg:pb-2" />}
           </motion.div>

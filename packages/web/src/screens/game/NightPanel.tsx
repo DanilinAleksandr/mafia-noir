@@ -12,7 +12,7 @@ import { CITY_EVENTS, type AbilityId, type AbilityOption, type PlayerId } from '
 import { motion } from 'framer-motion';
 import { useState } from 'react';
 import { RoleCard } from '../../components/RoleCard';
-import { IconCheck, IconMoon } from '../../components/icons';
+import { IconCheck } from '../../components/icons';
 import { PlayerPicker } from '../../components/players';
 import { Button, Panel, Progress, SectionTitle, Segmented, cx } from '../../components/ui';
 import { roleName, t } from '../../i18n';
@@ -79,15 +79,8 @@ export function NightPanel() {
 function NightTitle() {
   const { game } = useRoomState();
   return (
-    <div className="pt-2 pb-1 text-center">
-      <motion.div
-        className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-phase-soft text-phase-accent"
-        animate={{ boxShadow: ['0 0 0 0 rgba(169,189,224,0.0)', '0 0 36px 6px rgba(169,189,224,0.22)', '0 0 0 0 rgba(169,189,224,0.0)'] }}
-        transition={{ duration: 4, repeat: Infinity }}
-      >
-        <IconMoon size={24} />
-      </motion.div>
-      <h2 className="font-display text-3xl">{t.game.night.title(game!.view.round)}</h2>
+    <div className="pt-1 pb-2 text-center">
+      <h2 className="gold-text font-display text-3xl font-bold">{t.game.night.title(game!.view.round)}</h2>
       <p className="font-display text-muted italic">{t.game.night.subtitle}</p>
     </div>
   );
@@ -99,7 +92,7 @@ function RoleHeader() {
   const palette = TEAM_PALETTE[you.team];
   return (
     <div
-      className="flex items-center gap-3 rounded-2xl border bg-black/55 px-3 py-2.5 backdrop-blur-sm"
+      className="flex items-center gap-3 rounded-xl border bg-[#110f14]/85 px-3 py-2.5 backdrop-blur-md"
       style={{ borderColor: `${palette.trim}55` }}
       data-testid="night-role-header"
     >

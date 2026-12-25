@@ -30,7 +30,11 @@ export function Home() {
       <div className="flex flex-1 flex-col justify-between lg:grid lg:flex-none lg:grid-cols-12 lg:items-center lg:gap-12">
         <div className="lg:col-span-6">
           <header className="pt-10 text-center lg:pt-0">
-            <p className="text-[11px] font-bold tracking-[0.5em] text-gold-400/80 uppercase">Online</p>
+            <div className="mb-1 flex items-center justify-center gap-3">
+              <span className="hairline w-10" aria-hidden />
+              <p className="text-[11px] font-bold tracking-[0.5em] text-gold-400/85 uppercase">Online</p>
+              <span className="hairline w-10" aria-hidden />
+            </div>
             <h1 className="gold-text font-display text-[44px] leading-none font-bold tracking-[0.06em] sm:text-[54px] lg:text-[62px]">
               {t.appName.toUpperCase()}
             </h1>
@@ -38,6 +42,10 @@ export function Home() {
           </header>
 
           <div className="relative mx-auto my-6 h-[230px] w-full lg:mt-10 lg:mb-0 lg:h-[250px]" aria-hidden>
+            <div
+              className="pointer-events-none absolute top-1/2 left-1/2 h-56 w-72 -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
+              style={{ background: 'radial-gradient(circle, rgba(212,173,79,0.22) 0%, rgba(122,22,40,0.16) 45%, transparent 72%)' }}
+            />
             {fan.map((card, i) => (
               <motion.div
                 key={card.slot}
