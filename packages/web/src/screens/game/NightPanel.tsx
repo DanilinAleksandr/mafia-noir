@@ -136,7 +136,7 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
       const label = submitted.mafiaVote ? `Убить: ${name(submitted.mafiaVote)}` : 'Не убивать этой ночью';
       return (
         <Panel>
-          <SectionTitle>Убийство мафии</SectionTitle>
+          <SectionTitle>Заказ мафии</SectionTitle>
           <div className="flex items-center gap-3" data-testid="move-done">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-phase-soft text-phase-accent">
               <IconCheck size={18} />
@@ -163,7 +163,7 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
     return (
       <Panel>
         <div data-testid="night-mafia-vote">
-          <SectionTitle>Убийство мафии</SectionTitle>
+          <CenteredTitle>Заказ мафии</CenteredTitle>
           <p className="mb-3 text-[14px] leading-snug text-paper/90">
             Вы остались одни в мафии. Выберите, кого убить этой ночью.
           </p>
@@ -177,7 +177,7 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
           />
           <div className="mt-4 flex flex-col gap-2.5">
             <Button block disabled={busy || selected.length !== 1} onClick={() => void sendSolo(false)}>
-              Убить выбранного
+              Убрать цель
             </Button>
             <Button tone="quiet" block disabled={busy} onClick={() => void sendSolo(true)}>
               Не убивать этой ночью
@@ -234,7 +234,7 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
   return (
     <Panel>
       <div data-testid="night-mafia-vote">
-        <SectionTitle>Убийство мафии · команда ({aliveBlack.length})</SectionTitle>
+        <SectionTitle>Совет семьи · команда ({aliveBlack.length})</SectionTitle>
         <p className="mb-3 text-[13.5px] leading-snug text-paper/90">
           Вас {aliveBlack.length} в команде — договоритесь об одной жертве. Нажмите на игрока (
           <span className="font-semibold text-amber-300">жёлтый</span>), а когда все выберут одного (
@@ -349,7 +349,7 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
               label={t.game.night.yourMove}
               value={option.id}
               onChange={(id) => store.setNightChoice(id)}
-              options={options.map((o) => ({ value: o.id, label: t.abilities[o.id].label }))}
+              options={options.map((o) => ({ value: o.id, label: t.abilities[o.id].title }))}
             />
           </div>
         ) : null
@@ -421,7 +421,7 @@ function AbilityCard({
       : 'Пропущено';
     return (
       <Panel>
-        <SectionTitle>{side ? `Способность: ${abilityText.label}` : abilityText.label}</SectionTitle>
+        <SectionTitle>{abilityText.title}</SectionTitle>
         <div className="flex items-center gap-3" data-testid={side ? 'side-ability-done' : 'move-done'}>
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-phase-soft text-phase-accent">
             <IconCheck size={18} />
@@ -454,9 +454,9 @@ function AbilityCard({
     <Panel>
       <div data-testid={side ? 'side-ability' : 'night-move'}>
         {side ? (
-          <SectionTitle>{`Способность: ${abilityText.label}`}</SectionTitle>
+          <SectionTitle>{abilityText.title}</SectionTitle>
         ) : (
-          <CenteredTitle>{abilityText.label}</CenteredTitle>
+          <CenteredTitle>{abilityText.title}</CenteredTitle>
         )}
         {switcher}
         <p className="mb-3 text-[13.5px] leading-snug text-paper/90">
@@ -489,8 +489,10 @@ function AbilityCard({
 function PassiveCard() {
   const store = useStore();
   const { game } = useRoomState();
+  const you = game!.view.you;
   const night = game!.view.night!;
   const done = night.submitted.ability !== undefined;
+  const passive = (you && t.passiveNight[you.role]) ?? { title: 'Спокойная ночь', button: 'Лечь спать' };
   const [busy, setBusy] = useState(false);
 
   const finishNight = async () => {
@@ -502,7 +504,7 @@ function PassiveCard() {
   if (done) {
     return (
       <Panel>
-        <SectionTitle>Спокойная ночь</SectionTitle>
+        <SectionTitle>{passive.title}</SectionTitle>
         <div className="flex items-center gap-3" data-testid="move-done">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-phase-soft text-phase-accent">
             <IconCheck size={18} />
@@ -519,12 +521,12 @@ function PassiveCard() {
   return (
     <Panel>
       <div data-testid="night-passive" className="space-y-3 text-center">
-        <CenteredTitle>Ночного действия нет</CenteredTitle>
+        <CenteredTitle>{passive.title}</CenteredTitle>
         <p className="text-[14px] leading-snug text-paper/85">
           Ваш выбор этой ночью ни на что не повлияет. Нажмите кнопку ниже, чтобы перейти к утру.
         </p>
         <Button block disabled={busy} onClick={() => void finishNight()}>
-          Лечь спать
+          {passive.button}
         </Button>
       </div>
     </Panel>

@@ -40,6 +40,24 @@ describe('Главная', () => {
     const heading = screen.getByRole('heading', { name: t.categories.redActive });
     expect(within(heading.closest('section')!).getByText('Любовница')).toBeInTheDocument();
   });
+
+  it('RoleReference фильтрует роли строго по названию и позволяет очистить поиск', async () => {
+    render(<RoleReference />);
+    const search = screen.getByTestId('reference-search');
+    await userEvent.type(search, 'конс');
+    expect(screen.getByText('Консильери')).toBeInTheDocument();
+    expect(screen.queryByText('Комиссар')).toBeNull();
+    expect(screen.queryByText('Доктор')).toBeNull();
+
+    // Поиск по слову из описания (не из названия) ничего не находит
+    await userEvent.clear(search);
+    await userEvent.type(search, 'бензином');
+    expect(screen.getByTestId('reference-empty')).toHaveTextContent('Роль не найдена');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Очистить поиск' }));
+    expect(screen.getByText('Комиссар')).toBeInTheDocument();
+    expect(screen.getByText('Поджигатель')).toBeInTheDocument();
+  });
 });
 
 describe('Лобби', () => {
@@ -200,15 +218,35 @@ describe('Ночь', () => {
     expect(night).toHaveBeenCalledWith({ kind: 'ability', ability: 'check', targets: ['m1'] });
   });
 
-  it('одиночная мафия выбирает жертву; кнопка «Убить выбранного» отправляет подтверждённый голос', async () => {
+  it('одиночная мафия выбирает жертву; кнопка «Убрать цель» отправляет подтверждённый голос', async () => {
     const store = storeWith({ memberId: 'm1', room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, 'm1', 'night') });
     const night = vi.spyOn(store, 'night').mockResolvedValue(OK);
     renderWith(store, <NightPanel />);
     expect(screen.queryByTestId('night-role-header')).toBeNull();
     expect(screen.getByRole('option', { name: 'Аня' })).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(screen.getByRole('option', { name: 'Даша' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Убить выбранного' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Убрать цель' }));
     expect(night).toHaveBeenCalledWith({ kind: 'mafiaVote', target: 'm5', confirm: true });
+  });
+
+  it('уникальные ночные карточки для Героя, Шута и Консильери', () => {
+    const custom = newGame(['hero', 'jester', 'consigliere', 'mafia', 'doctor']);
+    const heroStore = storeWith({ memberId: 'm1', room: room(5, 'm1', { stage: 'game' }), game: snapshot(custom, 'm1', 'night') });
+    const { unmount: u1 } = renderWith(heroStore, <NightPanel />);
+    expect(screen.getByTestId('night-passive')).toHaveTextContent('Неуязвимый');
+    expect(screen.getByRole('button', { name: 'Выпить молока' })).toBeEnabled();
+    u1();
+
+    const jesterStore = storeWith({ memberId: 'm2', room: room(5, 'm1', { stage: 'game' }), game: snapshot(custom, 'm2', 'night') });
+    const { unmount: u2 } = renderWith(jesterStore, <NightPanel />);
+    expect(screen.getByTestId('night-passive')).toHaveTextContent('Ночь перед спектаклем');
+    expect(screen.getByRole('button', { name: 'Отдыхать' })).toBeEnabled();
+    u2();
+
+    const consStore = storeWith({ memberId: 'm3', room: room(5, 'm1', { stage: 'game' }), game: snapshot(custom, 'm3', 'night') });
+    renderWith(consStore, <NightPanel />);
+    expect(screen.getByTestId('side-ability')).toHaveTextContent('Связи в городе');
+    expect(screen.getByRole('button', { name: 'Навести справки' })).toBeDisabled();
   });
 
   it('сделанный ход отображается на самой панели ночи, блокнот автоматически не открывается', () => {
@@ -223,12 +261,12 @@ describe('Ночь', () => {
     const withWitch = newGame(['witch', 'mafia', 'doctor', 'civilian', 'civilian']);
     const store = storeWith({ memberId: 'm1', room: room(5, 'm1', { stage: 'game' }), game: snapshot(withWitch, 'm1', 'night') });
     renderWith(store, <NightPanel />);
-    // выбираем себя (Аня) для «Зелья спасения»
+    // выбираем себя (Аня) для «Эликсира жизни»
     await userEvent.click(screen.getByRole('option', { name: 'Аня' }));
-    expect(screen.getByRole('button', { name: 'Зелье спасения' })).toBeEnabled();
-    // переключаемся на «Зелье убийства» — себя травить нельзя, выбор должен сброситься
-    await userEvent.click(screen.getByRole('radio', { name: 'Зелье убийства' }));
-    expect(screen.getByRole('button', { name: 'Зелье убийства' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Спасти зельем' })).toBeEnabled();
+    // переключаемся на «Смертельное зелье» — себя травить нельзя, выбор должен сброситься
+    await userEvent.click(screen.getByRole('radio', { name: 'Смертельное зелье' }));
+    expect(screen.getByRole('button', { name: 'Подлить яд' })).toBeDisabled();
   });
 
   it('метки на обсуждении: при mistressMode=red Любовница попадает в «Красный»', async () => {

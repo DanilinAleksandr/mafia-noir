@@ -7,6 +7,7 @@ import { categoryOf, teamOf } from '@mafia/engine';
 import { DEFAULT_ROOM_RULES, type RoleCount } from '@mafia/protocol';
 import { useState } from 'react';
 import { t } from '../i18n';
+import { IconSearch, IconX } from './icons';
 import { RoleCard } from './RoleCard';
 import { cx } from './ui';
 
@@ -54,10 +55,42 @@ export function RoleReference({
   highlight?: RoleId | null;
 }) {
   const [open, setOpen] = useState<RoleId | null>(highlight ?? null);
+  const [query, setQuery] = useState('');
   const effective: Rules = rules ?? DEFAULT_ROOM_RULES;
   const inGame = new Map((composition ?? []).map((c) => [c.role, c.count]));
+  const needle = query.trim().toLowerCase();
+  const sections = ORDER.map((category) => ({
+    category,
+    roles: ROLE_LIST.filter(
+      (r) =>
+        categoryOf(r.id, effective) === category &&
+        (!needle || t.roles[r.id].name.toLowerCase().includes(needle)),
+    ),
+  })).filter((s) => s.roles.length > 0);
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <div className="relative flex items-center">
+        <IconSearch size={16} className="pointer-events-none absolute left-3.5 text-gold-300/65" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Поиск роли по названию…"
+          aria-label="Поиск роли по названию"
+          data-testid="reference-search"
+          className="h-11 w-full rounded-xl border border-gold-400/28 bg-black/45 pr-10 pl-10 text-base text-paper outline-none transition placeholder:text-sm placeholder:text-faint focus:border-gold-400/75 focus:shadow-[0_0_0_3px_rgba(212,173,79,0.12)] [&::-webkit-search-cancel-button]:hidden"
+        />
+        {query ? (
+          <button
+            type="button"
+            aria-label="Очистить поиск"
+            onClick={() => setQuery('')}
+            className="absolute right-2 flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-white/10 hover:text-paper"
+          >
+            <IconX size={14} />
+          </button>
+        ) : null}
+      </div>
       {composition ? (
         <section>
           <h3 className="mb-2 flex items-center gap-2 text-xs font-bold tracking-[0.18em] text-gold-300/95 uppercase">
@@ -75,10 +108,15 @@ export function RoleReference({
           </div>
         </section>
       ) : null}
-      {ORDER.map((category) => {
-        const roles = ROLE_LIST.filter((r) => categoryOf(r.id, effective) === category);
-        if (roles.length === 0) return null;
-        return (
+      {sections.length === 0 ? (
+        <p
+          data-testid="reference-empty"
+          className="rounded-xl border border-gold-400/20 bg-black/35 px-4 py-6 text-center text-sm text-muted"
+        >
+          Роль не найдена
+        </p>
+      ) : (
+        sections.map(({ category, roles }) => (
           <section key={category}>
             <h3
               className={cx(
@@ -138,8 +176,8 @@ export function RoleReference({
               })}
             </ul>
           </section>
-        );
-      })}
+        ))
+      )}
     </div>
   );
 }
