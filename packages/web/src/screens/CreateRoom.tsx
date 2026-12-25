@@ -6,11 +6,11 @@ import { TopBar } from '../components/TopBar';
 import { Button, Field, Segmented } from '../components/ui';
 import { t } from '../i18n';
 import { ApiError, createRoom } from '../net/api';
-import { storeSession } from '../net/session';
+import { rememberNickname, rememberRoomPassword, savedNickname, storeSession } from '../net/session';
 import { navigate } from '../router';
 
 export function CreateRoom() {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(() => savedNickname());
   const [password, setPassword] = useState('');
   const [hostMode, setHostMode] = useState<HostMode>('player');
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +26,8 @@ export function CreateRoom() {
     try {
       const created = await createRoom({ name: cleanName, password, hostMode });
       storeSession({ code: created.code, memberId: created.memberId, name: cleanName, token: created.token });
+      rememberNickname(cleanName);
+      rememberRoomPassword(created.code, password);
       navigate(`/r/${created.code}`, { replace: true });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t.errors.unknown);

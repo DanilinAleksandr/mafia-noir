@@ -8,6 +8,7 @@ import { TopBar } from '../components/TopBar';
 import { Button, Spinner, ToastView } from '../components/ui';
 import { t } from '../i18n';
 import { ApiError, roomInfo } from '../net/api';
+import { readInvitePasswordFromHash } from '../net/config';
 import { takePendingJoin } from '../net/pending';
 import { forgetSession, sessionFor } from '../net/session';
 import { navigate } from '../router';
@@ -35,6 +36,7 @@ export function RoomScreen({ code }: { code: string }) {
   const [mode, setMode] = useState<'form' | 'room'>(() => (sessionFor(code) ? 'room' : 'form'));
   const [formError, setFormError] = useState<string | null>(null);
   const [lastName, setLastName] = useState('');
+  const [invitePassword] = useState<string | null>(() => readInvitePasswordFromHash());
 
   useEffect(() => {
     const join = takePendingJoin(code);
@@ -58,6 +60,7 @@ export function RoomScreen({ code }: { code: string }) {
             <JoinForm
               fixedCode={code}
               initialName={lastName}
+              initialPassword={invitePassword}
               initialError={formError}
               onJoin={(join) => {
                 setLastName(join.name);

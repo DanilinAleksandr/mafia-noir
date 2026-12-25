@@ -20,6 +20,20 @@ export function roomWsUrl(code: string): string {
 }
 
 /** Ссылка-приглашение в комнату (на сам клиент, а не на сервер). */
-export function inviteUrl(code: string): string {
-  return `${window.location.origin}/r/${code}`;
+export function inviteUrl(code: string, password?: string | null): string {
+  const base = `${window.location.origin}/r/${code}`;
+  if (password) return `${base}#p=${encodeURIComponent(password)}`;
+  return base;
+}
+
+/** Прочитать пароль из `#p=...` (QR-ссылка) и сразу убрать хэш из адресной строки. */
+export function readInvitePasswordFromHash(): string | null {
+  if (typeof window === 'undefined') return null;
+  const hash = window.location.hash;
+  if (!hash || hash.length < 2) return null;
+  const raw = hash.slice(1);
+  const value = new URLSearchParams(raw).get('p');
+  if (!value) return null;
+  window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  return value;
 }

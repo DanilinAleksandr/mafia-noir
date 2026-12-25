@@ -18,7 +18,10 @@ import { FinalPanel } from './game/FinalPanel';
 import { GameScreen } from './game/GameScreen';
 import { NightPanel } from './game/NightPanel';
 import { Home } from './Home';
+import { JoinForm } from './JoinRoom';
 import { Lobby } from './Lobby';
+import { inviteUrl, readInvitePasswordFromHash } from '../net/config';
+import { forgetSession, rememberRoomPassword } from '../net/session';
 
 const OK = { ok: true } as const;
 const ROLES = ['mafia', 'commissioner', 'doctor', 'civilian', 'hunter'] as const;
@@ -62,6 +65,41 @@ describe('Лобби', () => {
     renderWith(store, <Lobby />);
     expect(screen.queryByRole('button', { name: 'Начать игру' })).toBeNull();
     expect(screen.getByText(/Ждём, когда хост начнёт игру/)).toBeInTheDocument();
+  });
+
+  it('гость открывает QR-код; при сохранённом пароле есть тумблер включения пароля', async () => {
+    rememberRoomPassword('K7MPQ', '1234');
+    try {
+      const store = storeWith({ memberId: 'm2', room: room(5) });
+      renderWith(store, <Lobby />);
+      await userEvent.click(screen.getByTestId('open-qr'));
+      expect(await screen.findByTestId('qr-code')).toBeInTheDocument();
+      const toggle = screen.getByRole('switch', { name: /Включить пароль в QR/i });
+      expect(toggle).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getByText(/пароль подставится сам/i)).toBeInTheDocument();
+      await userEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+      expect(screen.getByText(/Понадобится ввести пароль/i)).toBeInTheDocument();
+    } finally {
+      forgetSession('K7MPQ');
+    }
+  });
+
+  it('JoinForm подставляет пароль из QR-кода и показывает компактную плашку с кнопкой «Изменить»', async () => {
+    render(<JoinForm fixedCode="K7MPQ" initialPassword="1234" onJoin={() => {}} />);
+    expect(screen.getByTestId('qr-password-ready')).toHaveTextContent('Пароль подставлен из QR-кода');
+    expect(screen.queryByLabelText(/Пароль комнаты/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    expect(screen.getByLabelText(/Пароль комнаты/)).toHaveValue('1234');
+  });
+
+  it('inviteUrl кодирует пароль в #hash, а readInvitePasswordFromHash читает и очищает его', () => {
+    const url = inviteUrl('K7MPQ', '12 34');
+    expect(url).toMatch(/\/r\/K7MPQ#p=12%2034$/);
+    window.history.replaceState(null, '', '/r/K7MPQ#p=12%2034');
+    expect(readInvitePasswordFromHash()).toBe('12 34');
+    expect(window.location.hash).toBe('');
+    window.history.replaceState(null, '', '/');
   });
 });
 

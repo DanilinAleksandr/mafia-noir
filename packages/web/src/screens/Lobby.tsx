@@ -7,13 +7,15 @@ import { useState } from 'react';
 import { Screen } from '../App';
 import { GameGuide } from '../components/GameGuide';
 import { PrefsSheet } from '../components/PrefsSheet';
+import { QrCode } from '../components/QrCode';
 import { RoleReference } from '../components/RoleReference';
 import { Avatar } from '../components/players';
-import { IconBook, IconCog, IconCrown, IconDoor, IconEye, IconGuide, IconShare } from '../components/icons';
-import { Button, IconButton, Panel, SectionTitle, Sheet, cx, useConfirm } from '../components/ui';
+import { IconBook, IconCog, IconCrown, IconDoor, IconEye, IconGuide, IconQr, IconShare } from '../components/icons';
+import { Button, IconButton, Panel, SectionTitle, Sheet, Toggle, cx, useConfirm } from '../components/ui';
 import { t } from '../i18n';
 import { shareLink } from '../lib/share';
 import { inviteUrl } from '../net/config';
+import { roomPassword } from '../net/session';
 import { navigate } from '../router';
 import { useRoomState, useStore } from '../store/context';
 import { SettingsSheet, SettingsSummary } from './settings/SettingsSheet';
@@ -25,6 +27,8 @@ export function Lobby() {
   const [rolesOpen, setRolesOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [includePwd, setIncludePwd] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
   const [confirmNode, confirm] = useConfirm();
   if (!room) return null;
@@ -32,10 +36,18 @@ export function Lobby() {
   const isHost = room.hostId === memberId;
   const players = room.members.filter((m) => m.playing);
   const narrator = room.settings.hostMode === 'narrator';
+  const savedPwd = roomPassword(room.code);
+  const qrUrl = inviteUrl(room.code, savedPwd && includePwd ? savedPwd : null);
 
   const share = async () => {
     const result = await shareLink({ title: t.appName, text: t.lobby.shareText(room.code), url: inviteUrl(room.code) });
     if (result === 'copied') store.toast(t.lobby.copied, 'success');
+    if (result === 'failed') store.toast(t.lobby.copyFailed, 'error');
+  };
+
+  const copyQrLink = async () => {
+    const result = await shareLink({ title: t.appName, text: t.lobby.shareText(room.code), url: qrUrl });
+    if (result === 'copied') store.toast('Ссылка скопирована', 'success');
     if (result === 'failed') store.toast(t.lobby.copyFailed, 'error');
   };
 
@@ -67,9 +79,14 @@ export function Lobby() {
             <p data-testid="room-code" className="gold-text font-sans text-[52px] leading-tight font-extrabold tracking-[0.18em] lining-nums tabular-nums">
               {room.code}
             </p>
-            <Button tone="ghost" size="sm" className="mt-1" onClick={share}>
-              <IconShare size={16} /> {t.lobby.share}
-            </Button>
+            <div className="mt-1 flex items-center justify-center gap-2">
+              <Button tone="gold" size="sm" onClick={() => setQrOpen(true)} data-testid="open-qr">
+                <IconQr size={16} /> QR-код
+              </Button>
+              <Button tone="ghost" size="sm" onClick={share}>
+                <IconShare size={16} /> {t.lobby.share}
+              </Button>
+            </div>
           </section>
 
           <Panel className="mt-6 lg:mt-4">
@@ -229,6 +246,34 @@ export function Lobby() {
       </Sheet>
       <Sheet open={guideOpen} onClose={() => setGuideOpen(false)} title={t.home.guide} size="lg">
         <GameGuide rules={room.settings.rules} />
+      </Sheet>
+      <Sheet open={qrOpen} onClose={() => setQrOpen(false)} title="Вход по QR-коду">
+        <div className="flex flex-col items-center gap-4 pb-2 text-center">
+          <QrCode value={qrUrl} size={232} />
+          <div>
+            <p className="gold-text font-sans text-3xl font-extrabold tracking-[0.18em] lining-nums tabular-nums">
+              {room.code}
+            </p>
+            <p className="mt-1.5 max-w-xs text-sm text-muted">
+              {savedPwd && includePwd
+                ? 'Наведите камеру — пароль подставится сам, останется ввести только имя.'
+                : 'Наведите камеру, чтобы открыть комнату. Понадобится ввести пароль.'}
+            </p>
+          </div>
+          {savedPwd ? (
+            <div className="w-full rounded-2xl border border-white/10 bg-black/25 px-3.5 py-1 text-left">
+              <Toggle
+                checked={includePwd}
+                onChange={setIncludePwd}
+                label="Включить пароль в QR"
+                description="Игрокам не придётся вводить пароль вручную."
+              />
+            </div>
+          ) : null}
+          <Button tone="ghost" block onClick={copyQrLink}>
+            Скопировать ссылку
+          </Button>
+        </div>
       </Sheet>
       <PrefsSheet open={prefsOpen} onClose={() => setPrefsOpen(false)} />
       {confirmNode}
