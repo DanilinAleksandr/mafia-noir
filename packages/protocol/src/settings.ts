@@ -1,7 +1,7 @@
 /**
  * Настройки комнаты: значения по умолчанию, проверка и применение изменений.
  */
-import { DEFAULT_RULES, ROLE_IDS, isRoleId } from '@mafia/engine';
+import { CITY_EVENT_IDS, DEFAULT_RULES, ROLE_IDS, isCityEventId, isRoleId } from '@mafia/engine';
 import type { Quota, QuotaKey, RoleId, RoleSetting, Rules } from '@mafia/engine';
 import type { DisplayMode, HostMode, RoomSettings, SettingsPatch, TimerSettings } from './messages';
 
@@ -63,6 +63,8 @@ export const DEFAULT_ROOM_RULES: Rules = {
   jesterWinEndsGame: true,
   mistressMode: 'red',
   votingMode: 'secret',
+  cityEventsChance: 15,
+  disabledCityEvents: [],
 };
 
 export function defaultRoomSettings(hostMode: HostMode = 'player'): RoomSettings {
@@ -139,6 +141,20 @@ export function checkSettingsPatch(input: unknown): Checked<SettingsPatch> {
       } else if (key in ENUM_RULES) {
         const allowed = ENUM_RULES[key as keyof typeof ENUM_RULES] as readonly string[];
         if (typeof value !== 'string' || !allowed.includes(value)) return fail(`Недопустимое значение правила ${key}`);
+      } else if (key === 'cityEventsChance') {
+        if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100) {
+          return fail('Вероятность событий города должна быть целым числом от 0 до 100');
+        }
+      } else if (key === 'disabledCityEvents') {
+        if (
+          !Array.isArray(value) ||
+          value.length > CITY_EVENT_IDS.length ||
+          !value.every(isCityEventId)
+        ) {
+          return fail('Некорректный список выключенных событий города');
+        }
+        rules[key] = [...new Set(value)];
+        continue;
       } else {
         return fail(`Неизвестное правило: ${key}`);
       }
@@ -252,7 +268,14 @@ export function applySettingsPatch(settings: RoomSettings, patch: SettingsPatch)
     hostMode: patch.hostMode ?? settings.hostMode,
     display: patch.display ?? settings.display,
     timers: { ...settings.timers, ...(patch.timers ?? {}) },
-    rules: { ...settings.rules, ...(patch.rules ?? {}) },
+    rules: {
+      ...settings.rules,
+      ...(patch.rules ?? {}),
+      disabledCityEvents:
+        patch.rules?.disabledCityEvents !== undefined
+          ? [...patch.rules.disabledCityEvents]
+          : [...settings.rules.disabledCityEvents],
+    },
     composition: {
       roles: patch.composition?.roles !== undefined ? { ...patch.composition.roles } : { ...settings.composition.roles },
       quotas:

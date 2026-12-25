@@ -534,6 +534,29 @@ export function botMove(
     return { t: 'decision', decision: { kind: 'judgeVeto', veto: isAlly } };
   }
 
+  if (game.stage === 'day' && view.day) {
+    if (!view.you || !view.day.canVote || view.day.myVote !== undefined) return null;
+    const immune = new Set(view.day.immune ?? []);
+    const pool = (view.day.candidates ?? view.players.filter((p) => p.alive).map((p) => p.id)).filter(
+      (id) => id !== view.you?.id && !immune.has(id),
+    );
+    if (view.day.isGhostVoter) {
+      if (pool.length === 0) return { t: 'vote', target: null };
+      const target =
+        view.you?.team === 'black'
+          ? pick(random, pool.filter((id) => view.players.find((p) => p.id === id)?.team !== 'black').length > 0
+              ? pool.filter((id) => view.players.find((p) => p.id === id)?.team !== 'black')
+              : pool)
+          : pickDayVote(game, memory, random, pool) ?? pick(random, pool);
+      return { t: 'vote', target };
+    }
+    const chosen = pickDayVote(game, memory, random, pool);
+    if (chosen === null && view.day.allowAbstain === false && pool.length > 0) {
+      return { t: 'vote', target: pick(random, pool) };
+    }
+    return { t: 'vote', target: chosen };
+  }
+
   if (!view.you || !view.you.alive) return null;
 
   if (game.stage === 'night' && view.night) {
@@ -574,12 +597,5 @@ export function botMove(
     return null;
   }
 
-  if (game.stage === 'day' && view.day) {
-    if (!view.day.canVote || view.day.myVote !== undefined) return null;
-    const pool = (view.day.candidates ?? view.players.filter((p) => p.alive).map((p) => p.id)).filter(
-      (id) => id !== view.you?.id,
-    );
-    return { t: 'vote', target: pickDayVote(game, memory, random, pool) };
-  }
   return null;
 }

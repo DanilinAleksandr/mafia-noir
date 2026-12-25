@@ -7,7 +7,11 @@ import { allReady, playNight } from './play';
 /** Стол с заданным составом (роли раздаются случайно, тест узнаёт их из состояния комнаты). */
 function tableWith(preset: RoleId[], settings: SettingsPatch = {}): Promise<Table> {
   return Table.create(preset.length - 1, {
-    settings: { ...settings, composition: { ...(settings.composition ?? {}), preset } },
+    settings: {
+      ...settings,
+      rules: { cityEventsChance: 0, ...(settings.rules ?? {}) },
+      composition: { ...(settings.composition ?? {}), preset },
+    },
   });
 }
 

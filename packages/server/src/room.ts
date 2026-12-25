@@ -654,16 +654,21 @@ export class Room extends DurableObject<Env> {
   private setStageDeadline(): void {
     const room = this.room as RoomState;
     const stage = stageOf(room);
+    const curfew = Boolean(stage === 'discussion' && room.game?.day?.curfew);
     const seconds =
       stage === 'night'
         ? room.settings.timers.night
         : stage === 'discussion'
-          ? room.settings.timers.discussion
+          ? curfew
+            ? room.settings.timers.discussion === null
+              ? 35
+              : Math.max(10, Math.round(room.settings.timers.discussion / 2))
+            : room.settings.timers.discussion
           : stage === 'day'
-          ? room.settings.timers.day
-          : stage === 'decision'
-            ? room.settings.timers.decision
-            : null;
+            ? room.settings.timers.day
+            : stage === 'decision'
+              ? room.settings.timers.decision
+              : null;
     room.stageDeadline = seconds === null ? null : this.now() + seconds * 1000;
   }
 
@@ -842,8 +847,12 @@ export class Room extends DurableObject<Env> {
     if (stage === 'night') {
       progress = { done: alive.filter((p) => nightMoveDone(game, p.id)).length, total: alive.length };
     } else if (stage === 'day' && game.day) {
-      const votes = game.day.votes;
-      progress = { done: alive.filter((p) => votes[p.id] !== undefined).length, total: alive.length };
+      const day = game.day;
+      const votes = day.votes;
+      const voters = alive.filter(
+        (p) => day.bannedVoter !== p.id && (!day.allowedVoters || day.allowedVoters.includes(p.id)),
+      );
+      progress = { done: voters.filter((p) => votes[p.id] !== undefined).length, total: voters.length };
     } else if (room.sync && (stage === 'morning' || stage === 'evening')) {
       const ready = room.sync.ready;
       progress = { done: [...online].filter((id) => ready.includes(id)).length, total: online.size };

@@ -7,7 +7,7 @@
  * - Судья один раз за игру может отменить итог;
  * - казнь Шута и Подрывника — их личная победа; Подрывник забирает одного из голосовавших против.
  */
-import { advance, execute } from './flow';
+import { advance, execute, executeMany } from './flow';
 import { hasPassive } from './roles';
 import {
   ALL,
@@ -30,16 +30,50 @@ function assertDayOpen(state: GameState): void {
   }
 }
 
+/** Может ли этот игрок голосовать сегодня (живые с учётом присяжных и подписки о невыезде). */
+function canLiveVote(day: NonNullable<GameState['day']>, playerId: PlayerId): boolean {
+  if (day.bannedVoter === playerId) return false;
+  if (day.allowedVoters && !day.allowedVoters.includes(playerId)) return false;
+  return true;
+}
+
 /** Отдать голос. targetId = null — воздержаться. До подсчёта голос можно менять. */
 export function castVote(state: GameState, voterId: PlayerId, targetId: PlayerId | null): StepResult {
   assertDayOpen(state);
   const voter = getPlayer(state, voterId);
-  if (!voter.alive) throw new EngineError('PLAYER_DEAD', 'Мёртвые не голосуют');
   const day = state.day as NonNullable<GameState['day']>;
+
+  // Голос призраков: выбывшие могут молча выбрать кандидата
+  if (!voter.alive) {
+    if (!day.ghostVote) throw new EngineError('PLAYER_DEAD', 'Мёртвые не голосуют');
+    if (targetId !== null) {
+      const target = getPlayer(state, targetId);
+      if (!target.alive) throw new EngineError('INVALID_TARGET', 'Нельзя голосовать против мёртвого');
+      if (day.immune?.includes(targetId)) throw new EngineError('INVALID_TARGET', 'У этого игрока сегодня иммунитет');
+      if (day.candidates && !day.candidates.includes(targetId)) {
+        throw new EngineError('INVALID_TARGET', 'При переголосовании можно выбрать только из набравших поровну');
+      }
+    }
+    const ctx = begin(state);
+    const d = ctx.state.day as NonNullable<GameState['day']>;
+    (d.ghostVotes ??= {})[voterId] = targetId;
+    return finish(ctx);
+  }
+
+  if (day.allowedVoters && !day.allowedVoters.includes(voterId)) {
+    throw new EngineError('INVALID_ACTION', 'Сегодня вы не в коллегии присяжных');
+  }
+  if (day.bannedVoter === voterId) {
+    throw new EngineError('INVALID_ACTION', 'Сегодня вы лишены права голоса');
+  }
+  if (targetId === null && day.allowAbstain === false) {
+    throw new EngineError('INVALID_TARGET', 'Сегодня нельзя воздержаться');
+  }
   if (targetId !== null) {
     const target = getPlayer(state, targetId);
     if (!target.alive) throw new EngineError('INVALID_TARGET', 'Нельзя голосовать против мёртвого');
     if (targetId === voterId) throw new EngineError('INVALID_TARGET', 'Нельзя голосовать против себя');
+    if (day.immune?.includes(targetId)) throw new EngineError('INVALID_TARGET', 'У этого игрока сегодня иммунитет');
     if (day.candidates && !day.candidates.includes(targetId)) {
       throw new EngineError('INVALID_TARGET', 'При переголосовании можно выбрать только из набравших поровну');
     }
@@ -49,11 +83,14 @@ export function castVote(state: GameState, voterId: PlayerId, targetId: PlayerId
   return finish(ctx);
 }
 
-/** Все ли живые проголосовали (или воздержались). */
+/** Все ли живые, имеющие право голоса, проголосовали (или воздержались). */
 export function allVotesIn(state: GameState): boolean {
   if (state.phase !== 'day' || !state.day || state.transition !== null || state.pending.length > 0) return false;
-  const votes = state.day.votes;
-  return alivePlayers(state).every((p) => votes[p.id] !== undefined);
+  const day = state.day;
+  const votes = day.votes;
+  return alivePlayers(state)
+    .filter((p) => canLiveVote(day, p.id))
+    .every((p) => votes[p.id] !== undefined);
 }
 
 /** Подвести итог голосования. Неголосовавшие считаются воздержавшимися. */
@@ -68,6 +105,7 @@ export function resolveVote(state: GameState): StepResult {
   const ballots: Record<PlayerId, PlayerId | null> = {};
   let abstained = 0;
   for (const voter of alivePlayers(s)) {
+    if (!canLiveVote(day, voter.id)) continue;
     const vote = day.votes[voter.id] ?? null;
     ballots[voter.id] = vote;
     day.votes[voter.id] = vote;
@@ -75,8 +113,33 @@ export function resolveVote(state: GameState): StepResult {
       abstained++;
       continue;
     }
-    tally[vote] = (tally[vote] ?? 0) + (hasPassive(voter.role, 'doubleVote') ? 2 : 1);
+    const weight = hasPassive(voter.role, 'doubleVote') || day.doubleVotePlayer === voter.id ? 2 : 1;
+    tally[vote] = (tally[vote] ?? 0) + weight;
   }
+
+  // Голос призраков: лидер среди голосов выбывших добавляет +1 голос
+  let ghostChoice: PlayerId | null = null;
+  if (day.ghostVote && day.ghostVotes) {
+    const gTally = new Map<PlayerId, number>();
+    for (const [id, choice] of Object.entries(day.ghostVotes)) {
+      if (!choice) continue;
+      if (getPlayer(s, id).alive) continue;
+      const target = getPlayer(s, choice);
+      if (!target.alive || day.immune?.includes(choice)) continue;
+      if (day.candidates && !day.candidates.includes(choice)) continue;
+      gTally.set(choice, (gTally.get(choice) ?? 0) + 1);
+    }
+    if (gTally.size > 0) {
+      const gTop = Math.max(...gTally.values());
+      const gLeaders = [...gTally.entries()]
+        .filter(([, count]) => count === gTop)
+        .map(([id]) => id)
+        .sort(bySeat);
+      ghostChoice = gLeaders.length === 1 ? gLeaders[0]! : ctx.rng.pick(gLeaders);
+      tally[ghostChoice] = (tally[ghostChoice] ?? 0) + 1;
+    }
+  }
+
   const top = Math.max(0, ...Object.values(tally));
   const rawLeaders = Object.keys(tally)
     .filter((id) => tally[id] === top)
@@ -91,14 +154,22 @@ export function resolveVote(state: GameState): StepResult {
           : 'tie';
   const leaders = outcome === 'abstained' ? [] : rawLeaders;
 
+  const votingMode = day.votingModeOverride ?? s.config.rules.votingMode;
   emit(ctx, 'voteResult', {
     targets: leaders,
-    data: { stage: day.stage, tally, abstained, outcome },
+    data: {
+      stage: day.stage,
+      tally,
+      abstained,
+      outcome,
+      ...(day.mode === 'shield' ? { mode: 'shield' as const } : {}),
+      ...(ghostChoice ? { ghostChoice } : {}),
+    },
     visibility: ALL,
   });
   emit(ctx, 'ballotsRevealed', {
     data: { ballots },
-    visibility: s.config.rules.votingMode === 'secret' ? NOBODY : ALL,
+    visibility: votingMode === 'secret' ? NOBODY : ALL,
   });
 
   const endDay = (): void => {
@@ -112,10 +183,32 @@ export function resolveVote(state: GameState): StepResult {
     return finish(ctx);
   }
   if (outcome === 'tie') {
+    // «Двойной приговор»: при ничьей двух лидеров казнят обоих без переголосования
+    if (day.doubleVerdict && day.mode !== 'shield' && leaders.length === 2) {
+      const unprotected: PlayerId[] = [];
+      for (const id of leaders) {
+        if (day.protected.includes(id)) {
+          const priests = s.players.filter((p) => p.last.bless?.round === s.round && p.last.bless.targets.includes(id));
+          emit(ctx, 'executionPrevented', {
+            actors: priests.map((p) => p.id),
+            targets: [id],
+            data: { reason: 'blessing' },
+            visibility: toPlayers(...priests.map((p) => p.id)),
+            stealth: stealthAll({ targets: true, data: ['reason'] }),
+          });
+        } else {
+          unprotected.push(id);
+        }
+      }
+      if (unprotected.length > 0) executeMany(ctx, unprotected);
+      else endDay();
+      return finish(ctx);
+    }
     if (day.stage === 'vote') {
       day.stage = 'revote';
       day.candidates = leaders;
       day.votes = {};
+      if (day.ghostVotes) day.ghostVotes = {};
       emit(ctx, 'revoteStarted', { targets: leaders, data: {}, visibility: ALL });
     } else {
       emit(ctx, 'noExecution', { targets: leaders, data: { reason: 'tie' }, visibility: ALL });
@@ -125,6 +218,36 @@ export function resolveVote(state: GameState): StepResult {
   }
 
   const condemned = leaders[0] as PlayerId;
+
+  // «Охрана мэрии»: вместо казни выдаём бронежилет на 1 ночь
+  if (day.mode === 'shield') {
+    const winner = getPlayer(s, condemned);
+    winner.tempArmor = true;
+    emit(ctx, 'shieldGranted', { targets: [condemned], data: { source: 'mayorShield' }, visibility: ALL });
+    endDay();
+    return finish(ctx);
+  }
+
+  // «День амнистии»: нужно строгое большинство живых
+  if (day.strictMajority && top <= alivePlayers(s).length / 2) {
+    emit(ctx, 'noExecution', { targets: [condemned], data: { reason: 'amnesty' }, visibility: ALL });
+    endDay();
+    return finish(ctx);
+  }
+
+  // «Апелляция»: перевес всего в 1 голос отменяет приговор
+  if (day.appeal) {
+    const others = Object.entries(tally)
+      .filter(([id]) => id !== condemned)
+      .map(([, count]) => count);
+    const secondTop = others.length > 0 ? Math.max(...others) : 0;
+    if (secondTop > 0 && top - secondTop <= 1) {
+      emit(ctx, 'noExecution', { targets: [condemned], data: { reason: 'appeal' }, visibility: ALL });
+      endDay();
+      return finish(ctx);
+    }
+  }
+
   if (day.protected.includes(condemned)) {
     const priests = s.players.filter((p) => p.last.bless?.round === s.round && p.last.bless.targets.includes(condemned));
     emit(ctx, 'executionPrevented', {

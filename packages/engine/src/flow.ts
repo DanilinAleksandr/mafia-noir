@@ -1,6 +1,7 @@
 /**
  * Общий ход игры: смерти и их цепочки, отложенные решения, смена фаз, конец игры.
  */
+import { triggerMorningCityEvent } from './cityEvents';
 import { hasPassive, winOf } from './roles';
 import {
   ALL,
@@ -37,8 +38,9 @@ export interface Kill {
   killer: PlayerId | null;
 }
 
-/** Скрытный вид события «спасён»: анонимное объявление всем, если это включено правилами. */
+/** Скрытный вид события «спасён»: анонимное объявление всем, если это включено правилами (и нет Густого тумана). */
 export function saveStealth(state: GameState): StealthView | null {
+  if (state.phase === 'night' && state.night?.thickFog) return null;
   return state.config.rules.announceSaves ? stealthAll() : null;
 }
 
@@ -76,15 +78,13 @@ export function applyDeaths(ctx: Ctx, kills: Kill[]): void {
   for (const kill of kills) {
     const p = getPlayer(s, kill.victim);
     if (!p.alive) continue;
+    const hideNightCause = s.phase === 'night' && Boolean(s.night?.thickFog);
     p.alive = false;
-    p.death = { round: s.round, phase: s.phase, cause: kill.cause };
-
-    // Убийца не раскрывается никому: кто именно убил, видит только он сам (у мафии — своя команда).
-    // Это относится и к выстрелу Охотника, и к взрыву Подрывника.
+    p.death = { round: s.round, phase: s.phase, cause: kill.cause, ...(hideNightCause ? { causeHidden: true } : {}) };
     let visibility: Visibility;
     if (kill.cause === 'mafiaKill') visibility = toTeam('black');
     else if (kill.killer) visibility = toPlayers(kill.killer);
-    else if (kill.cause === 'execution' || rules.revealDeathCause) visibility = ALL;
+    else if (kill.cause === 'execution' || (rules.revealDeathCause && !hideNightCause)) visibility = ALL;
     else visibility = toPlayers();
 
     emit(ctx, 'death', {
@@ -94,7 +94,10 @@ export function applyDeaths(ctx: Ctx, kills: Kill[]): void {
       visibility,
       stealth: visibility.all
         ? null
-        : stealthAll({ targets: true, data: rules.revealDeathCause ? ['cause'] : [] }),
+        : stealthAll({
+            targets: true,
+            data: rules.revealDeathCause && !hideNightCause ? ['cause'] : [],
+          }),
     });
     if (rules.revealRoleOnDeath) revealRole(ctx, p.id);
 
@@ -120,6 +123,17 @@ function revealRole(ctx: Ctx, id: PlayerId): void {
 export function strike(ctx: Ctx, attacker: PlayerId, targetId: PlayerId, cause: DeathCause): void {
   const s = ctx.state;
   const target = getPlayer(s, targetId);
+  if (target.tempArmor) {
+    target.tempArmor = false;
+    emit(ctx, 'saved', {
+      actors: [target.id],
+      targets: [target.id],
+      data: { by: 'armor', attack: cause },
+      visibility: toPlayers(target.id),
+      stealth: saveStealth(s),
+    });
+    return;
+  }
   if (target.armor) {
     target.armor = false;
     emit(ctx, 'saved', {
@@ -134,30 +148,47 @@ export function strike(ctx: Ctx, attacker: PlayerId, targetId: PlayerId, cause: 
   applyDeaths(ctx, closeDeaths(s, [{ victim: targetId, cause, killer: attacker }], new Map()));
 }
 
-/** Казнить приговорённого и продолжить игру. */
-export function execute(ctx: Ctx, condemnedId: PlayerId): void {
+/** Казнить одного или нескольких приговорённых и продолжить игру. */
+export function executeMany(ctx: Ctx, condemnedIds: readonly PlayerId[]): void {
   const s = ctx.state;
   const day = s.day;
-  const voters = day
-    ? Object.entries(day.votes)
-        .filter(([, target]) => target === condemnedId)
-        .map(([voter]) => voter)
-    : [];
   if (day) day.condemned = null;
-  const p = getPlayer(s, condemnedId);
-  applyDeaths(ctx, closeDeaths(s, [{ victim: condemnedId, cause: 'execution', killer: null }], new Map()));
 
-  if (winOf(p.role, s.config.rules) === 'executed') {
-    s.personalWinners.push(p.id);
-    const role: RoleId = p.role;
-    p.revealed = true;
-    emit(ctx, 'personalWin', { targets: [p.id], data: { role }, visibility: ALL });
-  }
-  if (hasPassive(p.role, 'blast')) {
-    s.pending.push({ kind: 'bomberBlast', playerId: p.id, voters });
+  const kills: Kill[] = condemnedIds.map((id) => ({ victim: id, cause: 'execution', killer: null }));
+  applyDeaths(ctx, closeDeaths(s, kills, new Map()));
+
+  for (const condemnedId of condemnedIds) {
+    const voters = day
+      ? Object.entries(day.votes)
+          .filter(([, target]) => target === condemnedId)
+          .map(([voter]) => voter)
+      : [];
+    const p = getPlayer(s, condemnedId);
+    s.lastExecution = {
+      target: condemnedId,
+      hadBlackVoter: voters.some((v) => getPlayer(s, v).team === 'black'),
+    };
+    if (day?.revealExecutedRole) revealRole(ctx, condemnedId);
+    if (day?.bounty && (p.team === 'black' || p.role === 'maniac' || p.role === 'arsonist')) {
+      s.pendingBonusLeak = true;
+    }
+    if (winOf(p.role, s.config.rules) === 'executed') {
+      s.personalWinners.push(p.id);
+      const role: RoleId = p.role;
+      p.revealed = true;
+      emit(ctx, 'personalWin', { targets: [p.id], data: { role }, visibility: ALL });
+    }
+    if (hasPassive(p.role, 'blast')) {
+      s.pending.push({ kind: 'bomberBlast', playerId: p.id, voters });
+    }
   }
   s.transition = 'toNight';
   advance(ctx);
+}
+
+/** Казнить приговорённого и продолжить игру. */
+export function execute(ctx: Ctx, condemnedId: PlayerId): void {
+  executeMany(ctx, [condemnedId]);
 }
 
 // ───────────────────────────── отложенные решения ─────────────────────────────
@@ -304,6 +335,11 @@ export function advance(ctx: Ctx): void {
 function startDay(ctx: Ctx): void {
   const s = ctx.state;
   const night = s.night;
+  const lastNightVisitors = night?.visitors ?? [];
+  // временные бронежилеты действуют только 1 ночь
+  for (const p of s.players) {
+    if (p.tempArmor) p.tempArmor = false;
+  }
   const stillAlive = (id: PlayerId): boolean => findPlayer(s, id)?.alive ?? false;
   s.day = {
     stage: 'vote',
@@ -317,13 +353,36 @@ function startDay(ctx: Ctx): void {
   s.phase = 'day';
   s.transition = null;
   emit(ctx, 'dayStarted', { data: {}, visibility: ALL });
+  triggerMorningCityEvent(ctx, lastNightVisitors);
 }
 
 function startNight(ctx: Ctx): void {
   const s = ctx.state;
+  // «Главная тема выпуска»: если игрока не казнили днём, на ночь выдаём ему щит
+  const headlineId = s.day?.headlineTarget;
+  if (headlineId) {
+    const target = findPlayer(s, headlineId);
+    if (target?.alive) {
+      target.tempArmor = true;
+      emit(ctx, 'shieldGranted', { targets: [headlineId], data: { source: 'headlineShield' }, visibility: ALL });
+    }
+  }
+  const fx = s.nextNightEffects;
+  s.nextNightEffects = undefined;
   s.round += 1;
   s.day = null;
-  s.night = { actions: {}, blocked: [], silenced: [], blessed: [] };
+  s.night = {
+    actions: {},
+    blocked: [],
+    silenced: [],
+    blessed: [],
+    ...(fx?.thickFog ? { thickFog: true } : {}),
+    ...(fx?.fullMoon ? { fullMoon: true } : {}),
+    ...(fx?.swappedAddresses ? { swappedAddresses: true } : {}),
+    ...(fx?.truceNight ? { truceNight: true } : {}),
+    ...(fx?.volunteer ? { volunteer: fx.volunteer } : {}),
+    ...(fx?.mercyNight ? { mercyNight: true } : {}),
+  };
   s.phase = 'night';
   s.transition = null;
   emit(ctx, 'nightStarted', { data: {}, visibility: ALL });

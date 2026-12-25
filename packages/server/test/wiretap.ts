@@ -241,5 +241,18 @@ function scrub(message: ServerMessage, presetIsPublic: boolean): string {
   const game = copy.game as Record<string, unknown> | null | undefined;
   if (game) delete game.composition;
   delete copy.scenes;
+  const filterAnonCity = (arr: unknown): unknown =>
+    Array.isArray(arr)
+      ? arr.filter((e: unknown) => {
+          const ev = e as { type?: string; data?: { eventId?: string }; targets?: unknown[] };
+          return !(
+            ev?.type === 'cityEvent' &&
+            (ev.data?.eventId === 'pressLeak' || ev.data?.eventId === 'twoVersions') &&
+            (ev.targets?.length ?? 0) === 0
+          );
+        })
+      : arr;
+  if (copy.events) copy.events = filterAnonCity(copy.events);
+  if (copy.history) copy.history = filterAnonCity(copy.history);
   return JSON.stringify(copy);
 }

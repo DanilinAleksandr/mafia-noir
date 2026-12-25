@@ -8,7 +8,7 @@
  *  - для мирных без способности: явная подпись, что выбор ни на что не влияет, и кнопка «Завершить ночь».
  * Автоматически «Блокнот» больше не открывается — он доступен по кнопке сверху.
  */
-import type { AbilityId, AbilityOption, PlayerId } from '@mafia/engine';
+import { CITY_EVENTS, type AbilityId, type AbilityOption, type PlayerId } from '@mafia/engine';
 import { motion } from 'framer-motion';
 import { useState } from 'react';
 import { RoleCard } from '../../components/RoleCard';
@@ -27,11 +27,30 @@ export function NightPanel() {
   const options = view.night?.options ?? null;
   const progress = game!.progress;
 
+  const nightEvents = view.night?.cityEvents ?? [];
+  const isVolunteer = Boolean(view.night?.isVolunteer);
+
   if (!you || !you.alive || !options) return <Sleeping />;
   return (
     <div className="space-y-4">
       <NightTitle />
       <RoleHeader />
+      {isVolunteer ? (
+        <div className="rounded-2xl border border-gold-300/50 bg-gold-400/12 px-3.5 py-2.5 text-center text-xs leading-snug text-gold-100" data-testid="volunteer-banner">
+          <p className="font-bold tracking-wider uppercase text-gold-300">Доброволец полиции</p>
+          <p className="mt-0.5">Только этой ночью вы тайно получили разовую проверку Комиссара.</p>
+        </div>
+      ) : null}
+      {nightEvents.length > 0 ? (
+        <div className="space-y-1.5" data-testid="night-city-events">
+          {nightEvents.map((id) => (
+            <div key={id} className="rounded-xl border border-gold-400/30 bg-black/55 px-3 py-2 text-center text-xs backdrop-blur-sm">
+              <span className="font-semibold text-gold-200">{CITY_EVENTS[id].name}:</span>{' '}
+              <span className="text-paper/80">{CITY_EVENTS[id].description}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {options.mafiaVote ? (
         <>
           <MafiaVoteCard candidates={options.mafiaVote.candidates} />

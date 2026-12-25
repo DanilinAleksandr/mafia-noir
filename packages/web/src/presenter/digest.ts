@@ -7,6 +7,7 @@
  */
 import type {
   AbilityId,
+  CityEventId,
   DeathCause,
   GameResult,
   PlayerId,
@@ -48,13 +49,27 @@ export type Beat =
       abstained: number;
       outcome: 'condemned' | 'tie' | 'noVotes' | 'abstained';
       leaders: PlayerId[];
+      mode?: 'execute' | 'shield';
+      ghostChoice?: PlayerId | null;
     }
   | { kind: 'ballots'; ballots: Record<PlayerId, PlayerId | null> }
   | { kind: 'revote'; candidates: PlayerId[] }
-  | { kind: 'noExecution'; reason: 'noVotes' | 'tie' | 'abstained' }
+  | { kind: 'noExecution'; reason: 'noVotes' | 'tie' | 'abstained' | 'amnesty' | 'appeal' }
   | { kind: 'prevented'; target: PlayerId }
   | { kind: 'cancelled'; target: PlayerId }
   | { kind: 'personalWin'; player: PlayerId; role: RoleId | null }
+  | {
+      kind: 'cityEvent';
+      eventId: CityEventId;
+      targets: PlayerId[];
+      role?: RoleId;
+      roles?: [RoleId, RoleId];
+      count?: number;
+      flag?: boolean;
+      bonus?: boolean;
+    }
+  | { kind: 'shieldGranted'; target: PlayerId; source: 'mayorShield' | 'headlineShield' }
+  | { kind: 'addressesSwapped'; targets: PlayerId[] }
   | { kind: 'gameEnded'; result: GameResult };
 
 export interface Report {
@@ -229,6 +244,8 @@ export function digest(
             abstained: event.data.abstained ?? 0,
             outcome: event.data.outcome,
             leaders: event.targets,
+            ...(event.data.mode ? { mode: event.data.mode } : {}),
+            ...(event.data.ghostChoice ? { ghostChoice: event.data.ghostChoice } : {}),
           });
         }
         break;
@@ -250,6 +267,28 @@ export function digest(
         break;
       case 'personalWin':
         if (event.targets[0]) pub.push({ kind: 'personalWin', player: event.targets[0], role: event.data.role ?? null });
+        break;
+      case 'cityEvent':
+        if (event.data.eventId) {
+          pub.push({
+            kind: 'cityEvent',
+            eventId: event.data.eventId,
+            targets: event.targets,
+            ...(event.data.role ? { role: event.data.role } : {}),
+            ...(event.data.roles ? { roles: event.data.roles } : {}),
+            ...(event.data.count !== undefined ? { count: event.data.count } : {}),
+            ...(event.data.flag !== undefined ? { flag: event.data.flag } : {}),
+            ...(event.data.bonus ? { bonus: true } : {}),
+          });
+        }
+        break;
+      case 'shieldGranted':
+        if (event.targets[0] && event.data.source) {
+          pub.push({ kind: 'shieldGranted', target: event.targets[0], source: event.data.source });
+        }
+        break;
+      case 'addressesSwapped':
+        if (event.targets.length >= 2) pub.push({ kind: 'addressesSwapped', targets: event.targets });
         break;
       case 'gameEnded':
         if (event.data.outcome && event.data.reason && event.data.winners) {

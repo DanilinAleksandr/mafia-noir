@@ -4,7 +4,7 @@
 import { ROLE_IDS, castVote, createGame, resolveVote, submitNightAction } from '@mafia/engine';
 import { t } from '../i18n';
 import { Notebook } from './game/MafiaChat';
-import { SettingsSummary } from './settings/SettingsSheet';
+import { SettingsSheet, SettingsSummary } from './settings/SettingsSheet';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -374,6 +374,47 @@ describe('День', () => {
     const summary = screen.getByTestId('settings-summary');
     expect(summary).toHaveTextContent('до 1 убийцы');
     expect(summary).toHaveTextContent('★ Комиссар');
+    expect(summary).toHaveTextContent('События: 15%');
+  });
+
+  it('настройки «События города»: ползунок вероятности и раскрытие описания по клику на название', async () => {
+    const store = storeWith({ memberId: 'm1', room: room(6, 'm1') });
+    renderWith(store, <SettingsSheet open onClose={() => {}} editable />);
+    expect(screen.getByTestId('city-events-chance')).toHaveTextContent('15%');
+    await userEvent.click(screen.getByTestId('city-events-toggle-list'));
+    expect(screen.getByTestId('city-events-list')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('city-event-name-pressLeak'));
+    expect(screen.getByTestId('city-event-desc-pressLeak')).toHaveTextContent(/роль/i);
+  });
+
+  it('голосование при «Охране мэрии», «Без права на пас» и «Голосе призраков»', () => {
+    const shieldState = createGame(
+      { rules: { cityEventsChance: 100, disabledCityEvents: [] } },
+      [
+        { id: 'm1', name: 'Аня', role: 'mafia' },
+        { id: 'm2', name: 'Борис', role: 'commissioner' },
+        { id: 'm3', name: 'Вера', role: 'doctor' },
+        { id: 'm4', name: 'Гоша', role: 'civilian' },
+      ],
+      'shield-ui',
+    ).state;
+    const dayState = nightKill(shieldState, 'm4');
+    dayState.day!.mode = 'shield';
+    dayState.day!.allowAbstain = false;
+    dayState.day!.cityEvent = 'mayorShield';
+    const store = storeWith({ memberId: 'm2', room: room(4, 'm1', { stage: 'game' }), game: snapshot(dayState, 'm2', 'day') });
+    const { unmount } = renderWith(store, <VotePanel isHost={false} />);
+    expect(screen.getByTestId('day-city-event')).toHaveTextContent('Охрана мэрии');
+    expect(screen.getByRole('button', { name: 'Выдать щит' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Воздержаться' })).toBeNull();
+    unmount();
+
+    dayState.day!.mode = 'execute';
+    dayState.day!.ghostVote = true;
+    const deadStore = storeWith({ memberId: 'm4', room: room(4, 'm1', { stage: 'game' }), game: snapshot(dayState, 'm4', 'day') });
+    renderWith(deadStore, <VotePanel isHost={false} />);
+    expect(screen.getByTestId('ghost-vote-banner')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Проголосовать' })).toBeInTheDocument();
   });
 
   it('финал: роли открыты, хост может сыграть ещё раз', async () => {

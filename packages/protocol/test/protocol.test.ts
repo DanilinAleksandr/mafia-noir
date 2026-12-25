@@ -180,6 +180,16 @@ describe('Настройки комнаты', () => {
     });
     expect(after.rules).toEqual({ ...DEFAULT_ROOM_RULES, votingMode: 'open' });
 
+    const withEvents = checkSettingsPatch({
+      rules: { cityEventsChance: 35, disabledCityEvents: ['pressLeak', 'pressLeak', 'ghostVote'] },
+    });
+    expect(withEvents.ok).toBe(true);
+    if (withEvents.ok) {
+      const applied = applySettingsPatch(after, withEvents.value);
+      expect(applied.rules.cityEventsChance).toBe(35);
+      expect(applied.rules.disabledCityEvents).toEqual(['pressLeak', 'ghostVote']);
+    }
+
     // roles и quotas заменяются целиком, остальное сохраняется
     const next = applySettingsPatch(after, { composition: { roles: {}, preset: null }, timers: { day: null } });
     expect(next.composition).toEqual({
@@ -214,6 +224,11 @@ describe('Настройки комнаты', () => {
       { composition: { maxKillers: 9 } },
       { composition: { allowSoloKillerWithoutMafia: 'yes' } },
       { composition: { seed: 1 } },
+      { rules: { cityEventsChance: -1 } },
+      { rules: { cityEventsChance: 101 } },
+      { rules: { cityEventsChance: 15.5 } },
+      { rules: { disabledCityEvents: ['notAnEvent'] } },
+      { rules: { disabledCityEvents: 'pressLeak' } },
     ];
     for (const patch of invalid) {
       const checked = checkSettingsPatch(patch);

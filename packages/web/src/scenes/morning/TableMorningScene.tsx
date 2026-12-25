@@ -3,8 +3,7 @@
  * показывает карточки погибших этой ночью (или «Этой ночью никто не погиб»),
  * личные итоги («Это видите только вы») в выбранном режиме приватности и кнопку «Готов».
  */
-import type { PlayerId } from '@mafia/engine';
-import { teamOf } from '@mafia/engine';
+import { CITY_EVENTS, teamOf, type PlayerId } from '@mafia/engine';
 import { useContext, useMemo, useRef } from 'react';
 import { TONE_CLASS } from '../../components/Journal';
 import { CardBack, RoleCard } from '../../components/RoleCard';
@@ -12,7 +11,7 @@ import { TableBackdrop, TableBackdropOwnedContext } from '../../components/Table
 import { IconEye, IconMute } from '../../components/icons';
 import { Button, Ornament, cx } from '../../components/ui';
 import { roleName, t } from '../../i18n';
-import { describeBeat } from '../../lib/describe';
+import { describeBeat, describeCityEvent } from '../../lib/describe';
 import type { Beat } from '../../presenter/digest';
 import type { SceneOf } from '../types';
 import { useSceneTimeline } from '../useSceneTimeline';
@@ -33,6 +32,14 @@ export default function TableMorningScene({ presentation, view, name, display, q
   );
   const silenced = useMemo(
     () => report.public.filter((b): b is Extract<Beat, { kind: 'silenced' }> => b.kind === 'silenced'),
+    [report.public],
+  );
+  const cityEvents = useMemo(
+    () => report.public.filter((b): b is Extract<Beat, { kind: 'cityEvent' }> => b.kind === 'cityEvent'),
+    [report.public],
+  );
+  const swapped = useMemo(
+    () => report.public.filter((b): b is Extract<Beat, { kind: 'addressesSwapped' }> => b.kind === 'addressesSwapped'),
     [report.public],
   );
   const iDiedTonight = me !== null && deaths.some((d) => d.player === me);
@@ -139,6 +146,30 @@ export default function TableMorningScene({ presentation, view, name, display, q
               ))}
             </div>
           ) : null}
+
+          {swapped.length > 0 ? (
+            <div className="rounded-2xl border border-gold-400/35 bg-black/70 px-4 py-3 text-center text-sm text-gold-100 backdrop-blur-sm">
+              {swapped.map((sw, i) => (
+                <p key={i}>В тумане этой ночью перепутали адреса: {sw.targets.map(name).join(' и ')}.</p>
+              ))}
+            </div>
+          ) : null}
+
+          {cityEvents.map((ev, i) => (
+            <div
+              key={`${ev.eventId}-${i}`}
+              data-testid="city-event-card"
+              className="rounded-2xl border border-gold-300/50 bg-gradient-to-b from-[#2c2317]/90 to-[#14100b]/92 p-4 text-center shadow-[0_0_26px_-10px_rgba(212,173,79,0.45)] backdrop-blur-md"
+            >
+              <p className="text-[10px] font-bold tracking-[0.28em] text-gold-300/90 uppercase">
+                Экстренный выпуск{ev.bonus ? ' · Награда' : ''}
+              </p>
+              <h3 className="mt-1 font-display text-xl font-bold text-[#f6e6c1]">{CITY_EVENTS[ev.eventId].name}</h3>
+              <p className="mt-1.5 text-sm leading-snug text-[#e8dcc2]/90">
+                {describeCityEvent(ev.eventId, ev.targets, ev, name)}
+              </p>
+            </div>
+          ))}
 
           {!iDiedTonight && privateLines.length > 0 ? (
             <div className="rounded-2xl border border-gold-400/40 bg-gradient-to-b from-gold-400/12 to-black/75 p-4 shadow-[0_0_24px_-12px_rgba(212,173,79,0.45)] backdrop-blur-md">
