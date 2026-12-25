@@ -47,14 +47,39 @@ function Table({
   me,
   marks,
   tags,
+  doubleVotePlayer,
+  bannedVoter,
 }: {
   players: ViewPlayer[];
   me: PlayerId | null;
   marks?: Partial<Record<PlayerId, boolean>>;
   tags?: Record<PlayerId, SuspectTag>;
+  doubleVotePlayer?: PlayerId | null;
+  bannedVoter?: PlayerId | null;
 }) {
   const alive = players.filter((p) => p.alive);
   const dead = players.filter((p) => !p.alive);
+  const rowNote = (p: ViewPlayer): ReactNode => {
+    const tag = tags?.[p.id];
+    const isDouble = p.alive && doubleVotePlayer === p.id;
+    const isBanned = p.alive && bannedVoter === p.id;
+    if (!tag && !isDouble && !isBanned) return undefined;
+    return (
+      <>
+        {tag ? <TagPill tag={tag} /> : null}
+        {isDouble ? (
+          <span className="inline-flex items-center rounded-full border border-gold-300/50 bg-gold-400/15 px-1.5 py-0.5 text-[10px] font-bold text-gold-200">
+            ×2
+          </span>
+        ) : null}
+        {isBanned ? (
+          <span className="inline-flex items-center rounded-full border border-white/15 bg-white/8 px-1.5 py-0.5 text-[10px] font-medium text-muted">
+            без голоса
+          </span>
+        ) : null}
+      </>
+    );
+  };
   return (
     <Panel>
       <SectionTitle aside={<span className="text-xs text-muted">{alive.length}</span>}>{t.game.alive}</SectionTitle>
@@ -64,7 +89,7 @@ function Table({
             key={p.id}
             player={p}
             me={p.id === me}
-            note={tags?.[p.id] ? <TagPill tag={tags[p.id]!} /> : undefined}
+            note={rowNote(p)}
             aside={marks?.[p.id] ? <IconCheck size={18} className="text-ok" aria-label={t.game.day.voted} /> : null}
           />
         ))}
@@ -157,7 +182,13 @@ export function DiscussionPanel({ isHost }: { isHost: boolean }) {
           <IconMute size={20} className="shrink-0" /> {t.game.day.silencedYou}
         </div>
       ) : null}
-      <Table players={view.players} me={view.you?.id ?? null} tags={tags} />
+      <Table
+        players={view.players}
+        me={view.you?.id ?? null}
+        tags={tags}
+        doubleVotePlayer={view.day?.doubleVotePlayer}
+        bannedVoter={view.day?.bannedVoter}
+      />
       {isHost ? (
         <div className="safe-bottom fixed inset-x-0 bottom-[4.5rem] z-10 mx-auto max-w-md px-4 lg:static lg:mt-3 lg:max-w-none lg:px-0 lg:pb-0">
           <Button block size="lg" onClick={() => void store.advance()} data-testid="start-vote">
@@ -326,7 +357,14 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
       {game.progress ? (
         <Progress done={game.progress.done} total={game.progress.total} label={t.game.day.progress(game.progress.done, game.progress.total)} />
       ) : null}
-      <Table players={view.players} me={me} marks={voted} tags={state.tags} />
+      <Table
+        players={view.players}
+        me={me}
+        marks={voted}
+        tags={state.tags}
+        doubleVotePlayer={day.doubleVotePlayer}
+        bannedVoter={day.bannedVoter}
+      />
       {isHost ? (
         <Button tone="ghost" block onClick={() => void store.advance()}>
           {t.game.advance.day}

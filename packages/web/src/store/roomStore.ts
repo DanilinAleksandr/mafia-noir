@@ -215,12 +215,13 @@ export class RoomStore {
         const known = new Set(base.map((e) => e.id));
         const fresh = message.events.filter((e) => !known.has(e.id));
         const scenes = startedNew ? message.scenes : mergeScenes(this.state.scenes, message.scenes);
+        const nightChanged = message.game.stage !== 'night' || message.game.view.round !== this.state.game?.view.round;
         this.set({
           game: message.game,
           events: fresh.length > 0 ? sortEvents([...base, ...fresh]) : base,
           scenes,
           chat: startedNew ? [] : this.state.chat,
-          nightChoice: startedNew ? null : this.state.nightChoice,
+          nightChoice: startedNew || nightChanged ? null : this.state.nightChoice,
           clockOffset: message.game.serverTime - Date.now(),
         });
         this.feedPresenter(message.game, fresh, false);

@@ -35,6 +35,7 @@ export function RoomScreen({ code }: { code: string }) {
   const store = useMemo(() => new RoomStore(code), [code]);
   const [mode, setMode] = useState<'form' | 'room'>(() => (sessionFor(code) ? 'room' : 'form'));
   const [formError, setFormError] = useState<string | null>(null);
+  const [formErrorCode, setFormErrorCode] = useState<string | null>(null);
   const [lastName, setLastName] = useState('');
   const [invitePassword] = useState<string | null>(() => readInvitePasswordFromHash());
 
@@ -62,9 +63,11 @@ export function RoomScreen({ code }: { code: string }) {
               initialName={lastName}
               initialPassword={invitePassword}
               initialError={formError}
+              revealPasswordOnError={formErrorCode === 'WRONG_PASSWORD' || formErrorCode === 'BAD_PASSWORD'}
               onJoin={(join) => {
                 setLastName(join.name);
                 setFormError(null);
+                setFormErrorCode(null);
                 store.connect({ name: join.name, password: join.password });
                 setMode('room');
               }}
@@ -73,9 +76,10 @@ export function RoomScreen({ code }: { code: string }) {
         </Screen>
       ) : (
         <RoomBody
-          onJoinError={(message) => {
+          onJoinError={(message, errorCode) => {
             store.disconnect();
             setFormError(message);
+            setFormErrorCode(errorCode);
             setMode('form');
           }}
         />
@@ -84,7 +88,7 @@ export function RoomScreen({ code }: { code: string }) {
   );
 }
 
-function RoomBody({ onJoinError }: { onJoinError: (message: string) => void }) {
+function RoomBody({ onJoinError }: { onJoinError: (message: string, code: string) => void }) {
   const store = useStore();
   const state = useRoomState();
   const { status, close, room } = state;
@@ -93,7 +97,7 @@ function RoomBody({ onJoinError }: { onJoinError: (message: string) => void }) {
   useEffect(() => {
     if (status === 'closed' && close && JOIN_ERRORS.has(close.code)) {
       if (close.code === 'BAD_TOKEN') forgetSession(state.code);
-      onJoinError(close.message);
+      onJoinError(close.message, close.code);
     }
   }, [status, close, onJoinError, state.code]);
 

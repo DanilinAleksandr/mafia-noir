@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { viewFor } from '@mafia/engine';
+import { createGame, viewFor } from '@mafia/engine';
 import type { GameEvent, RoleId } from '@mafia/engine';
-import type { HostMode, ServerMessage, SettingsPatch } from '@mafia/protocol';
-import { seededRandom } from '../tools/bot';
+import type { GameSnapshot, HostMode, ServerMessage, SettingsPatch } from '@mafia/protocol';
+import { botMove, newBotMemory, seededRandom } from '../tools/bot';
 import { Client, Table } from './harness';
 import { allReady, playBots, playNight } from './play';
 import { Wiretap, expectedScenes } from './wiretap';
@@ -363,5 +363,86 @@ describe('Прослушка действительно ловит утечки'
     fake.game.view = view;
     expect(problemsIn(ctx, ctx.spy, fake).length).toBeGreaterThan(0);
     await ctx.table.closeAll();
+  });
+});
+
+describe('Боты учитывают новые события города', () => {
+  function makeSnap(state: ReturnType<typeof createGame>['state'], viewer: string, stage: GameSnapshot['stage']): GameSnapshot {
+    const { events: _e, ...view } = viewFor(state, viewer);
+    return {
+      rev: 1,
+      step: 1,
+      stage,
+      deadline: null,
+      serverTime: Date.now(),
+      display: 'stealth',
+      tableTheme: 'granite',
+      composition: null,
+      progress: null,
+      view,
+    };
+  }
+
+  it('в Ночь перемирия бот-Снайпер и бот-Ведьма не тратят одноразовые атаки', () => {
+    const g = createGame(
+      { rules: { cityEventsChance: 0 } },
+      [
+        { id: 'p1', name: 'Аня', role: 'mafia' },
+        { id: 'p2', name: 'Борис', role: 'sniper' },
+        { id: 'p3', name: 'Вера', role: 'witch' },
+        { id: 'p4', name: 'Гоша', role: 'civilian' },
+      ],
+      'bot-truce',
+    ).state;
+    g.round = 2;
+    g.night!.truceNight = true;
+
+    const sniperMem = newBotMemory();
+    sniperMem.knownMafia.add('p1');
+    expect(botMove(makeSnap(g, 'p2', 'night'), sniperMem, seededRandom(1))).toEqual({
+      t: 'night',
+      action: { kind: 'pass' },
+    });
+
+    const witchMem = newBotMemory();
+    witchMem.knownMafia.add('p1');
+    expect(botMove(makeSnap(g, 'p3', 'night'), witchMem, seededRandom(1))).toEqual({
+      t: 'night',
+      action: { kind: 'pass' },
+    });
+  });
+
+  it('в Охране мэрии Комиссар не выдаёт щит известной мафии, а мафия голосует за напарника', () => {
+    const g = createGame(
+      { rules: { cityEventsChance: 0 } },
+      [
+        { id: 'p1', name: 'Аня', role: 'mafia' },
+        { id: 'p2', name: 'Борис', role: 'don' },
+        { id: 'p3', name: 'Вера', role: 'commissioner' },
+        { id: 'p4', name: 'Гоша', role: 'civilian' },
+        { id: 'p5', name: 'Даша', role: 'civilian' },
+      ],
+      'bot-shield',
+    ).state;
+    g.phase = 'day';
+    g.night = null;
+    g.day = {
+      stage: 'vote',
+      candidates: null,
+      votes: {},
+      silenced: [],
+      protected: [],
+      condemned: null,
+      mode: 'shield',
+    };
+
+    const commMem = newBotMemory();
+    commMem.knownMafia.add('p1');
+    commMem.knownMafia.add('p2');
+    commMem.knownClean.add('p4');
+    expect(botMove(makeSnap(g, 'p3', 'day'), commMem, seededRandom(1))).toEqual({ t: 'vote', target: 'p4' });
+
+    const mafiaMem = newBotMemory();
+    expect(botMove(makeSnap(g, 'p1', 'day'), mafiaMem, seededRandom(1))).toEqual({ t: 'vote', target: 'p2' });
   });
 });

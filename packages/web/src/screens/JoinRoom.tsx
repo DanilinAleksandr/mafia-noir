@@ -16,6 +16,7 @@ export function JoinForm({
   initialName,
   initialPassword,
   initialError,
+  revealPasswordOnError,
   onJoin,
 }: {
   fixedCode?: string;
@@ -23,12 +24,13 @@ export function JoinForm({
   initialName?: string | null;
   initialPassword?: string | null;
   initialError?: string | null;
+  revealPasswordOnError?: boolean;
   onJoin: (join: { code: string; name: string; password: string }) => void;
 }) {
   const [code, setCode] = useState(fixedCode ?? initialCode ?? '');
   const [name, setName] = useState(() => initialName || savedNickname());
   const [password, setPassword] = useState(initialPassword ?? '');
-  const [editPassword, setEditPassword] = useState(() => !initialPassword || Boolean(initialError));
+  const [editPassword, setEditPassword] = useState(() => !initialPassword || Boolean(revealPasswordOnError));
   const [error, setError] = useState<string | null>(initialError ?? null);
   const [busy, setBusy] = useState(false);
 
