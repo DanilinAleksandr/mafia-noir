@@ -4,7 +4,7 @@
  */
 import type { GameStage } from '@mafia/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Countdown } from '../../components/Countdown';
 import { GameGuide } from '../../components/GameGuide';
 import { Journal } from '../../components/Journal';
@@ -13,7 +13,7 @@ import { PrefsSheet } from '../../components/PrefsSheet';
 import { RoleReference } from '../../components/RoleReference';
 import { TableBackdrop, TableBackdropOwnedContext } from '../../components/TableStage';
 import { TableThemeContext, resolveTableTheme } from '../../components/tableThemes';
-import { IconBook, IconChat, IconCog, IconCrown, IconMoon, IconScroll, IconSun } from '../../components/icons';
+import { IconBook, IconCog, IconCrown, IconMoon, IconScroll, IconSun } from '../../components/icons';
 import { Button, IconButton, Segmented, Sheet, Spinner, useConfirm } from '../../components/ui';
 import { t } from '../../i18n';
 import { PresenterHost } from '../../presenter/PresenterHost';
@@ -22,7 +22,6 @@ import { useRoomState, useStore } from '../../store/context';
 import { DecisionPanel } from './DecisionPanel';
 import { DiscussionPanel, VotePanel } from './DayPanels';
 import { FinalPanel } from './FinalPanel';
-import { Notebook } from './MafiaChat';
 import { NarratorScreen } from './NarratorScreen';
 import { NightPanel } from './NightPanel';
 import { SyncPanel } from './SyncPanel';
@@ -75,13 +74,12 @@ function PlayerGame() {
   const isHost = state.room?.hostId === state.memberId;
   const phase = phaseOf(game.stage, view.phase);
   const wideDesktop = useWideDesktop();
-  const [sheet, setSheet] = useState<'journal' | 'roles' | 'chat' | 'host' | 'prefs' | null>(null);
+  const [sheet, setSheet] = useState<'journal' | 'roles' | 'host' | 'prefs' | null>(null);
   const [refTab, setRefTab] = useState<'roles' | 'guide'>('roles');
   const [sideTab, setSideTab] = useState<'journal' | 'roles'>('journal');
   const [cardOpen, setCardOpen] = useState(false);
   const [lampTransition, setLampTransition] = useState<'off' | 'on' | null>(null);
   const [confirmNode, confirm] = useConfirm();
-  const setChatOpen = useCallback((open: boolean) => store.setChatOpen(open), [store]);
   // началась сцена — открытые листы и карта закрываются, чтобы не перекрывать её
   const presentationId = state.presentation?.id ?? null;
   useEffect(() => {
@@ -91,7 +89,7 @@ function PlayerGame() {
     }
   }, [presentationId]);
 
-  const openSheet = (next: 'journal' | 'roles' | 'chat' | 'host' | 'prefs') => {
+  const openSheet = (next: 'journal' | 'roles' | 'host' | 'prefs') => {
     setCardOpen(false);
     setSheet(next);
   };
@@ -140,12 +138,6 @@ function PlayerGame() {
                 </span>
                 <span className="text-xs font-semibold tracking-[0.16em] text-muted uppercase">{t.game.round(view.round)}</span>
               </div>
-              {/* блокнот — у всех: у чёрных за ним чат команды, у остальных заметки */}
-              {you && game.stage !== 'ended' ? (
-                <IconButton label={t.game.notebook.title} onClick={() => openSheet('chat')}>
-                  <IconChat />
-                </IconButton>
-              ) : null}
               <IconButton label={t.game.journal} onClick={() => openSheet('journal')}>
                 <IconScroll />
               </IconButton>
@@ -211,42 +203,29 @@ function PlayerGame() {
       ) : null}
       {/* боковые панели только на широких ПК-экранах (>= 1280px), стол по центру не искажается */}
       {wideDesktop && !sceneOpen && !hidingReveal && !cardOpen ? (
-        <>
-          {you && game.stage !== 'ended' && sheet !== 'chat' ? (
-            <aside
-              aria-label={t.game.notebook.title}
-              className="fixed top-6 bottom-6 left-5 z-10 flex w-[min(320px,calc((100vw-580px)/2))] flex-col overflow-hidden rounded-3xl border border-gold-400/20 bg-coal/85 p-4 backdrop-blur-md"
-            >
-              <h2 className="mb-3 font-display text-lg font-bold text-paper">{t.game.notebook.title}</h2>
-              <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-                <Notebook onOpenChange={setChatOpen} />
-              </div>
-            </aside>
-          ) : null}
-          <aside
-            aria-label={t.game.journal}
-            className="fixed top-6 right-5 bottom-6 z-10 flex w-[min(320px,calc((100vw-580px)/2))] flex-col overflow-hidden rounded-3xl border border-gold-400/20 bg-coal/85 p-4 backdrop-blur-md"
-          >
-            <div className="mb-3">
-              <Segmented<'journal' | 'roles'>
-                label="Боковая панель"
-                value={sideTab}
-                onChange={setSideTab}
-                options={[
-                  { value: 'journal', label: t.game.journal },
-                  { value: 'roles', label: t.game.reference },
-                ]}
-              />
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-              {sideTab === 'journal' ? (
-                <Journal events={state.events} name={name} />
-              ) : (
-                <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} />
-              )}
-            </div>
-          </aside>
-        </>
+        <aside
+          aria-label={t.game.journal}
+          className="fixed top-6 right-5 bottom-6 z-10 flex w-[min(320px,calc((100vw-580px)/2))] flex-col overflow-hidden rounded-3xl border border-gold-400/20 bg-coal/85 p-4 backdrop-blur-md"
+        >
+          <div className="mb-3">
+            <Segmented<'journal' | 'roles'>
+              label="Боковая панель"
+              value={sideTab}
+              onChange={setSideTab}
+              options={[
+                { value: 'journal', label: t.game.journal },
+                { value: 'roles', label: t.game.reference },
+              ]}
+            />
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+            {sideTab === 'journal' ? (
+              <Journal events={state.events} name={name} />
+            ) : (
+              <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} />
+            )}
+          </div>
+        </aside>
       ) : null}
 
       <Sheet open={sheet === 'journal'} onClose={() => setSheet(null)} title={t.game.journal}>
@@ -269,9 +248,6 @@ function PlayerGame() {
         ) : (
           <GameGuide rules={view.rules} />
         )}
-      </Sheet>
-      <Sheet open={sheet === 'chat'} onClose={() => setSheet(null)} title={t.game.notebook.title}>
-        <Notebook onOpenChange={setChatOpen} />
       </Sheet>
       <PrefsSheet open={sheet === 'prefs'} onClose={() => setSheet(null)} />
       <Sheet open={sheet === 'host'} onClose={() => setSheet(null)} title={t.game.hostMenu}>

@@ -91,6 +91,10 @@ export function PlayerRow({
   note,
   host,
   revealAlive = false,
+  onClick,
+  expanded,
+  triggerTestId,
+  footer,
 }: {
   player: ViewPlayer;
   me: boolean;
@@ -102,9 +106,13 @@ export function PlayerRow({
    * сообщников не должны попадаться на глаза соседям. Роли живых — в «Моей роли» по удержанию.
    */
   revealAlive?: boolean;
+  onClick?: () => void;
+  expanded?: boolean;
+  triggerTestId?: string;
+  footer?: ReactNode;
 }) {
-  return (
-    <li className={cx('flex items-center gap-3 py-2', !player.alive && 'opacity-70')} data-testid="player-row">
+  const content = (
+    <>
       <Avatar name={player.name} id={player.id} dead={!player.alive} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
@@ -127,6 +135,32 @@ export function PlayerRow({
         </div>
       </div>
       {aside}
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <li data-testid="player-row">
+        <button
+          type="button"
+          onClick={onClick}
+          aria-expanded={expanded}
+          data-testid={triggerTestId}
+          className={cx(
+            'flex w-full items-center gap-3 py-2 text-left transition active:opacity-80',
+            !player.alive && 'opacity-70',
+          )}
+        >
+          {content}
+        </button>
+        {footer}
+      </li>
+    );
+  }
+
+  return (
+    <li className={cx('flex items-center gap-3 py-2', !player.alive && 'opacity-70')} data-testid="player-row">
+      {content}
     </li>
   );
 }

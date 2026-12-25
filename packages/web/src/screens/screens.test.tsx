@@ -3,7 +3,6 @@
  */
 import { CITY_EVENT_IDS, ROLE_IDS, castVote, createGame, resolveNight, resolveVote, submitNightAction } from '@mafia/engine';
 import { t } from '../i18n';
-import { Notebook } from './game/MafiaChat';
 import { SettingsSheet, SettingsSummary } from './settings/SettingsSheet';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -232,7 +231,7 @@ describe('Ночь', () => {
     expect(screen.getByRole('button', { name: 'Зелье убийства' })).toBeDisabled();
   });
 
-  it('заметки «Блокнота»: при mistressMode=red Любовница попадает в «Красный»', async () => {
+  it('метки на обсуждении: при mistressMode=red Любовница попадает в «Красный»', async () => {
     const redMistress = createGame(
       { rules: { mistressMode: 'red' } },
       [
@@ -243,8 +242,8 @@ describe('Ночь', () => {
       ],
       'mistress-red',
     ).state;
-    const store = storeWith({ memberId: 'm4', room: room(4, 'm1', { stage: 'game' }), game: snapshot(redMistress, 'm4', 'night') });
-    renderWith(store, <Notebook />);
+    const store = storeWith({ memberId: 'm4', room: room(4, 'm1', { stage: 'game' }), game: snapshot(redMistress, 'm4', 'discussion') });
+    renderWith(store, <DiscussionPanel isHost={false} />);
     await userEvent.click(screen.getByTestId('tag-player-m1'));
     const editor = screen.getByTestId('tag-editor');
     await userEvent.click(within(editor).getByRole('button', { name: 'Красный' }));
@@ -253,9 +252,11 @@ describe('Ночь', () => {
     expect(within(screen.getByTestId('tag-roles')).queryByRole('button', { name: 'Любовница' })).toBeNull();
   });
 
-  it('визуальные заметки по игрокам: выбор команды, роли и удаление метки', async () => {
-    const store = storeWith({ memberId: 'm4', room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, 'm4', 'night') });
-    renderWith(store, <Notebook />);
+  it('инлайн-метки по игрокам на обсуждении: выбор команды, роли, удаление и отсутствие кнопки на себе', async () => {
+    const store = storeWith({ memberId: 'm4', room: room(5, 'm1', { stage: 'game' }), game: snapshot(state, 'm4', 'discussion') });
+    renderWith(store, <DiscussionPanel isHost={false} />);
+    expect(screen.queryByTestId('tag-player-m4')).toBeNull();
+
     await userEvent.click(screen.getByTestId('tag-player-m1'));
     const editor = screen.getByTestId('tag-editor');
     await userEvent.click(within(editor).getByRole('button', { name: 'Чёрный' }));
@@ -267,15 +268,6 @@ describe('Ночь', () => {
     await userEvent.click(screen.getByTestId('tag-player-m1'));
     await userEvent.click(within(screen.getByTestId('tag-editor')).getByRole('button', { name: 'Убрать метку' }));
     expect(store.getState().tags.m1).toBeUndefined();
-  });
-
-  it('в заметках «Блокнота» погибшие игроки не зачёркиваются (без спойлеров)', () => {
-    const killed = nightKill(state, 'm2');
-    const store = storeWith({ memberId: 'm4', room: room(5, 'm1', { stage: 'game' }), game: snapshot(killed, 'm4', 'morning') });
-    renderWith(store, <Notebook />);
-    const btn = screen.getByTestId('tag-player-m2');
-    expect(btn.innerHTML).not.toContain('line-through');
-    expect(btn.className).not.toContain('opacity-55');
   });
 
   it('мафия (2 игрока): жёлтый выбор → зелёное согласие → кнопка «Принять»', async () => {
@@ -438,14 +430,50 @@ describe('День', () => {
     }
   });
 
-  it('настройки «События города»: ползунок вероятности и раскрытие описания по клику на название', async () => {
+  it('настройки «События города»: ползунок вероятности, кликабельные метки и раскрытие описания', async () => {
     const store = storeWith({ memberId: 'm1', room: room(6, 'm1') });
     renderWith(store, <SettingsSheet open onClose={() => {}} editable />);
     expect(screen.getByTestId('city-events-chance')).toHaveTextContent('15%');
+    const ticks = screen.getByTestId('city-events-ticks');
+    expect(within(ticks).getByRole('button', { name: '0%' })).toBeInTheDocument();
+    expect(within(ticks).getByRole('button', { name: '15%' })).toBeInTheDocument();
+    expect(within(ticks).getByRole('button', { name: '50%' })).toBeInTheDocument();
+    expect(within(ticks).getByRole('button', { name: '100%' })).toBeInTheDocument();
+    await userEvent.click(within(ticks).getByRole('button', { name: '50%' }));
+    expect(screen.getByTestId('city-events-chance')).toHaveTextContent('50%');
     await userEvent.click(screen.getByTestId('city-events-toggle-list'));
     expect(screen.getByTestId('city-events-list')).toBeInTheDocument();
     await userEvent.click(screen.getByTestId('city-event-name-pressLeak'));
     expect(screen.getByTestId('city-event-desc-pressLeak')).toHaveTextContent(/роль/i);
+  });
+
+  it('настройки «Роли» и «Квоты»: свёрнуты по умолчанию, поиск сразу показывает карточку роли', async () => {
+    const store = storeWith({ memberId: 'm1', room: room(6, 'm1') });
+    renderWith(store, <SettingsSheet open onClose={() => {}} editable />);
+
+    // Роли свёрнуты по умолчанию
+    expect(screen.getByTestId('roles-toggle-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('role-commissioner')).toBeNull();
+
+    // Поиск «комиссар» сразу показывает только подходящую карточку с «По желанию»
+    const search = screen.getByTestId('roles-search');
+    await userEvent.type(search, 'комиссар');
+    expect(screen.getByTestId('role-commissioner')).toBeInTheDocument();
+    expect(within(screen.getByTestId('role-commissioner')).getByRole('button', { name: 'По желанию' })).toBeInTheDocument();
+    expect(screen.queryByTestId('role-mafia')).toBeNull();
+
+    // Очистка поиска возвращает свёрнутую кнопку; клик раскрывает весь список
+    await userEvent.click(screen.getByRole('button', { name: 'Очистить поиск' }));
+    expect(screen.queryByTestId('role-commissioner')).toBeNull();
+    await userEvent.click(screen.getByTestId('roles-toggle-list'));
+    expect(screen.getByTestId('roles-list')).toBeInTheDocument();
+    expect(screen.getByTestId('role-commissioner')).toBeInTheDocument();
+
+    // Квоты по категориям свёрнуты по умолчанию и раскрываются по клику
+    expect(screen.getByTestId('quotas-toggle-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('quotas-list')).toBeNull();
+    await userEvent.click(screen.getByTestId('quotas-toggle-list'));
+    expect(screen.getByTestId('quotas-list')).toBeInTheDocument();
   });
 
   it('голосование при «Охране мэрии», «Без права на пас» и «Голосе призраков»', () => {
