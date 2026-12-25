@@ -21,6 +21,7 @@ import { Home } from './Home';
 import { JoinForm } from './JoinRoom';
 import { Lobby } from './Lobby';
 import { inviteUrl, readInvitePasswordFromHash } from '../net/config';
+import { describeEvent } from '../lib/describe';
 import { forgetSession, rememberRoomPassword } from '../net/session';
 
 const OK = { ok: true } as const;
@@ -86,10 +87,35 @@ describe('Лобби', () => {
   });
 
   it('JoinForm подставляет пароль из QR-кода и показывает компактную плашку с кнопкой «Изменить»', async () => {
-    render(<JoinForm fixedCode="K7MPQ" initialPassword="1234" onJoin={() => {}} />);
+    const { unmount } = render(<JoinForm fixedCode="K7MPQ" initialPassword="1234" onJoin={() => {}} />);
     expect(screen.getByTestId('qr-password-ready')).toHaveTextContent('Пароль подставлен из QR-кода');
     expect(screen.queryByLabelText(/Пароль комнаты/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    expect(screen.getByLabelText(/Пароль комнаты/)).toHaveValue('1234');
+    unmount();
+
+    const nameErr = render(
+      <JoinForm
+        fixedCode="K7MPQ"
+        initialPassword="1234"
+        initialError="Имя уже занято"
+        revealPasswordOnError={false}
+        onJoin={() => {}}
+      />,
+    );
+    expect(screen.getByTestId('qr-password-ready')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Пароль комнаты/)).toBeNull();
+    nameErr.unmount();
+
+    render(
+      <JoinForm
+        fixedCode="K7MPQ"
+        initialPassword="1234"
+        initialError="Неверный пароль"
+        revealPasswordOnError
+        onJoin={() => {}}
+      />,
+    );
     expect(screen.getByLabelText(/Пароль комнаты/)).toHaveValue('1234');
   });
 
@@ -494,6 +520,36 @@ describe('День', () => {
     });
     renderWith(nightStore, <NightPanel />);
     expect(screen.getByTestId('temp-armor-banner')).toHaveTextContent('Бронежилет до утра');
+  });
+
+  it('бейджи ×2 и «без голоса» в обсуждении и подписи Охраны мэрии / Голоса призраков в журнале', () => {
+    const dayState = nightKill(newGame(['mafia', 'commissioner', 'doctor', 'civilian', 'civilian']), 'm5');
+    dayState.day!.doubleVotePlayer = 'm2';
+    dayState.day!.bannedVoter = 'm3';
+    const store = storeWith({
+      memberId: 'm2',
+      room: room(5, 'm1', { stage: 'game' }),
+      game: snapshot(dayState, 'm2', 'discussion'),
+    });
+    renderWith(store, <DiscussionPanel isHost={false} />);
+    expect(screen.getByText('×2')).toBeInTheDocument();
+    expect(screen.getByText('без голоса')).toBeInTheDocument();
+
+    const line = describeEvent(
+      {
+        id: 99,
+        round: 2,
+        phase: 'day',
+        type: 'voteResult',
+        actors: [],
+        targets: ['m2'],
+        data: { stage: 'vote', tally: { m2: 3 }, abstained: 0, outcome: 'condemned', mode: 'shield', ghostChoice: 'm2' },
+        redacted: false,
+      },
+      (id) => ({ m2: 'Борис' })[id] ?? id,
+    );
+    expect(line?.text).toContain('Охрана мэрии');
+    expect(line?.text).toContain('голос призраков +1: Борис');
   });
 
   it('финал: роли открыты, хост может сыграть ещё раз', async () => {

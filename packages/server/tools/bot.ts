@@ -246,24 +246,27 @@ function pickAbilityMove(game: GameSnapshot, memory: BotMemory, random: Random, 
     const role = memory.knownRoles.get(id);
     return role === 'jester' || role === 'bomber';
   };
+  const truce = Boolean(view.night?.cityEvents?.includes('truceNight'));
 
-  // Поджигатель: сжигает, если облиты ≥ 2 живых или облиты почти все остальные живые
+  // Поджигатель: сжигает, если облиты ≥ 2 живых или облиты почти все остальные живые (не в ночь перемирия)
   if (me.role === 'arsonist') {
     const ignite = options.find((o) => o.id === 'ignite');
     const douse = options.find((o) => o.id === 'douse');
     const aliveOthers = view.players.filter((p) => p.alive && p.id !== me.id).length;
     const aliveDoused = [...memory.doused].filter((id) => id !== me.id && view.players.some((p) => p.alive && p.id === id));
-    if (ignite && (aliveDoused.length >= 2 || (aliveDoused.length >= 1 && aliveOthers <= 2))) {
+    if (!truce && ignite && (aliveDoused.length >= 2 || (aliveDoused.length >= 1 && aliveOthers <= 2))) {
       return { t: 'night', action: { kind: 'ability', ability: 'ignite', targets: [me.id] } };
     }
     if (douse && douse.candidates.length > 0) {
       const target = scoreMax(random, douse.candidates, (id) => (isLover(id) ? -10 : 0) + (isJester(id) ? -2 : 1));
       return { t: 'night', action: { kind: 'ability', ability: 'douse', targets: [target] } };
     }
+    if (truce) return { t: 'night', action: { kind: 'pass' } };
   }
 
-  // Ведьма: яд при наличии известного врага, зелье спасения со 2-й ночи на проверенного
+  // Ведьма: в ночь перемирия не тратит одноразовые зелья; яд при наличии известного врага, зелье спасения со 2-й ночи на проверенного
   if (me.role === 'witch') {
+    if (truce) return { t: 'night', action: { kind: 'pass' } };
     const killOpt = options.find((o) => o.id === 'potionKill');
     const healOpt = options.find((o) => o.id === 'potionHeal');
     if (killOpt) {
@@ -290,8 +293,9 @@ function pickAbilityMove(game: GameSnapshot, memory: BotMemory, random: Random, 
     return { t: 'night', action: { kind: 'pass' } };
   }
 
-  // Снайпер: в 1-ю ночь не стреляет вслепую; стреляет в известную мафию или самого подозрительного
+  // Снайпер: в ночь перемирия и в 1-ю ночь не стреляет вслепую; стреляет в известную мафию или самого подозрительного
   if (me.role === 'sniper') {
+    if (truce) return { t: 'night', action: { kind: 'pass' } };
     const snipe = options.find((o) => o.id === 'snipe');
     if (!snipe || snipe.candidates.length === 0) return { t: 'night', action: { kind: 'pass' } };
     const knownEnemy = snipe.candidates.find((id) => memory.knownMafia.has(id) && !isLover(id));
@@ -437,6 +441,30 @@ function pickDayVote(game: GameSnapshot, memory: BotMemory, random: Random, cand
   const view = game.view;
   const me = view.you!;
 
+  // «Охрана мэрии»: голосуем за выдачу бронежилета, а не за казнь
+  if (view.day?.mode === 'shield') {
+    if (me.team === 'black') {
+      const mates = candidates.filter((id) => view.players.find((p) => p.id === id)?.team === 'black');
+      if (mates.length > 0) return pick(random, mates);
+      const nonComm = candidates.filter((id) => memory.knownRoles.get(id) !== 'commissioner');
+      return pick(random, nonComm.length > 0 ? nonComm : candidates);
+    }
+    if (me.team === 'neutral') {
+      const safe = candidates.filter((id) => !memory.knownMafia.has(id));
+      const pool = safe.length > 0 ? safe : candidates;
+      return scoreMax(random, pool, (id) => (view.players.find((p) => p.id === id)?.lover ? 20 : 0) + random());
+    }
+    return scoreMax(random, candidates, (id) => {
+      const vp = view.players.find((p) => p.id === id);
+      if (memory.knownMafia.has(id)) return -100;
+      const role = memory.knownRoles.get(id);
+      const keyBonus = role && RED_PRIORITY_ROLES.has(role) ? 10 : 0;
+      const cleanBonus = memory.knownClean.has(id) ? 8 : 0;
+      const loverBonus = vp?.lover ? 15 : 0;
+      return keyBonus + cleanBonus + loverBonus - (memory.suspicion.get(id) ?? 0) + random();
+    });
+  }
+
   // Любовники никогда не голосуют друг против друга; известного Шута тоже берегут
   const safeScore = (id: PlayerId): number => {
     const vp = view.players.find((p) => p.id === id);
@@ -542,12 +570,17 @@ export function botMove(
     );
     if (view.day.isGhostVoter) {
       if (pool.length === 0) return { t: 'vote', target: null };
-      const target =
-        view.you?.team === 'black'
-          ? pick(random, pool.filter((id) => view.players.find((p) => p.id === id)?.team !== 'black').length > 0
-              ? pool.filter((id) => view.players.find((p) => p.id === id)?.team !== 'black')
-              : pool)
-          : pickDayVote(game, memory, random, pool) ?? pick(random, pool);
+      const shieldMode = view.day.mode === 'shield';
+      let target: PlayerId;
+      if (view.you?.team === 'black') {
+        const blackPool = pool.filter((id) => view.players.find((p) => p.id === id)?.team === 'black');
+        const nonBlackPool = pool.filter((id) => view.players.find((p) => p.id === id)?.team !== 'black');
+        target = shieldMode
+          ? pick(random, blackPool.length > 0 ? blackPool : pool)
+          : pick(random, nonBlackPool.length > 0 ? nonBlackPool : pool);
+      } else {
+        target = pickDayVote(game, memory, random, pool) ?? pick(random, pool);
+      }
       return { t: 'vote', target };
     }
     const chosen = pickDayVote(game, memory, random, pool);

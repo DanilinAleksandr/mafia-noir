@@ -164,8 +164,14 @@ export function describeEvent(event: ViewEvent, name: NameOf): Line | null {
       const parts = Object.entries(tally)
         .sort((a, b) => b[1] - a[1])
         .map(([id, n]) => `${name(id)} — ${n}`);
-      const head = event.data.stage === 'revote' ? 'Переголосование' : 'Голосование';
-      return { text: `${head}: ${parts.length > 0 ? parts.join(', ') : 'голосов нет'}.`, tone: 'vote' };
+      const head =
+        event.data.mode === 'shield'
+          ? 'Охрана мэрии'
+          : event.data.stage === 'revote'
+            ? 'Переголосование'
+            : 'Голосование';
+      const ghost = event.data.ghostChoice ? ` (голос призраков +1: ${name(event.data.ghostChoice)})` : '';
+      return { text: `${head}: ${parts.length > 0 ? parts.join(', ') : 'голосов нет'}${ghost}.`, tone: 'vote' };
     }
     case 'ballotsRevealed': {
       const ballots = event.data.ballots ?? {};

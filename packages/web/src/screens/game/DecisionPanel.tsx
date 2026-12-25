@@ -4,7 +4,7 @@
  */
 import type { PlayerId } from '@mafia/engine';
 import { motion } from 'framer-motion';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PlayerPicker } from '../../components/players';
 import { IconHourglass } from '../../components/icons';
 import { Button, Panel } from '../../components/ui';
@@ -43,6 +43,10 @@ function TargetDecision({ kind, options }: { kind: 'hunterShot' | 'bomberBlast';
   const [selected, setSelected] = useState<PlayerId[]>([]);
   const [busy, setBusy] = useState(false);
   const hunter = kind === 'hunterShot';
+  const optionsKey = options.join(',');
+  useEffect(() => {
+    setSelected([]);
+  }, [kind, optionsKey]);
 
   const send = async (target: PlayerId | null) => {
     setBusy(true);
