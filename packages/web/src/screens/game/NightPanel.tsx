@@ -35,6 +35,14 @@ export function NightPanel() {
     <div className="space-y-4">
       <NightTitle />
       <RoleHeader />
+      {you.tempArmor ? (
+        <div
+          className="rounded-2xl border border-gold-300/45 bg-gold-400/12 px-3.5 py-2 text-center text-xs leading-snug text-gold-100"
+          data-testid="temp-armor-banner"
+        >
+          <span className="font-semibold text-gold-200">Бронежилет до утра</span> — защитит от одного ночного нападения.
+        </div>
+      ) : null}
       {isVolunteer ? (
         <div className="rounded-2xl border border-gold-300/50 bg-gold-400/12 px-3.5 py-2.5 text-center text-xs leading-snug text-gold-100" data-testid="volunteer-banner">
           <p className="font-bold tracking-wider uppercase text-gold-300">Доброволец полиции</p>

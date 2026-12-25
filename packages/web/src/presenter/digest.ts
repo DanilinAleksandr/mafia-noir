@@ -131,6 +131,7 @@ export function digest(
   const pub: Beat[] = [];
   const priv: Beat[] = [];
   const deaths = new Map<PlayerId, Extract<Beat, { kind: 'death' }>>();
+  const hasOpenCourt = events.some((e) => e.type === 'cityEvent' && e.data.eventId === 'openCourt');
 
   for (const event of events) {
     switch (event.type) {
@@ -153,7 +154,6 @@ export function digest(
         break;
       }
       case 'roleRevealed': {
-        if (rules && !rules.revealRoleOnDeath) break;
         const player = event.targets[0];
         const role = event.data.role;
         if (!player || !role) break;
@@ -250,7 +250,7 @@ export function digest(
         }
         break;
       case 'ballotsRevealed':
-        if (rules && rules.votingMode === 'secret') break;
+        if (rules && rules.votingMode === 'secret' && !hasOpenCourt) break;
         if (event.data.ballots) pub.push({ kind: 'ballots', ballots: event.data.ballots });
         break;
       case 'revoteStarted':
@@ -269,7 +269,7 @@ export function digest(
         if (event.targets[0]) pub.push({ kind: 'personalWin', player: event.targets[0], role: event.data.role ?? null });
         break;
       case 'cityEvent':
-        if (event.data.eventId) {
+        if (night && event.data.eventId) {
           pub.push({
             kind: 'cityEvent',
             eventId: event.data.eventId,

@@ -1,5 +1,6 @@
 /**
- * События города: 30 опциональных утренних модификаторов (выходят начиная со 2-го дня).
+ * События города: 30 опциональных утренних модификаторов (выходят утром после ночи, с 1-го дня;
+ * события с зависимостью от истории вроде архива голосования или слухов из морга срабатывают при наличии условий).
  * Каждый эффект применяется чисто к состоянию партии и рассылается публичным событием `cityEvent`
  * (без раскрытия секретных владельцев ролей).
  */
@@ -455,10 +456,8 @@ function applyCityEvent(ctx: Ctx, id: CityEventId, lastNightVisitors: readonly P
       emit(ctx, 'cityEvent', { data: { eventId: id }, visibility: ALL });
       return;
     case 'volunteer': {
-      const civs = alive.filter((p) => p.role === 'civilian');
-      const target = ctx.rng.pick(civs);
-      nextNight().volunteer = target.id;
-      // публично имя не раскрываем — доброволец узнает об этом лично ночью
+      // конкретный живой Мирный житель выбирается при наступлении ночи (после дневной казни)
+      nextNight().volunteer = true;
       emit(ctx, 'cityEvent', { data: { eventId: id }, visibility: ALL });
       return;
     }

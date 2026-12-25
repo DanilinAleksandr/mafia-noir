@@ -1,7 +1,7 @@
 /**
  * Компонентные тесты ключевых экранов. Состояние партии строит настоящий движок.
  */
-import { ROLE_IDS, castVote, createGame, resolveVote, submitNightAction } from '@mafia/engine';
+import { CITY_EVENT_IDS, ROLE_IDS, castVote, createGame, resolveNight, resolveVote, submitNightAction } from '@mafia/engine';
 import { t } from '../i18n';
 import { Notebook } from './game/MafiaChat';
 import { SettingsSheet, SettingsSummary } from './settings/SettingsSheet';
@@ -443,6 +443,57 @@ describe('День', () => {
     renderWith(deadStore, <VotePanel isHost={false} />);
     expect(screen.getByTestId('ghost-vote-banner')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Проголосовать' })).toBeInTheDocument();
+  });
+
+  it('баннер «Экстренный выпуск» днём показывает реальные имена из событий, а ночью виден бронежилет', () => {
+    const disabledCityEvents = CITY_EVENT_IDS.filter((id) => id !== 'twoAlibi');
+    let s = createGame(
+      { rules: { cityEventsChance: 100, disabledCityEvents } },
+      [
+        { id: 'm1', name: 'Аня', role: 'mafia' },
+        { id: 'm2', name: 'Борис', role: 'commissioner' },
+        { id: 'm3', name: 'Вера', role: 'doctor' },
+        { id: 'm4', name: 'Гоша', role: 'civilian' },
+      ],
+      'banner-ui',
+    ).state;
+    for (const p of s.players) {
+      s = submitNightAction(s, p.id, p.team === 'black' ? { kind: 'mafiaVote', target: null } : { kind: 'pass' }).state;
+    }
+    s = resolveNight(s).state;
+    const ce = s.log.find((e) => e.type === 'cityEvent')!;
+    const targetNames = ce.targets.map((id) => s.players.find((p) => p.id === id)!.name);
+    const store = storeWith({
+      memberId: 'm2',
+      room: room(4, 'm1', { stage: 'game' }),
+      game: snapshot(s, 'm2', 'discussion'),
+      events: eventsFor(s, 'm2'),
+    });
+    const { unmount } = renderWith(store, <DiscussionPanel isHost={false} />);
+    const banner = screen.getByTestId('day-city-event');
+    expect(banner).toHaveTextContent('Алиби на двоих');
+    for (const n of targetNames) expect(banner).toHaveTextContent(n);
+    unmount();
+
+    const voteStore = storeWith({
+      memberId: 'm2',
+      room: room(4, 'm1', { stage: 'game' }),
+      game: snapshot(s, 'm2', 'day'),
+      events: eventsFor(s, 'm2'),
+    });
+    const voteView = renderWith(voteStore, <VotePanel isHost={false} />);
+    expect(screen.getByTestId('day-city-event')).toHaveTextContent(targetNames[0]!);
+    voteView.unmount();
+
+    const nightState = newGame(['mafia', 'commissioner', 'doctor', 'civilian']);
+    nightState.players[1]!.tempArmor = true;
+    const nightStore = storeWith({
+      memberId: 'm2',
+      room: room(4, 'm1', { stage: 'game' }),
+      game: snapshot(nightState, 'm2', 'night'),
+    });
+    renderWith(nightStore, <NightPanel />);
+    expect(screen.getByTestId('temp-armor-banner')).toHaveTextContent('Бронежилет до утра');
   });
 
   it('финал: роли открыты, хост может сыграть ещё раз', async () => {

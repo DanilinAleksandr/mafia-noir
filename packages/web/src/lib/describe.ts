@@ -2,7 +2,7 @@
  * События и такты — человеческим языком. Только пересказ того, что прислал сервер.
  */
 import { CITY_EVENTS, type CityEventId, type PlayerId, type RoleId, type ViewEvent } from '@mafia/engine';
-import { roleName, t } from '../i18n';
+import { plural, roleName, t } from '../i18n';
 import type { Beat } from '../presenter/digest';
 
 export type NameOf = (id: PlayerId) => string;
@@ -39,8 +39,10 @@ export function describeCityEvent(
       const who = targets[0] ? name(targets[0]) : '?';
       return data.flag ? `${who} этой ночью выходил(а) из дома.` : `${who} этой ночью никуда не выходил(а).`;
     }
-    case 'precinctReport':
-      return `Всего угроз осталось в живых (чёрные + одиночки): ${data.count ?? 0}.`;
+    case 'precinctReport': {
+      const n = data.count ?? 0;
+      return `В городе осталось ${n} ${plural(n, ['угроза', 'угрозы', 'угроз'])} (чёрные и одиночки).`;
+    }
     case 'threeSuspects':
       return `Среди ${list(targets, name)} точно есть хотя бы один не-красный.`;
     case 'voteArchive': {
@@ -49,8 +51,11 @@ export function describeCityEvent(
         ? `Среди голосовавших против ${who} был хотя бы один чёрный.`
         : `Среди голосовавших против ${who} не было ни одного чёрного.`;
     }
-    case 'streetFootsteps':
-      return `Прошлой ночью по городу ходили игроков: ${data.count ?? 0}.`;
+    case 'streetFootsteps': {
+      const n = data.count ?? 0;
+      if (n === 0) return 'Прошлой ночью никто не выходил из дома.';
+      return `Прошлой ночью из дома ${n === 1 ? 'выходил' : 'выходили'} ${n} ${plural(n, ['игрок', 'игрока', 'игроков'])}.`;
+    }
     case 'twoVersions': {
       const pair = data.roles ? `${roleName(data.roles[0])} или ${roleName(data.roles[1])}` : '?';
       return `Ровно одна из ролей точно есть среди живых: ${pair}.`;

@@ -369,6 +369,15 @@ function startNight(ctx: Ctx): void {
   }
   const fx = s.nextNightEffects;
   s.nextNightEffects = undefined;
+  let volunteerId: PlayerId | null = null;
+  if (fx?.volunteer) {
+    if (typeof fx.volunteer === 'string' && findPlayer(s, fx.volunteer)?.alive) {
+      volunteerId = fx.volunteer;
+    } else {
+      const aliveCivs = alivePlayers(s).filter((p) => p.role === 'civilian');
+      if (aliveCivs.length > 0) volunteerId = ctx.rng.pick(aliveCivs).id;
+    }
+  }
   s.round += 1;
   s.day = null;
   s.night = {
@@ -380,7 +389,7 @@ function startNight(ctx: Ctx): void {
     ...(fx?.fullMoon ? { fullMoon: true } : {}),
     ...(fx?.swappedAddresses ? { swappedAddresses: true } : {}),
     ...(fx?.truceNight ? { truceNight: true } : {}),
-    ...(fx?.volunteer ? { volunteer: fx.volunteer } : {}),
+    ...(volunteerId ? { volunteer: volunteerId } : {}),
     ...(fx?.mercyNight ? { mercyNight: true } : {}),
   };
   s.phase = 'night';
