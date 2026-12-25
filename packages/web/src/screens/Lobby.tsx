@@ -258,18 +258,24 @@ export function Lobby() {
       <Sheet open={qrOpen} onClose={() => setQrOpen(false)} title="Вход по QR-коду">
         <div className="flex flex-col items-center gap-4 pb-2 text-center">
           <QrCode value={qrUrl} size={232} />
-          <div>
-            <p className="gold-text font-sans text-3xl font-extrabold tracking-[0.18em] lining-nums tabular-nums">
-              {room.code}
-            </p>
-            <p className="mt-1.5 max-w-xs text-sm text-muted">
+          <div className="w-full">
+            <div className="flex items-center justify-center gap-2.5">
+              <span className="h-px w-10 bg-gradient-to-r from-transparent to-gold-400/55" aria-hidden />
+              <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
+              <p className="gold-text font-sans text-3xl font-extrabold tracking-[0.18em] lining-nums tabular-nums">
+                {room.code}
+              </p>
+              <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
+              <span className="h-px w-10 bg-gradient-to-l from-transparent to-gold-400/55" aria-hidden />
+            </div>
+            <p className="mx-auto mt-1.5 max-w-xs text-sm text-muted">
               {savedPwd && includePwd
                 ? 'Наведите камеру — пароль подставится сам, останется ввести только имя.'
                 : 'Наведите камеру, чтобы открыть комнату. Понадобится ввести пароль.'}
             </p>
           </div>
           {savedPwd ? (
-            <div className="w-full rounded-2xl border border-white/10 bg-black/25 px-3.5 py-1 text-left">
+            <div className="w-full rounded-xl border border-gold-400/22 bg-black/35 px-3.5 py-1 text-left">
               <Toggle
                 checked={includePwd}
                 onChange={setIncludePwd}

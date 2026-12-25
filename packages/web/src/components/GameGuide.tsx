@@ -316,7 +316,9 @@ function ScenariosTab() {
                 data-testid={`scenario-btn-${s.id}`}
                 className={cx(
                   'flex items-center gap-2.5 rounded-2xl border px-3 py-2 text-left text-sm transition lg:w-full',
-                  on ? 'border-gold-400/70 bg-gold-400/12 text-paper' : 'border-white/10 bg-black/25 text-muted hover:text-paper',
+                  on
+                    ? 'border-gold-300/80 bg-gold-400/14 text-paper shadow-[0_0_22px_-6px_rgba(212,173,79,0.6)]'
+                    : 'border-white/10 bg-black/25 text-muted hover:text-paper',
                 )}
               >
                 <RoleCard role={s.role} team={s.team} faceUp width={26} />

@@ -2,7 +2,7 @@ import { LIMITS, normalizeRoomCode } from '@mafia/protocol';
 import { type FormEvent, useState } from 'react';
 import { Screen } from '../App';
 import { TopBar } from '../components/TopBar';
-import { Button, Field, Ornament, Panel } from '../components/ui';
+import { Button, Field, Panel } from '../components/ui';
 import { t } from '../i18n';
 import { ApiError, roomInfo } from '../net/api';
 import { setPendingJoin } from '../net/pending';
@@ -58,9 +58,8 @@ export function JoinForm({
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-1 flex-col gap-5">
-      <Panel className="space-y-4">
-        <Ornament className="pb-1" />
+    <form onSubmit={submit} className="flex flex-col gap-5">
+      <Panel className="space-y-4 p-5">
         {fixedCode ? (
           <div className="text-center">
             <span className="text-xs tracking-[0.2em] text-muted uppercase">{t.entry.code}</span>
@@ -117,11 +116,9 @@ export function JoinForm({
           {error}
         </p>
       ) : null}
-      <div className="mt-auto pb-2">
-        <Button type="submit" tone="wine" block size="lg" disabled={busy}>
-          {busy ? t.common.loading : t.entry.submitJoin}
-        </Button>
-      </div>
+      <Button type="submit" tone="wine" block size="lg" disabled={busy}>
+        {busy ? t.common.loading : t.entry.submitJoin}
+      </Button>
     </form>
   );
 }
@@ -130,7 +127,7 @@ export function JoinRoom({ initialCode }: { initialCode: string | null }) {
   return (
     <Screen className="safe-bottom">
       <TopBar title={t.entry.joinTitle} onBack={() => navigate('/')} />
-      <div className="mt-4 flex flex-1 flex-col lg:mt-6 lg:flex-none">
+      <div className="my-auto py-4">
         <JoinForm
           initialCode={initialCode}
           onJoin={(join) => {

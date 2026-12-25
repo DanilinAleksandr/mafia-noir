@@ -426,7 +426,13 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
           </Panel>
         ) : (
           <Panel>
-            <SectionTitle>{shieldMode ? 'Кому выдать бронежилет?' : t.game.day.votePrompt}</SectionTitle>
+            <h2 className="mb-3 flex items-center justify-center gap-2 text-center text-xs font-bold tracking-[0.2em] text-gold-300/95 uppercase">
+              <span className="h-px flex-1 bg-gradient-to-r from-transparent to-gold-400/45" aria-hidden />
+              <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
+              <span className="shrink-0">{shieldMode ? 'Кому выдать бронежилет?' : t.game.day.votePrompt}</span>
+              <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
+              <span className="h-px flex-1 bg-gradient-to-l from-transparent to-gold-400/45" aria-hidden />
+            </h2>
             {!allowAbstain ? (
               <p className="mb-2 text-xs font-medium text-gold-200">Сегодня нельзя воздержаться — выберите кандидата.</p>
             ) : null}

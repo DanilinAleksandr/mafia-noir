@@ -79,7 +79,7 @@ function SegmentedRow<T extends string | number>({
               className={cx(
                 'rounded-lg px-2 py-1.5 text-xs font-semibold transition',
                 active
-                  ? 'border border-gold-300/60 bg-gold-400/20 text-gold-100 shadow-sm'
+                  ? 'border border-gold-300/75 bg-gradient-to-b from-[#4a3922] to-[#2c2114] text-gold-100 shadow-[inset_0_1px_0_rgba(247,232,188,0.22)]'
                   : 'border border-transparent text-muted hover:text-paper',
               )}
             >
@@ -96,7 +96,7 @@ export function PrefsSheet({ open, onClose }: { open: boolean; onClose: () => vo
   const prefs = usePrefs();
   return (
     <Sheet open={open} onClose={onClose} title="Эффекты и звук">
-      <div className="divide-y divide-white/6 pb-2">
+      <div className="divide-y divide-white/8 rounded-2xl border border-gold-400/28 bg-black/35 px-4 pb-1">
         <Toggle checked={prefs.sound} onChange={(sound) => setPrefs({ sound })} label="Звук" description="Звуки сцен: карты, выстрелы, печати." />
         <Toggle checked={prefs.vibration} onChange={(vibration) => setPrefs({ vibration })} label="Вибрация" description="Отклик на ключевых моментах партии." />
         <SegmentedRow
