@@ -65,6 +65,28 @@ export const EXTRA_LETHAL_ROLES: readonly RoleId[] = ['hunter', 'witch', 'sniper
 const CORE_DEFENSE_ROLES: readonly RoleId[] = ['doctor', 'bodyguard', 'hero'];
 
 /**
+ * Базовые веса выпадения ролей в генераторе состава.
+ * Сильные роли (Консильери, Отравитель, Ведьма, Снайпер, Охотник, Фокусник, Судья, Подрывник)
+ * выпадают реже обычных; Поджигатель — лишь слегка ниже обычного.
+ */
+export const ROLE_SPAWN_WEIGHTS: Readonly<Partial<Record<RoleId, number>>> = {
+  consigliere: 0.55,
+  poisoner: 0.55,
+  witch: 0.6,
+  sniper: 0.6,
+  hunter: 0.6,
+  magician: 0.6,
+  judge: 0.65,
+  bomber: 0.65,
+  arsonist: 0.88,
+};
+
+/** Базовый вес выпадения роли в генераторе состава (1.0 для обычных ролей). */
+export function roleSpawnWeight(role: RoleId): number {
+  return ROLE_SPAWN_WEIGHTS[role] ?? 1;
+}
+
+/**
  * Рассчитать бюджет источников убийств на `playerCount` игроков.
  * `null` — без ограничений (например, режим «Хаос»).
  */
@@ -500,9 +522,21 @@ export function generateComposition(
     }
     return true;
   };
+  const pickWeighted = (candidates: readonly RoleId[]): RoleId => {
+    if (candidates.length === 1) return candidates[0]!;
+    let total = 0;
+    for (const id of candidates) total += roleSpawnWeight(id);
+    if (total <= 0) return rng.pick(candidates);
+    let roll = rng.next() * total;
+    for (const id of candidates) {
+      roll -= roleSpawnWeight(id);
+      if (roll < 0) return id;
+    }
+    return candidates[candidates.length - 1]!;
+  };
   const pickWithBudget = (candidates: RoleId[]): RoleId => {
     const within = candidates.filter(fitsBudget);
-    return rng.pick(within.length > 0 ? within : candidates);
+    return pickWeighted(within.length > 0 ? within : candidates);
   };
 
   // 0. обязательные роли (RoleSetting.min)
@@ -513,7 +547,7 @@ export function generateComposition(
   // если игра идёт в режиме «только одиночный убийца без мафии» — гарантируем 1 соло-убийцу
   if (soloOnlyMode && SOLO_KILLER_ROLES.every((id) => (taken[id] ?? 0) === 0)) {
     const soloPool = soloEnabled.filter(free);
-    if (soloPool.length > 0) add(rng.pick(soloPool));
+    if (soloPool.length > 0) add(pickWeighted(soloPool));
   }
 
   // 1. минимумы категорий
@@ -552,17 +586,17 @@ export function generateComposition(
     const needsDefense = budget !== null && permanentKillersCount() >= 2 && counts.redDefense === 0;
     const defensePick = needsDefense ? specialPool.filter((id) => CORE_DEFENSE_ROLES.includes(id)) : [];
     if (defensePick.length > 0) {
-      add(rng.pick(defensePick));
+      add(pickWeighted(defensePick));
     } else if (specialPool.length > 0) {
-      add(rng.pick(specialPool));
+      add(pickWeighted(specialPool));
     } else if (civilianFits) {
       add('civilian');
     } else if (budgetedFitting.length > 0) {
       // Мирных добавить нельзя (выключены или упёрлись в квоту) — доля уступает квотам
-      add(rng.pick(budgetedFitting));
+      add(pickWeighted(budgetedFitting));
     } else if (fitting.length > 0) {
       // роли в рамках бюджета кончились — добираем оставшимися включёнными
-      add(rng.pick(fitting));
+      add(pickWeighted(fitting));
     } else {
       // недостижимо после проверок выше; оставлено как страховка
       return {

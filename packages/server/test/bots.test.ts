@@ -41,7 +41,7 @@ const SCENARIOS: Scenario[] = [
     name: '8 игроков, много нейтральных и особых ролей',
     players: 8,
     seed: 5,
-    settings: { composition: { quotas: { neutral: { exact: 2 }, black: { exact: 2 } }, minCiviliansShare: 0 } },
+    settings: { composition: { roles: {}, quotas: { neutral: { exact: 2 }, black: { exact: 2 } }, minCiviliansShare: 0, maxKillers: null } },
   },
   { name: '5 игроков, ручной состав', players: 5, seed: 6, settings: { composition: { preset: ['don', 'hunter', 'witch', 'bomber', 'civilian'] } } },
 ];
@@ -626,6 +626,49 @@ describe('Боты учитывают новые события города', (
     });
   });
 
+  it('одинокий бот-Консильери делает только один выбор; бот-Дон избегает отравленную цель', () => {
+    const gSolo = createGame(
+      { rules: { cityEventsChance: 0 } },
+      [
+        { id: 'c', name: 'Консильери', role: 'consigliere' },
+        { id: 'd', name: 'Доктор', role: 'doctor' },
+        { id: 'p3', name: 'Третий', role: 'civilian' },
+        { id: 'p4', name: 'Четвёртый', role: 'civilian' },
+        { id: 'p5', name: 'Пятый', role: 'civilian' },
+      ],
+      'bot-solo-cons',
+    ).state;
+    const soloMem = newBotMemory();
+    const move1 = botMove(makeSnap(gSolo, 'c', 'night'), soloMem, seededRandom(1));
+    expect(move1?.t).toBe('night');
+    if (move1?.t === 'night') {
+      expect(move1.action.kind).toBe('mafiaVote');
+      const after = submitNightAction(gSolo, 'c', move1.action).state;
+      // после выбора убийства разведка уже закрыта — бот ничего дополнительно не шлёт
+      expect(botMove(makeSnap(after, 'c', 'night'), soloMem, seededRandom(1))).toBeNull();
+    }
+
+    const gPoison = createGame(
+      { rules: { cityEventsChance: 0 } },
+      [
+        { id: 'don', name: 'Дон', role: 'don' },
+        { id: 'poi', name: 'Отравитель', role: 'poisoner' },
+        { id: 'comm', name: 'Комиссар', role: 'commissioner' },
+        { id: 'p4', name: 'Четвёртый', role: 'civilian' },
+        { id: 'p5', name: 'Пятый', role: 'civilian' },
+      ],
+      'bot-poison-skip',
+    ).state;
+    const afterPoison = submitNightAction(gPoison, 'poi', { kind: 'ability', ability: 'poison', targets: ['comm'] }).state;
+    const donMem = newBotMemory();
+    donMem.knownRoles.set('comm', 'commissioner');
+    const donMove = botMove(makeSnap(afterPoison, 'don', 'night'), donMem, seededRandom(2));
+    expect(donMove?.t).toBe('night');
+    if (donMove?.t === 'night' && donMove.action.kind === 'mafiaVote') {
+      expect(donMove.action.target).not.toBe('comm');
+    }
+  });
+
   it('12-партийный стресс-тест Wiretap с разными сидами, режимами и событиями города', async () => {
     const displays = ['stealth', 'open', 'cinema'] as const;
     for (let i = 0; i < 12; i++) {
@@ -636,6 +679,7 @@ describe('Боты учитывают новые события города', (
         hostMode,
         settings: {
           display,
+          composition: { roles: {}, maxKillers: 'auto' },
           rules: {
             cityEventsChance: 100,
             revealRoleOnDeath: i % 2 === 0,

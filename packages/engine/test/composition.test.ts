@@ -4,15 +4,20 @@ import {
   type GameConfigInput,
   type RoleId,
   type RoleSetting,
+  CITY_EVENT_IDS,
+  CITY_EVENT_LIST,
   DEFAULT_RULES,
   EngineError,
   ROLES,
   ROLE_IDS,
+  ROLE_SPAWN_WEIGHTS,
   categoryOf,
+  cityEventIssue,
   createGame,
   defaultBlackCount,
   effectiveCiviliansShare,
   generateComposition,
+  roleSpawnWeight,
   validateComposition,
 } from '../src/index';
 
@@ -562,5 +567,38 @@ describe('generateComposition: обязательные роли, бюджет �
     const { roles } = expectOk(generateComposition(6, config, 'solo-1'));
     expect(roles).toContain('maniac');
     expect(count(roles, ['black'])).toBe(0);
+  });
+
+  it('веса редкости снижают частоту сильных ролей (Консильери, Ведьма, Снайпер, Охотник)', () => {
+    expect(roleSpawnWeight('consigliere')).toBeLessThan(roleSpawnWeight('lawyer'));
+    expect(roleSpawnWeight('arsonist')).toBeGreaterThan(ROLE_SPAWN_WEIGHTS.witch!);
+    expect(roleSpawnWeight('civilian')).toBe(1);
+
+    let consCount = 0;
+    let lawyerCount = 0;
+    let witchCount = 0;
+    let priestCount = 0;
+    const cfg: GameConfigInput = {
+      composition: { roles: {}, minCiviliansShare: 0, maxKillers: null },
+    };
+    for (let i = 0; i < 600; i++) {
+      const { roles } = expectOk(generateComposition(9, cfg, `rarity-${i}`));
+      if (roles.includes('consigliere')) consCount++;
+      if (roles.includes('lawyer')) lawyerCount++;
+      if (roles.includes('witch')) witchCount++;
+      if (roles.includes('priest')) priestCount++;
+    }
+    expect(consCount).toBeLessThan(lawyerCount);
+    expect(witchCount).toBeLessThan(priestCount);
+  });
+
+  it('у всех 30 событий города уникальные постоянные номера выпусков 1..30', () => {
+    expect(CITY_EVENT_LIST).toHaveLength(30);
+    const issues = CITY_EVENT_LIST.map((ev) => ev.issue);
+    expect(new Set(issues).size).toBe(30);
+    expect(Math.min(...issues)).toBe(1);
+    expect(Math.max(...issues)).toBe(30);
+    expect(cityEventIssue(CITY_EVENT_IDS[0])).toBe(1);
+    expect(cityEventIssue(CITY_EVENT_IDS[29])).toBe(30);
   });
 });

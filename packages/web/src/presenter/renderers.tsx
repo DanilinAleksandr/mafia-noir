@@ -15,7 +15,7 @@ import { IconEye, IconLock, IconSun } from '../components/icons';
 import { Button, CenteredTitle, Ornament, cx } from '../components/ui';
 import { TONE_CLASS } from '../components/Journal';
 import { roleName, t } from '../i18n';
-import { type NameOf, describeBeat, describeCityEvent } from '../lib/describe';
+import { type NameOf, describeBeat, describeCityEvent, formatCityEventKicker } from '../lib/describe';
 import { MOTION } from '../theme/tokens';
 import { usePrefs } from '../settings/prefs';
 import type { Beat } from './digest';
@@ -117,7 +117,7 @@ function BeatLine({ beat, name, index, view }: { beat: Beat; name: NameOf; index
       >
         <div className="border-y border-gold-300/35 py-1">
           <p className="text-[10px] font-bold tracking-[0.28em] text-gold-300/95 uppercase">
-            Экстренный выпуск{beat.bonus ? ' · Награда' : ` · Выпуск №${view.round}`}
+            {formatCityEventKicker(beat.eventId, beat.bonus)}
           </p>
         </div>
         <h3 className="mt-2 font-display text-xl font-bold text-[#f6e6c1]">{CITY_EVENTS[beat.eventId].name}</h3>

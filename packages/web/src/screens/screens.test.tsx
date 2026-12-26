@@ -7,6 +7,8 @@ import { CITY_EVENT_IDS, ROLE_IDS, castVote, createGame, resolveNight, resolveVo
 import { t } from '../i18n';
 import { SettingsSheet, SettingsSummary } from './settings/SettingsSheet';
 import { BUILT_IN_SETS, patchFromSet } from './settings/presets';
+import { NewspaperStack } from '../components/NewspaperCard';
+import { formatCityEventKicker } from '../lib/describe';
 import { Avatar } from '../components/players';
 import { NarratorScreen } from './game/NarratorScreen';
 import { RoomScreen } from './RoomScreen';
@@ -506,7 +508,7 @@ describe('День', () => {
     const search = screen.getByTestId('roles-search');
     await userEvent.type(search, 'комиссар');
     expect(screen.getByTestId('role-commissioner')).toBeInTheDocument();
-    expect(within(screen.getByTestId('role-commissioner')).getByRole('button', { name: 'По желанию' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('role-commissioner')).getByRole('button', { name: '✓ Обязательно' })).toBeInTheDocument();
     expect(screen.queryByTestId('role-lawyer')).toBeNull();
     expect(screen.queryByTestId('role-mafia')).toBeNull();
 
@@ -939,5 +941,69 @@ describe('Финальный аудит: регрессии StrictMode, Ведь
     const rDay = renderWith(dayStore, <NarratorScreen />);
     expect(rDay.container.textContent).toContain('голос: Аня');
     rDay.unmount();
+  });
+
+  it('новые настройки по умолчанию: «Классика» активна и формулировка «Постоянных убийств за ночь»', () => {
+    const fresh = defaultRoomSettings();
+    const s = storeWith({ memberId: 'm1', room: room(6, 'm1', { settings: fresh }) });
+    renderWith(s, <SettingsSheet open editable onClose={() => {}} />);
+    expect(screen.getByRole('button', { name: /Классика/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Постоянных убийств за ночь')).toBeInTheDocument();
+  });
+
+  it('NewspaperStack: разные категории, постоянные номера выпусков и перелистывание стопки', async () => {
+    expect(formatCityEventKicker('pressLeak')).toBe('Экстренный выпуск №1');
+    expect(formatCityEventKicker('curfew')).toBe('Дневной выпуск №9');
+    expect(formatCityEventKicker('thickFog')).toBe('Ночной выпуск №10');
+
+    render(
+      <NewspaperStack
+        issues={[
+          { id: '2', kicker: formatCityEventKicker('curfew'), headline: 'Комендантский час', dayLabel: 'День 2' },
+          { id: '1', kicker: formatCityEventKicker('thickFog'), headline: 'Густой туман', dayLabel: 'День 1' },
+        ]}
+      />,
+    );
+    expect(screen.getByText('Дневной выпуск №9')).toBeInTheDocument();
+    expect(screen.getByText('Комендантский час')).toBeInTheDocument();
+    expect(screen.getByTestId('newspaper-stack-nav')).toHaveTextContent('1 / 2');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Следующий выпуск' }));
+    expect(await screen.findByText('Ночной выпуск №10')).toBeInTheDocument();
+    expect(screen.getByText('Густой туман')).toBeInTheDocument();
+    expect(screen.getByTestId('newspaper-stack-nav')).toHaveTextContent('2 / 2 · День 1');
+  });
+
+  it('NightPanel: одинокий Консильери выбирает одно (убить или разведать), метки заметок и значок яда видны', async () => {
+    // 1) Одинокий Консильери
+    const solo = newGame(['consigliere', 'doctor', 'civilian', 'civilian', 'civilian']);
+    const cons = solo.players[0]!;
+    const soloStore = storeWith({
+      memberId: cons.id,
+      room: room(5, 'm1', { stage: 'game' }),
+      game: snapshot(solo, cons.id, 'night'),
+      tags: { m2: { team: 'red', role: 'doctor' } },
+    });
+    const r1 = renderWith(soloStore, <NightPanel />);
+    expect(screen.getByTestId('solo-consigliere-card')).toBeInTheDocument();
+    expect(screen.getByTestId('solo-consigliere-notice')).toHaveTextContent('только один выбор: убить или разведать');
+    expect(screen.getByRole('radio', { name: 'Убить' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'Разведать' })).toHaveAttribute('aria-checked', 'false');
+    // личная заметка игрока видна прямо на ночной плитке
+    expect(screen.getByRole('option', { name: solo.players[1]!.name })).toHaveTextContent('Доктор');
+    r1.unmount();
+
+    // 2) Значок «Отравлен» у Дона после выбора Отравителя
+    let poiState = newGame(['don', 'poisoner', 'doctor', 'civilian', 'civilian']);
+    poiState = submitNightAction(poiState, 'm2', { kind: 'ability', ability: 'poison', targets: ['m3'] }).state;
+    const donStore = storeWith({
+      memberId: 'm1',
+      room: room(5, 'm1', { stage: 'game' }),
+      game: snapshot(poiState, 'm1', 'night'),
+    });
+    const r2 = renderWith(donStore, <NightPanel />);
+    expect(screen.getByTestId('poison-badge')).toHaveTextContent('Отравлен');
+    expect(screen.getByRole('option', { name: poiState.players[2]!.name })).toHaveTextContent('Отравлен');
+    r2.unmount();
   });
 });

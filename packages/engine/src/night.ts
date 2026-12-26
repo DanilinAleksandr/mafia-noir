@@ -114,9 +114,17 @@ export function nightOptions(state: GameState, playerId: PlayerId): NightOptions
   return { abilities, mafiaVote };
 }
 
+/** Остался ли Консильери последним живым чёрным (тогда за ночь можно либо убить, либо разведать). */
+export function isSoloConsigliere(state: GameState, playerId: PlayerId): boolean {
+  const p = findPlayer(state, playerId);
+  if (!p || !p.alive || p.role !== 'consigliere') return false;
+  return alivePlayers(state).filter((x) => x.team === 'black').length === 1;
+}
+
 /**
  * Принять ночное действие игрока. До разрешения ночи действие можно менять сколько угодно раз.
  * За ночь применяется одна способность; чёрные дополнительно голосуют за жертву.
+ * Исключение: одинокий Консильери выбирает что-то одно — убить или разведать.
  */
 export function submitNightAction(state: GameState, playerId: PlayerId, action: NightAction): StepResult {
   assertNightOpen(state);
@@ -127,6 +135,7 @@ export function submitNightAction(state: GameState, playerId: PlayerId, action: 
   const ctx = begin(state);
   const night = ctx.state.night as NonNullable<GameState['night']>;
   const entry: NightEntry = night.actions[playerId] ?? {};
+  const soloConsigliere = isSoloConsigliere(ctx.state, playerId);
 
   switch (action.kind) {
     case 'ability': {
@@ -147,6 +156,10 @@ export function submitNightAction(state: GameState, playerId: PlayerId, action: 
         }
       }
       entry.ability = { id: action.ability, targets: [...targets] };
+      if (soloConsigliere) {
+        entry.mafiaVote = null;
+        delete entry.mafiaDraft;
+      }
       break;
     }
     case 'mafiaVote': {
@@ -160,8 +173,11 @@ export function submitNightAction(state: GameState, playerId: PlayerId, action: 
       entry.mafiaVote = action.target;
       if (isDraft) entry.mafiaDraft = true;
       else delete entry.mafiaDraft;
-      // если один мафиози сменил или предложил другую цель, чужие подтверждения на иную цель сбрасываются в черновик
-      if (aliveBlack.length >= 2 && (changed || isDraft)) {
+      if (soloConsigliere) {
+        if (action.target !== null || entry.ability === undefined) entry.ability = null;
+        delete entry.mafiaDraft;
+      } else if (aliveBlack.length >= 2 && (changed || isDraft)) {
+        // если один мафиози сменил или предложил другую цель, чужие подтверждения на иную цель сбрасываются в черновик
         for (const mate of aliveBlack) {
           if (mate.id === playerId) continue;
           const mateEntry = night.actions[mate.id];
@@ -174,6 +190,10 @@ export function submitNightAction(state: GameState, playerId: PlayerId, action: 
     }
     case 'pass':
       entry.ability = null;
+      if (soloConsigliere) {
+        entry.mafiaVote = null;
+        delete entry.mafiaDraft;
+      }
       break;
     default:
       throw new EngineError('INVALID_ACTION', 'Неизвестное ночное действие');
@@ -281,6 +301,8 @@ export function resolveNight(state: GameState): StepResult {
   for (const p of alivePlayers(s)) {
     const chosen = night.actions[p.id]?.ability;
     if (!chosen) continue;
+    // защитная проверка: одинокий Консильери не может одновременно убивать и разведывать
+    if (chosen.id === 'scout' && isSoloConsigliere(s, p.id) && night.actions[p.id]?.mafiaVote) continue;
     const def =
       ROLES[p.role].abilities.find((a) => a.id === chosen.id) ??
       (chosen.id === 'check' && night.volunteer === p.id ? ROLES.commissioner.abilities[0] : undefined);

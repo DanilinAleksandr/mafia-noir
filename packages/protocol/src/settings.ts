@@ -69,6 +69,26 @@ export const DEFAULT_ROOM_RULES: Rules = {
   disabledCityEvents: [],
 };
 
+const CLASSIC_ENABLED_ROLES: readonly RoleId[] = ['mafia', 'don', 'commissioner', 'doctor', 'civilian'];
+const CLASSIC_REQUIRED_ROLES: readonly RoleId[] = ['don', 'commissioner', 'doctor'];
+
+/** Настройки ролей набора «Классика» (выставляется по умолчанию при создании комнаты). */
+export const CLASSIC_ROLE_SETTINGS: Readonly<Partial<Record<RoleId, RoleSetting>>> = Object.fromEntries(
+  ROLE_IDS.flatMap((id): [RoleId, RoleSetting][] => {
+    if (!CLASSIC_ENABLED_ROLES.includes(id)) return [[id, { enabled: false }]];
+    if (CLASSIC_REQUIRED_ROLES.includes(id)) return [[id, { min: 1 }]];
+    return [];
+  }),
+);
+
+function cloneClassicRoleSettings(): Partial<Record<RoleId, RoleSetting>> {
+  const out: Partial<Record<RoleId, RoleSetting>> = {};
+  for (const [id, setting] of Object.entries(CLASSIC_ROLE_SETTINGS) as [RoleId, RoleSetting | undefined][]) {
+    if (setting) out[id] = { ...setting };
+  }
+  return out;
+}
+
 export function defaultRoomSettings(hostMode: HostMode = 'player'): RoomSettings {
   return {
     hostMode,
@@ -77,11 +97,11 @@ export function defaultRoomSettings(hostMode: HostMode = 'player'): RoomSettings
     timers: { night: null, discussion: 60, day: null, decision: null },
     rules: { ...DEFAULT_ROOM_RULES },
     composition: {
-      roles: {},
+      roles: cloneClassicRoleSettings(),
       quotas: {},
       preset: null,
       minCiviliansShare: null,
-      maxKillers: 'auto',
+      maxKillers: 1,
       allowSoloKillerWithoutMafia: false,
     },
   };

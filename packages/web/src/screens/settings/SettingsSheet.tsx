@@ -237,25 +237,25 @@ function PacingSection({
   const budget = effectiveKillerBudget(n, settings.composition.maxKillers ?? null);
   const pacingHint = budget
     ? budget.extra === 0
-      ? `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийцы' : 'постоянных убийц'} за ночь, без доп. летальных ролей (оптимум ~4 ночи).`
-      : `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийцы' : 'постоянных убийц'} и не более ${budget.extra} доп. летальной роли (~3–5 ночей).`
+      ? `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийства' : 'постоянных убийств'} за ночь, без доп. летальных ролей (оптимум ~4 ночи).`
+      : `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийства' : 'постоянных убийств'} и не более ${budget.extra} доп. летальной роли (~3–5 ночей).`
     : 'Без ограничений: могут выпасть и мафия, и маньяк, и охотник одновременно.';
 
   return (
     <Section
-      title={`Темп и убийцы (на ${t.common.players(n)})`}
-      hint="Ограничивает, сколько разных убийц одновременно попадает в партию, чтобы игра не кончалась за 1–2 ночи."
+      title={`Темп и убийства (на ${t.common.players(n)})`}
+      hint="Ограничивает, сколько разных убийств одновременно может происходить за ночь, чтобы игра не кончалась за 1–2 ночи."
     >
       <div className="mb-3 rounded-xl border border-gold-400/25 bg-gold-400/6 px-3.5 py-2.5 text-xs leading-snug text-paper/90">
         <p className="font-semibold text-gold-200">
-          Чёрных по умолчанию: {blackCount} · Убийц за ночь: {budget ? `до ${budget.permanent}` : 'без лимита'}
+          Чёрных по умолчанию: {blackCount} · Убийств за ночь: {budget ? `до ${budget.permanent}` : 'без лимита'}
         </p>
         <p className="mt-1 text-muted">{pacingHint}</p>
       </div>
       <div className="mb-3">
-        <div className="mb-1.5 text-sm">Постоянных убийц за ночь</div>
+        <div className="mb-1.5 text-sm">Постоянных убийств за ночь</div>
         <Segmented<KillerMode>
-          label="Постоянных убийц за ночь"
+          label="Постоянных убийств за ночь"
           value={mode}
           disabled={!editable}
           onChange={(next) => onChange({ composition: { maxKillers: fromKillerMode(next) } })}
@@ -272,7 +272,7 @@ function PacingSection({
         disabled={!editable}
         onChange={(allowSoloKillerWithoutMafia) => onChange({ composition: { allowSoloKillerWithoutMafia } })}
         label="Соло-убийца вместо мафии"
-        description="При лимите 1 убийца за ночь игра может выпасть только с Маньяком или Поджигателем без мафии."
+        description="При лимите 1 убийство за ночь игра может выпасть только с Маньяком или Поджигателем без мафии."
       />
     </Section>
   );

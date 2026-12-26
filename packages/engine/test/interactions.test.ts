@@ -97,8 +97,8 @@ describe('Охотник и Подрывник', () => {
     g.decide('hunter', { kind: 'hunterShot', target: 'mafia' });
     expect(g.alive('mafia')).toBe(false);
     expect(g.state.result?.outcome).toBe('red');
-    // личная победа Подрывника сохраняется
-    expect(g.state.result?.winners).toContain(g.id('bomber'));
+    // «Живая мина»: казнённый Подрывник забирает Охотника, но сам не побеждает
+    expect(g.state.result?.winners).not.toContain(g.id('bomber'));
   });
 
   it('казнённый Охотник стреляет в Подрывника: это не казнь, взрыва и победы нет', () => {

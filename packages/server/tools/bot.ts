@@ -471,14 +471,16 @@ function pickMafiaVote(game: GameSnapshot, memory: BotMemory, random: Random, ca
     }
   }
 
-  // 3. Выбираем наиболее опасную для мафии цель (избегаем влюблённых и известных Шутов)
+  // 3. Выбираем наиболее опасную для мафии цель (избегаем влюблённых, уже отравленных и известных Шутов/Подрывников)
+  const poisoned = new Set(view.night?.poisonedTargets ?? []);
   return scoreMax(random, candidates, (id) => {
     const vp = view.players.find((p) => p.id === id);
     if (vp?.lover) return -50;
+    const poisonPenalty = poisoned.has(id) ? -25 : 0;
     const role = memory.knownRoles.get(id);
-    if (role && RED_PRIORITY_ROLES.has(role)) return 10;
-    if (role === 'jester' || role === 'bomber' || role === 'survivor') return -3;
-    return random();
+    if (role && RED_PRIORITY_ROLES.has(role)) return 10 + poisonPenalty;
+    if (role === 'jester' || role === 'bomber' || role === 'survivor') return -3 + poisonPenalty;
+    return random() + poisonPenalty;
   });
 }
 
@@ -649,6 +651,20 @@ export function botMove(
     if (view.you.team === 'black' && memory.chatRound !== view.round && random() < 0.35) {
       memory.chatRound = view.round;
       return { t: 'chat', text: pick(random, CHAT_LINES) };
+    }
+    // Одинокий Консильери выбирает что-то одно: убить или разведать (предпочитаем убийство)
+    const aliveBlackList = view.players.filter((p) => p.alive && p.team === 'black');
+    if (
+      view.you.role === 'consigliere' &&
+      aliveBlackList.length === 1 &&
+      nightOpts.mafiaVote &&
+      nightOpts.abilities.some((a) => a.id === 'scout')
+    ) {
+      if (submitted.mafiaVote === undefined && submitted.ability === undefined) {
+        const desired = pickMafiaVote(game, memory, random, nightOpts.mafiaVote.candidates);
+        return { t: 'night', action: { kind: 'mafiaVote', target: desired, confirm: true } };
+      }
+      return null;
     }
     if (nightOpts.abilities.length > 0 && submitted.ability === undefined) {
       return pickAbilityMove(game, memory, random, nightOpts.abilities);

@@ -8,6 +8,7 @@ import {
   applySettingsPatch,
   checkCreateRoom,
   checkSettingsPatch,
+  CLASSIC_ROLE_SETTINGS,
   defaultRoomSettings,
   engineErrorCode,
   errorText,
@@ -143,7 +144,7 @@ describe('Имена, чат, создание комнаты', () => {
 });
 
 describe('Настройки комнаты', () => {
-  it('по умолчанию: скрытный режим, случайный стол, обсуждение 60 с, правила комнаты по умолчанию', () => {
+  it('по умолчанию: скрытный режим, случайный стол, обсуждение 60 с, пресет «Классика»', () => {
     expect(defaultRoomSettings()).toEqual({
       hostMode: 'player',
       display: 'stealth',
@@ -151,11 +152,11 @@ describe('Настройки комнаты', () => {
       timers: { night: null, discussion: 60, day: null, decision: null },
       rules: DEFAULT_ROOM_RULES,
       composition: {
-        roles: {},
+        roles: CLASSIC_ROLE_SETTINGS,
         quotas: {},
         preset: null,
         minCiviliansShare: null,
-        maxKillers: 'auto',
+        maxKillers: 1,
         allowSoloKillerWithoutMafia: false,
       },
     });
@@ -200,7 +201,7 @@ describe('Настройки комнаты', () => {
       quotas: {},
       preset: null,
       minCiviliansShare: null,
-      maxKillers: 'auto',
+      maxKillers: 1,
       allowSoloKillerWithoutMafia: false,
     });
     expect(next.timers.day).toBeNull();

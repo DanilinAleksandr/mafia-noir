@@ -15,7 +15,7 @@ import { sceneClock } from '../scenes/clock';
 
 export function PresenterHost({ holdNightReport = false }: { holdNightReport?: boolean } = {}) {
   const store = useStore();
-  const { presentation, game, room, memberId } = useRoomState();
+  const { presentation, game, room, memberId, events } = useRoomState();
   const name = useNames();
   const prefs = usePrefs();
   const live =
@@ -53,6 +53,7 @@ export function PresenterHost({ holdNightReport = false }: { holdNightReport?: b
               <Scene
                 presentation={presentation}
                 view={game.view}
+                events={events}
                 name={name}
                 display={game.display}
                 prefs={prefs}

@@ -3,22 +3,22 @@
  * показывает карточки погибших этой ночью (или «Этой ночью никто не погиб»),
  * личные итоги («Это видите только вы») в выбранном режиме приватности и кнопку «Готов».
  */
-import { CITY_EVENTS, teamOf, type PlayerId } from '@mafia/engine';
+import { CITY_EVENTS, teamOf, type PlayerId, type ViewEvent } from '@mafia/engine';
 import { useContext, useMemo, useRef } from 'react';
 import { TONE_CLASS } from '../../components/Journal';
-import { NewspaperCard } from '../../components/NewspaperCard';
+import { NewspaperStack, type NewspaperIssue } from '../../components/NewspaperCard';
 import { CardBack, RoleCard } from '../../components/RoleCard';
 import { TableBackdrop, TableBackdropOwnedContext } from '../../components/TableStage';
 import { IconLock, IconMute } from '../../components/icons';
 import { Button, Ornament, cx } from '../../components/ui';
 import { roleName, t } from '../../i18n';
-import { describeBeat, describeCityEvent } from '../../lib/describe';
+import { describeBeat, describeCityEvent, formatCityEventKicker } from '../../lib/describe';
 import type { Beat } from '../../presenter/digest';
 import type { SceneOf } from '../types';
 import { useSceneTimeline } from '../useSceneTimeline';
 import { morningPlan } from './plan';
 
-export default function TableMorningScene({ presentation, view, name, display, quality, live, onComplete }: SceneOf<'nightReport'>) {
+export default function TableMorningScene({ presentation, view, events = [], name, display, quality, live, onComplete }: SceneOf<'nightReport'>) {
   const backdropOwned = useContext(TableBackdropOwnedContext);
   const root = useRef<HTMLDivElement>(null);
   const me = view.you?.id ?? null;
@@ -39,6 +39,30 @@ export default function TableMorningScene({ presentation, view, name, display, q
     () => report.public.filter((b): b is Extract<Beat, { kind: 'cityEvent' }> => b.kind === 'cityEvent'),
     [report.public],
   );
+  const newspaperIssues = useMemo<NewspaperIssue[]>(() => {
+    if (cityEvents.length === 0) return [];
+    const today = cityEvents.map((ev, i) => ({
+      id: `morning-${plan.round}-${ev.eventId}-${i}`,
+      kicker: formatCityEventKicker(ev.eventId, ev.bonus),
+      headline: CITY_EVENTS[ev.eventId].name,
+      body: describeCityEvent(ev.eventId, ev.targets, ev, name),
+      dayLabel: `День ${plan.round}`,
+    }));
+    const past = events
+      .filter(
+        (e): e is Extract<ViewEvent, { type: 'cityEvent' }> =>
+          e.type === 'cityEvent' && e.round < plan.round && Boolean(e.data.eventId),
+      )
+      .reverse()
+      .map((e) => ({
+        id: `archive-${e.id}`,
+        kicker: formatCityEventKicker(e.data.eventId!, e.data.bonus),
+        headline: CITY_EVENTS[e.data.eventId!].name,
+        body: describeCityEvent(e.data.eventId!, e.targets, e.data, name),
+        dayLabel: `День ${e.round}`,
+      }));
+    return [...today, ...past];
+  }, [cityEvents, events, plan.round, name]);
   const swapped = useMemo(
     () => report.public.filter((b): b is Extract<Beat, { kind: 'addressesSwapped' }> => b.kind === 'addressesSwapped'),
     [report.public],
@@ -191,15 +215,9 @@ export default function TableMorningScene({ presentation, view, name, display, q
             </div>
           ) : null}
 
-          {cityEvents.map((ev, i) => (
-            <NewspaperCard
-              key={`${ev.eventId}-${i}`}
-              testId="city-event-card"
-              kicker={`Экстренный выпуск · ${ev.bonus ? 'Награда' : `Выпуск №${plan.round}`}`}
-              headline={CITY_EVENTS[ev.eventId].name}
-              body={describeCityEvent(ev.eventId, ev.targets, ev, name)}
-            />
-          ))}
+          {newspaperIssues.length > 0 ? (
+            <NewspaperStack issues={newspaperIssues} testId="city-event-card" />
+          ) : null}
 
           {!iDiedTonight && privateLines.length > 0 ? (
             <div className="rounded-xl border border-gold-400/40 bg-gradient-to-b from-gold-400/12 to-black/78 p-4 shadow-[0_0_24px_-12px_rgba(212,173,79,0.45)] backdrop-blur-md">

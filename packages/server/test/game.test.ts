@@ -347,8 +347,11 @@ describe('Отложенные решения', () => {
       expect(client.game?.view.waitingForDecision).toBe(true);
       // ни в одном сообщении этому клиенту нет ни вида решения, ни роли Охотника
       expect(client.raw.join('\n')).not.toContain('hunterShot');
-      // хост сам задал состав и знает, что Охотник в игре; остальным роль не названа нигде
-      if (client !== table.host) expect(client.raw.join('\n')).not.toContain('"hunter"');
+      // хост сам задал состав и знает, что Охотник в игре; в игровых сообщениях остальным роль не названа нигде
+      if (client !== table.host) {
+        const gameMsgs = client.raw.filter((m) => (JSON.parse(m) as { t?: string }).t === 'game').join('\n');
+        expect(gameMsgs).not.toContain('"hunter"');
+      }
       expect(await client.request({ t: 'decision', decision: { kind: 'hunterShot', target: null } })).toMatchObject({
         ok: false,
         code: 'GAME_NO_DECISION',

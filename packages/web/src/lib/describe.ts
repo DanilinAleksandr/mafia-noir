@@ -19,6 +19,18 @@ export interface Line {
   tone: Tone;
 }
 
+/** Заголовок газетного выпуска по категории и постоянному номеру события (1..30). */
+export function formatCityEventKicker(eventId: CityEventId, bonus?: boolean): string {
+  const def = CITY_EVENTS[eventId];
+  const label =
+    def.category === 'vote'
+      ? 'Дневной выпуск'
+      : def.category === 'night'
+        ? 'Ночной выпуск'
+        : 'Экстренный выпуск';
+  return `${label} №${def.issue}${bonus ? ' · Награда' : ''}`;
+}
+
 /** Человекочитаемый текст утреннего события города (для журнала, газетной карточки и баннеров). */
 export function describeCityEvent(
   eventId: CityEventId,
@@ -198,7 +210,7 @@ export function describeEvent(event: ViewEvent, name: NameOf): Line | null {
       const id = event.data.eventId;
       if (!id) return null;
       return {
-        text: `Экстренный выпуск «${CITY_EVENTS[id].name}»: ${describeCityEvent(id, event.targets, event.data, name)}`,
+        text: `${formatCityEventKicker(id, event.data.bonus)} «${CITY_EVENTS[id].name}»: ${describeCityEvent(id, event.targets, event.data, name)}`,
         tone: 'private',
       };
     }

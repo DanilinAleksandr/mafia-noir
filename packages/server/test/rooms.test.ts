@@ -1,6 +1,6 @@
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { PROTOCOL_VERSION, ROOM_CODE_ALPHABET, TABLE_THEME_IDS } from '@mafia/protocol';
+import { CLASSIC_ROLE_SETTINGS, PROTOCOL_VERSION, ROOM_CODE_ALPHABET, TABLE_THEME_IDS } from '@mafia/protocol';
 import type { Room } from '../src/room';
 import type { Gate } from '../src/gate';
 import { env } from 'cloudflare:workers';
@@ -488,7 +488,7 @@ describe('Хост', () => {
 });
 
 describe('Настройки комнаты', () => {
-  it('по умолчанию: скрытный режим, случайный стол, обсуждение 60 с, хост играет', async () => {
+  it('по умолчанию: скрытный режим, случайный стол, обсуждение 60 с, хост играет, пресет «Классика»', async () => {
     const table = await Table.create(0);
     expect(table.host.room?.settings).toMatchObject({
       hostMode: 'player',
@@ -496,11 +496,11 @@ describe('Настройки комнаты', () => {
       tableTheme: 'auto',
       timers: { night: null, discussion: 60, day: null, decision: null },
       composition: {
-        roles: {},
+        roles: CLASSIC_ROLE_SETTINGS,
         quotas: {},
         preset: null,
         minCiviliansShare: null,
-        maxKillers: 'auto',
+        maxKillers: 1,
         allowSoloKillerWithoutMafia: false,
       },
     });
@@ -625,7 +625,7 @@ describe('Ручной состав и скрытный режим', () => {
     expect(host.room?.presetHidden).toBe(false);
     expect(guest.room?.settings.composition.preset).toBeNull();
     expect(guest.room?.presetHidden).toBe(true);
-    expect(guest.raw.join('\n')).not.toContain('"doctor"');
+    expect(guest.raw.join('\n')).not.toContain('"preset":[');
 
     // то же — при входе и во время партии
     const late = await Client.resume(table.code, guest.token as string);

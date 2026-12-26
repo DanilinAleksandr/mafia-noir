@@ -314,7 +314,11 @@ describe('viewFor: утечек нет ни в одной фазе (случай
           for (const viewer of [...after.players.map((p) => p.id), null]) {
             if (viewer === actorId) continue;
             const teammate =
-              kind === 'mafiaVote' && actor?.team === 'black' && after.players.find((p) => p.id === viewer)?.team === 'black';
+              (kind === 'mafiaVote' ||
+                (kind === 'ability' && actor?.role === 'poisoner') ||
+                ((kind === 'ability' || kind === 'pass') && actor?.role === 'consigliere')) &&
+              actor?.team === 'black' &&
+              after.players.find((p) => p.id === viewer)?.team === 'black';
             if (teammate) continue;
             expect(stable(after, viewer), `seed quiet-${i}, ${kind} от ${actorId}`).toBe(stable(before, viewer));
             compared++;

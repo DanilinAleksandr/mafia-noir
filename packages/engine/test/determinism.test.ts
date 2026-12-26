@@ -129,8 +129,8 @@ describe('Случайные игры: инварианты', () => {
       const winners = state.players.filter((p) => result.winners.includes(p.id));
       for (const p of state.players) {
         const won = result.winners.includes(p.id);
-        if (p.role === 'survivor' || p.role === 'mistress') expect(won, `${p.role} win-${i}`).toBe(p.alive);
-        else if (p.role === 'jester' || p.role === 'bomber') expect(won).toBe(state.personalWinners.includes(p.id));
+        if (p.role === 'survivor' || p.role === 'mistress' || p.role === 'bomber') expect(won, `${p.role} win-${i}`).toBe(p.alive);
+        else if (p.role === 'jester') expect(won).toBe(state.personalWinners.includes(p.id));
         else if (p.role === 'maniac') expect(won).toBe(result.outcome === 'maniac' && p.alive);
         else if (p.team === 'red') expect(won).toBe(result.outcome === 'red');
         else if (p.team === 'black') expect(won).toBe(result.outcome === 'black');

@@ -8,14 +8,49 @@
  *  - для мирных без способности: явная подпись, что выбор ни на что не влияет, и кнопка «Завершить ночь».
  * Автоматически «Блокнот» больше не открывается — он доступен по кнопке сверху.
  */
-import { CITY_EVENTS, type AbilityId, type AbilityOption, type PlayerId } from '@mafia/engine';
-import { useEffect, useRef, useState } from 'react';
+import { CITY_EVENTS, type AbilityId, type AbilityOption, type PlayerId, type ViewPlayer } from '@mafia/engine';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { IconCheck } from '../../components/icons';
-import { PlayerPicker } from '../../components/players';
+import { PlayerPicker, TagPill } from '../../components/players';
 import { Button, CenteredTitle, Panel, Progress, SectionTitle, Segmented, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { useRoomState, useStore } from '../../store/context';
+import type { SuspectTag } from '../../store/roomStore';
 import { useNames } from './useNames';
+
+function PoisonBadge() {
+  return (
+    <span
+      data-testid="poison-badge"
+      className="inline-flex items-center gap-0.5 rounded-full border border-lime-400/55 bg-lime-500/18 px-1.5 py-px text-[10px] leading-tight font-semibold text-lime-200"
+    >
+      ☠ Отравлен
+    </span>
+  );
+}
+
+function buildNightMarks({
+  players,
+  tags,
+  poisoned,
+  extra,
+}: {
+  players: ViewPlayer[];
+  tags: Record<PlayerId, SuspectTag>;
+  poisoned?: ReadonlySet<PlayerId>;
+  extra?: Partial<Record<PlayerId, ReactNode>>;
+}): Partial<Record<PlayerId, ReactNode>> {
+  const out: Partial<Record<PlayerId, ReactNode>> = {};
+  for (const p of players) {
+    const parts: ReactNode[] = [];
+    if (extra?.[p.id]) parts.push(<span key="extra">{extra[p.id]}</span>);
+    if (poisoned?.has(p.id)) parts.push(<PoisonBadge key="poison" />);
+    if (tags[p.id]) parts.push(<TagPill key="tag" tag={tags[p.id]!} compact />);
+    if (parts.length === 1) out[p.id] = parts[0];
+    else if (parts.length > 1) out[p.id] = <span className="flex flex-col items-center gap-0.5">{parts}</span>;
+  }
+  return out;
+}
 
 export function NightPanel() {
   const { game } = useRoomState();
@@ -26,6 +61,16 @@ export function NightPanel() {
 
   const nightEvents = view.night?.cityEvents ?? [];
   const isVolunteer = Boolean(view.night?.isVolunteer);
+  const aliveBlackCount = view.players.filter((p) => p.alive && p.team === 'black').length;
+  const scoutOption = options?.abilities.find((a) => a.id === 'scout') ?? null;
+  const isSoloConsigliere = Boolean(
+    you &&
+      you.alive &&
+      you.role === 'consigliere' &&
+      aliveBlackCount === 1 &&
+      options?.mafiaVote &&
+      scoutOption,
+  );
 
   if (!you || !you.alive || !options) return <Sleeping />;
   return (
@@ -55,7 +100,9 @@ export function NightPanel() {
           ))}
         </div>
       ) : null}
-      {options.mafiaVote ? (
+      {isSoloConsigliere && scoutOption && options.mafiaVote ? (
+        <SoloConsigliereCard killCandidates={options.mafiaVote.candidates} scoutOption={scoutOption} />
+      ) : options.mafiaVote ? (
         <>
           <MafiaVoteCard candidates={options.mafiaVote.candidates} />
           {options.abilities.map((option) => (
@@ -101,7 +148,7 @@ function Sleeping() {
 /** Голосование мафии за ночную жертву. При 2+ живых чёрных работает строгое согласие. */
 function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
   const store = useStore();
-  const { game } = useRoomState();
+  const { game, tags } = useRoomState();
   const view = game!.view;
   const you = view.you!;
   const night = view.night!;
@@ -111,6 +158,7 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
   const [selected, setSelected] = useState<PlayerId[]>([]);
   const [editingSolo, setEditingSolo] = useState(false);
   const [busy, setBusy] = useState(false);
+  const poisonedSet = new Set(night.poisonedTargets ?? []);
 
   const teamVotes = night.teamVotes ?? {};
   const teamConfirmed = new Set(night.teamConfirmed ?? []);
@@ -173,6 +221,7 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
             selected={selected}
             max={1}
             onChange={setSelected}
+            marks={buildNightMarks({ players: view.players, tags, poisoned: poisonedSet })}
             me={you.id}
           />
           <div className="mt-4 flex flex-col gap-2.5">
@@ -250,7 +299,7 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
             if (target !== undefined) void propose(target);
           }}
           disabled={busy}
-          marks={marks}
+          marks={buildNightMarks({ players: view.players, tags, poisoned: poisonedSet, extra: marks })}
           tones={tones}
           me={you.id}
         />
@@ -309,6 +358,139 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
             {skipVoters.length > 0
               ? `Не убивать (${skipVoters.map(name).join(', ')})`
               : 'Предложить: не убивать'}
+          </Button>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+/** Одинокий Консильери: может выбрать только одно действие за ночь — убить или разведать. */
+function SoloConsigliereCard({
+  killCandidates,
+  scoutOption,
+}: {
+  killCandidates: PlayerId[];
+  scoutOption: AbilityOption;
+}) {
+  const store = useStore();
+  const { game, tags } = useRoomState();
+  const view = game!.view;
+  const you = view.you!;
+  const night = view.night!;
+  const name = useNames();
+  const submitted = night.submitted;
+  const scoutChosen = submitted.ability?.id === 'scout';
+  const killChosen = submitted.mafiaVote !== undefined && submitted.mafiaVote !== null && !submitted.mafiaDraft;
+  const skipped = submitted.ability === null && submitted.mafiaVote === null;
+  const done = scoutChosen || killChosen || skipped;
+  const [mode, setMode] = useState<'kill' | 'scout'>(scoutChosen ? 'scout' : 'kill');
+  const [selected, setSelected] = useState<PlayerId[]>([]);
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const poisonedSet = new Set(night.poisonedTargets ?? []);
+  const activeCandidates = mode === 'kill' ? killCandidates : scoutOption.candidates;
+
+  const changeMode = (next: 'kill' | 'scout') => {
+    setMode(next);
+    setSelected([]);
+  };
+
+  const send = async (skip: boolean) => {
+    setBusy(true);
+    const reply = skip
+      ? await store.night({ kind: 'pass' })
+      : mode === 'kill'
+        ? await store.night({ kind: 'mafiaVote', target: selected[0] ?? null, confirm: true })
+        : await store.night({ kind: 'ability', ability: 'scout', targets: selected });
+    setBusy(false);
+    if (reply.ok) {
+      setEditing(false);
+      setSelected([]);
+    }
+  };
+
+  if (done && !editing) {
+    const label = scoutChosen
+      ? `${t.abilities.scout.label}: ${submitted.ability!.targets.map(name).join(', ')}`
+      : killChosen
+        ? `Убить: ${name(submitted.mafiaVote!)}`
+        : 'Ночь пропущена';
+    return (
+      <Panel>
+        <SectionTitle>Последний в семье</SectionTitle>
+        <div className="flex items-center gap-3" data-testid="move-done">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-phase-soft text-phase-accent">
+            <IconCheck size={18} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">{label}</p>
+            <p className="truncate text-sm text-muted">{t.game.night.waiting}</p>
+          </div>
+          <Button
+            tone="quiet"
+            size="sm"
+            onClick={() => {
+              if (scoutChosen) {
+                const prev = submitted.ability!.targets.filter((id) => scoutOption.candidates.includes(id));
+                setMode('scout');
+                setSelected(prev);
+              } else {
+                const prev = submitted.mafiaVote && killCandidates.includes(submitted.mafiaVote) ? [submitted.mafiaVote] : [];
+                setMode('kill');
+                setSelected(prev);
+              }
+              setEditing(true);
+            }}
+          >
+            {t.game.night.change}
+          </Button>
+        </div>
+      </Panel>
+    );
+  }
+
+  return (
+    <Panel>
+      <div data-testid="solo-consigliere-card">
+        <CenteredTitle>Последний в семье</CenteredTitle>
+        <div
+          className="mb-3 rounded-xl border border-gold-400/40 bg-gold-400/10 px-3 py-2 text-center text-xs leading-snug text-gold-100"
+          data-testid="solo-consigliere-notice"
+        >
+          Вы остались одни в мафии — этой ночью можно сделать только один выбор: убить или разведать.
+        </div>
+        <div className="mb-3">
+          <Segmented<'kill' | 'scout'>
+            label="Выбор Консильери"
+            value={mode}
+            onChange={changeMode}
+            options={[
+              { value: 'kill', label: 'Убить' },
+              { value: 'scout', label: 'Разведать' },
+            ]}
+          />
+        </div>
+        <p className="mb-3 text-[13.5px] leading-snug text-paper/90">
+          {mode === 'kill'
+            ? 'Выберите игрока, которого хотите убрать этой ночью. Разведка при этом недоступна.'
+            : t.abilities.scout.prompt}
+        </p>
+        <PlayerPicker
+          players={view.players}
+          candidates={activeCandidates}
+          selected={selected}
+          max={1}
+          onChange={setSelected}
+          marks={buildNightMarks({ players: view.players, tags, poisoned: poisonedSet })}
+          me={you.id}
+        />
+        <div className="mt-4 flex flex-col gap-2.5">
+          <Button block disabled={busy || selected.length !== 1} onClick={() => void send(false)}>
+            {mode === 'kill' ? 'Убрать цель' : t.abilities.scout.label}
+          </Button>
+          <Button tone="quiet" block disabled={busy} onClick={() => void send(true)}>
+            Пропустить ночь
           </Button>
         </div>
       </div>
@@ -392,13 +574,14 @@ function AbilityCard({
   extra?: React.ReactNode;
 }) {
   const store = useStore();
-  const { game } = useRoomState();
+  const { game, tags } = useRoomState();
   const view = game!.view;
   const you = view.you!;
   const night = view.night!;
   const name = useNames();
   const [selected, setSelected] = useState<PlayerId[]>([]);
   const [editing, setEditing] = useState(false);
+  const poisonedSet = you.team === 'black' ? new Set(night.poisonedTargets ?? []) : undefined;
   const [busy, setBusy] = useState(false);
   const prevOptionId = useRef(option.id);
   useEffect(() => {
@@ -492,6 +675,7 @@ function AbilityCard({
           selected={selected}
           max={option.targets}
           onChange={setSelected}
+          marks={buildNightMarks({ players: view.players, tags, poisoned: poisonedSet })}
           me={you.id}
         />
         <div className="mt-4 flex flex-col gap-2.5">

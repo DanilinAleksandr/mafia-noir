@@ -151,16 +151,27 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
     const submitted = viewer ? (state.night.actions[viewer.id] ?? {}) : {};
     let teamVotes: Record<PlayerId, PlayerId | null> | null = null;
     let teamConfirmed: PlayerId[] | null = null;
+    const poisonedTargets: PlayerId[] = [];
     if (viewer && viewer.team === 'black') {
       teamVotes = {};
       teamConfirmed = [];
+      const poisonedSet = new Set<PlayerId>();
+      for (const pe of state.poisoned ?? []) {
+        if (findPlayer(state, pe.target)?.alive) poisonedSet.add(pe.target);
+      }
       for (const p of state.players) {
         const entry = state.night.actions[p.id];
         if (p.alive && p.team === 'black' && entry?.mafiaVote !== undefined) {
           teamVotes[p.id] = entry.mafiaVote;
           if (!entry.mafiaDraft) teamConfirmed.push(p.id);
         }
+        if (p.alive && p.team === 'black' && entry?.ability?.id === 'poison') {
+          for (const targetId of entry.ability.targets) {
+            if (findPlayer(state, targetId)?.alive) poisonedSet.add(targetId);
+          }
+        }
       }
+      poisonedTargets.push(...poisonedSet);
     }
     const cityEvents: CityEventId[] = [];
     if (state.night.thickFog) cityEvents.push('thickFog');
@@ -176,6 +187,7 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
       ready: options ? entryComplete(options, submitted) : true,
       teamVotes,
       teamConfirmed,
+      ...(poisonedTargets.length > 0 ? { poisonedTargets } : {}),
       ...(cityEvents.length > 0 ? { cityEvents } : {}),
       ...(viewer && state.night.volunteer === viewer.id ? { isVolunteer: true } : {}),
     };

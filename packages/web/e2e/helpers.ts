@@ -170,6 +170,23 @@ async function playStepInner(page: Page, options: { host?: boolean } = {}): Prom
         return 'acted';
       }
     }
+    const soloCons = page.getByTestId('solo-consigliere-card');
+    if (await soloCons.isVisible().catch(() => false)) {
+      const opts = soloCons.locator('[role="option"]:not([aria-disabled="true"])');
+      if ((await opts.count()) > 0) {
+        await opts.first().click({ timeout: 3000 }).catch(() => undefined);
+        const btn = soloCons.getByRole('button', { name: /Убрать цель|Навести справки/ }).first();
+        if (await btn.isVisible().catch(() => false)) {
+          await btn.click({ timeout: 3000 }).catch(() => undefined);
+          return 'acted';
+        }
+      }
+      const skip = soloCons.getByRole('button', { name: 'Пропустить ночь' });
+      if (await skip.isVisible().catch(() => false)) {
+        await skip.click({ timeout: 3000 }).catch(() => undefined);
+        return 'acted';
+      }
+    }
     const mafiaVote = page.getByTestId('night-mafia-vote');
     if (await mafiaVote.isVisible().catch(() => false)) {
       const accept = mafiaVote.getByTestId('mafia-accept');

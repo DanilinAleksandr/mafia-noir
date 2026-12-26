@@ -273,11 +273,11 @@ export const ROLES: Record<RoleId, RoleDef> = {
   }),
   bomber: role('bomber', {
     name: 'Подрывник',
-    summary: 'Если его казнят, забирает одного из голосовавших против и побеждает.',
+    summary: 'Побеждает, если доживёт до конца игры. Если его казнят днём — взрывает одного из голосовавших против.',
     team: 'neutral',
     category: 'neutral',
     passives: ['blast'],
-    win: 'executed',
+    win: 'survive',
   }),
 };
 

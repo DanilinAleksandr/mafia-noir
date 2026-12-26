@@ -3,12 +3,12 @@
  */
 import { CITY_EVENTS, ROLE_LIST, teamOf, type PlayerId, type RoleId, type Rules, type Team, type ViewEvent, type ViewPlayer } from '@mafia/engine';
 import { type ReactNode, useEffect, useState } from 'react';
-import { NewspaperCard } from '../../components/NewspaperCard';
-import { PlayerPicker, PlayerRow } from '../../components/players';
+import { NewspaperStack, type NewspaperIssue } from '../../components/NewspaperCard';
+import { PlayerPicker, PlayerRow, TagPill } from '../../components/players';
 import { IconCheck, IconMute } from '../../components/icons';
 import { Button, CenteredTitle, Panel, Progress, SectionTitle, cx } from '../../components/ui';
 import { roleName, t } from '../../i18n';
-import { describeCityEvent } from '../../lib/describe';
+import { describeCityEvent, formatCityEventKicker } from '../../lib/describe';
 import { segment } from '../../presenter/digest';
 import { useRoomState, useStore } from '../../store/context';
 import type { SuspectTag } from '../../store/roomStore';
@@ -22,18 +22,6 @@ const TAG_TEAM_LABEL: Record<Team, string> = {
 };
 
 const TEAM_ORDER: Team[] = ['red', 'black', 'neutral'];
-
-function tagText(tag: SuspectTag): string {
-  return tag.role ? roleName(tag.role) : TAG_TEAM_LABEL[tag.team];
-}
-
-function TagPill({ tag }: { tag: SuspectTag }) {
-  return (
-    <span className={cx('inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold', TEAM_CLASS[tag.team])}>
-      {tagText(tag)}
-    </span>
-  );
-}
 
 function InlineTagEditor({
   playerId,
@@ -247,37 +235,59 @@ function DayCityEventBanner({ compact = false }: { compact?: boolean }) {
   const { game, events } = useRoomState();
   const name = useNames();
   const view = game!.view;
-  const dayEvents = events.filter(
-    (e): e is Extract<ViewEvent, { type: 'cityEvent' }> =>
-      e.type === 'cityEvent' && e.phase === 'day' && e.round === view.round,
-  );
+  const dayEvents = events
+    .filter(
+      (e): e is Extract<ViewEvent, { type: 'cityEvent' }> =>
+        e.type === 'cityEvent' && e.phase === 'day' && e.round === view.round && Boolean(e.data.eventId),
+    )
+    .reverse();
+  const pastEvents = events
+    .filter(
+      (e): e is Extract<ViewEvent, { type: 'cityEvent' }> =>
+        e.type === 'cityEvent' && e.round < view.round && Boolean(e.data.eventId),
+    )
+    .reverse();
   const fallbackId = view.day?.cityEvent ?? null;
   if (dayEvents.length === 0 && !fallbackId) return null;
 
-  return (
-    <div className="space-y-2.5" data-testid="day-city-event">
-      {dayEvents.length > 0 ? (
-        dayEvents.map((ev) => {
-          const id = ev.data.eventId;
-          if (!id) return null;
-          return (
-            <NewspaperCard
-              key={ev.id}
-              compact={compact}
-              kicker={`Экстренный выпуск · ${ev.data.bonus ? 'Награда' : `Выпуск №${view.round}`}`}
-              headline={CITY_EVENTS[id].name}
-              body={describeCityEvent(id, ev.targets, ev.data, name)}
-            />
-          );
+  const issues: NewspaperIssue[] = [
+    ...(dayEvents.length > 0
+      ? dayEvents.map((ev) => {
+          const id = ev.data.eventId!;
+          return {
+            id: `day-${ev.id}`,
+            kicker: formatCityEventKicker(id, ev.data.bonus),
+            headline: CITY_EVENTS[id].name,
+            body: describeCityEvent(id, ev.targets, ev.data, name),
+            dayLabel: `День ${ev.round}`,
+          };
         })
-      ) : fallbackId ? (
-        <NewspaperCard
-          compact={compact}
-          kicker={`Экстренный выпуск · Выпуск №${view.round}`}
-          headline={CITY_EVENTS[fallbackId].name}
-          body={compact ? undefined : CITY_EVENTS[fallbackId].description}
-        />
-      ) : null}
+      : fallbackId
+        ? [
+            {
+              id: `fallback-${view.round}-${fallbackId}`,
+              kicker: formatCityEventKicker(fallbackId),
+              headline: CITY_EVENTS[fallbackId].name,
+              body: compact ? undefined : CITY_EVENTS[fallbackId].description,
+              dayLabel: `День ${view.round}`,
+            },
+          ]
+        : []),
+    ...pastEvents.map((ev) => {
+      const id = ev.data.eventId!;
+      return {
+        id: `archive-${ev.id}`,
+        kicker: formatCityEventKicker(id, ev.data.bonus),
+        headline: CITY_EVENTS[id].name,
+        body: describeCityEvent(id, ev.targets, ev.data, name),
+        dayLabel: `День ${ev.round}`,
+      };
+    }),
+  ];
+
+  return (
+    <div data-testid="day-city-event">
+      <NewspaperStack issues={issues} compact={compact} />
     </div>
   );
 }

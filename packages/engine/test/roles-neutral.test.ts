@@ -209,15 +209,15 @@ describe('Выживший', () => {
   });
 });
 
-describe('Подрывник', () => {
-  it('казнённый, забирает одного из голосовавших против и побеждает', () => {
+describe('Подрывник (живая мина)', () => {
+  it('казнённый, забирает одного из голосовавших против, но не получает личной победы', () => {
     const g = new Sim(['bomber', 'mafia', 'civilian', 'civilian', 'civilian', 'civilian', 'civilian']);
     g.night();
     g.vote('p3', 'bomber').vote('p4', 'bomber').vote('mafia', 'bomber');
     g.vote('p5', 'p3');
     g.tally();
     expect(g.alive('bomber')).toBe(false);
-    expect(g.state.personalWinners).toEqual([g.id('bomber')]);
+    expect(g.state.personalWinners).toEqual([]);
     const head = currentDecision(g.state);
     expect(head).toMatchObject({ kind: 'bomberBlast', playerId: g.id('bomber') });
     expect(head?.options).toEqual(['p2', 'p3', 'p4']);
@@ -229,6 +229,15 @@ describe('Подрывник', () => {
     expect(g.alive('p3')).toBe(false);
     expect(g.player('p3').death?.cause).toBe('bomberBlast');
     expect(g.state.phase).toBe('night');
+  });
+
+  it('побеждает, если дожил до конца игры (при любом исходе)', () => {
+    const g = new Sim(['bomber', 'mafia', 'civilian', 'civilian', 'civilian', 'civilian']);
+    g.night();
+    g.voteAll('mafia').tally();
+    expect(g.state.result?.outcome).toBe('red');
+    expect(g.alive('bomber')).toBe(true);
+    expect(g.state.result?.winners).toContain(g.id('bomber'));
   });
 
   it('по таймауту забирает случайного из голосовавших против', () => {

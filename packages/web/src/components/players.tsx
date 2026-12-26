@@ -83,6 +83,31 @@ export function TeamBadge({ team, role }: { team: Team | null; role: RoleId | nu
   );
 }
 
+export interface PlayerTag {
+  team: Team;
+  role: RoleId | null;
+}
+
+const TAG_TEAM_LABEL: Record<Team, string> = {
+  red: t.game.notebook.teamRed,
+  black: t.game.notebook.teamBlack,
+  neutral: t.game.notebook.teamNeutral,
+};
+
+export function TagPill({ tag, compact = false }: { tag: PlayerTag; compact?: boolean }) {
+  return (
+    <span
+      className={cx(
+        'inline-flex items-center rounded-full border font-semibold',
+        compact ? 'px-1.5 py-px text-[10px] leading-tight' : 'px-2 py-0.5 text-[11px]',
+        TEAM_CLASS[tag.team],
+      )}
+    >
+      {tag.role ? roleName(tag.role) : TAG_TEAM_LABEL[tag.team]}
+    </span>
+  );
+}
+
 /** Строка игрока в списке стола. */
 export function PlayerRow({
   player,

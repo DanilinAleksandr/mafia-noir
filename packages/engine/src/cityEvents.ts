@@ -46,6 +46,8 @@ export type CityEventCategory = 'info' | 'vote' | 'night';
 
 export interface CityEventDef {
   id: CityEventId;
+  /** Постоянный номер выпуска события (1..30). */
+  issue: number;
   category: CityEventCategory;
   name: string;
   description: string;
@@ -57,7 +59,12 @@ export function isCityEventId(value: unknown): value is CityEventId {
   return typeof value === 'string' && CITY_EVENT_SET.has(value);
 }
 
-export const CITY_EVENTS: Record<CityEventId, CityEventDef> = {
+/** Постоянный номер газетного выпуска события (1..30). */
+export function cityEventIssue(id: CityEventId): number {
+  return CITY_EVENTS[id].issue;
+}
+
+const RAW_CITY_EVENTS: Record<CityEventId, Omit<CityEventDef, 'issue'>> = {
   pressLeak: {
     id: 'pressLeak',
     category: 'info',
@@ -239,6 +246,10 @@ export const CITY_EVENTS: Record<CityEventId, CityEventDef> = {
     description: 'Если сегодня казнят чёрного, маньяка или поджигателя — завтра выйдет внеочередная утечка в прессе.',
   },
 };
+
+export const CITY_EVENTS: Record<CityEventId, CityEventDef> = Object.fromEntries(
+  CITY_EVENT_IDS.map((id, idx) => [id, { ...RAW_CITY_EVENTS[id], issue: idx + 1 }]),
+) as Record<CityEventId, CityEventDef>;
 
 export const CITY_EVENT_LIST: CityEventDef[] = CITY_EVENT_IDS.map((id) => CITY_EVENTS[id]);
 

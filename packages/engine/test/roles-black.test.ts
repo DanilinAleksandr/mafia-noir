@@ -178,4 +178,36 @@ describe('Консильери', () => {
     expect(() => g.act('consigliere', 'scout', 'civilian')).not.toThrow();
     expect(() => g.act('consigliere', 'scout', 'mafia')).toThrow(EngineError);
   });
+
+  it('оставшись последним чёрным, выбирает ТОЛЬКО одно: либо убить, либо разведать', () => {
+    // 1) сначала разведка, потом переключение на убийство — остаётся только убийство
+    const g1 = new Sim(['consigliere', 'doctor', 'civilian', 'civilian', 'civilian']);
+    g1.act('consigliere', 'scout', 'doctor');
+    g1.mafia('consigliere', 'p3');
+    g1.night();
+    expect(g1.alive('p3')).toBe(false);
+    expect(g1.ev('roleLearned')).toHaveLength(0);
+
+    // 2) сначала убийство, потом переключение на разведку — остаётся только разведка
+    const g2 = new Sim(['consigliere', 'doctor', 'civilian', 'civilian', 'civilian']);
+    g2.mafia('consigliere', 'p3');
+    g2.act('consigliere', 'scout', 'doctor');
+    g2.night();
+    expect(g2.alive('p3')).toBe(true);
+    expect(g2.ev('roleLearned')[0]?.data.role).toBe('doctor');
+  });
+
+  it('метка отравления видна Дону и мафии сразу и на следующую ночь, но не красным', () => {
+    const g = new Sim(['poisoner', 'don', 'doctor', 'civilian', 'civilian', 'civilian']);
+    g.act('poisoner', 'poison', 'p4');
+    expect(g.view('don').night?.poisonedTargets).toEqual([g.id('p4')]);
+    expect(g.view('doctor').night?.poisonedTargets).toBeUndefined();
+
+    g.night();
+    g.skipDay();
+    // на следующую ночь цель ещё жива и всё ещё помечена как отравленная только для чёрных
+    expect(g.alive('p4')).toBe(true);
+    expect(g.view('don').night?.poisonedTargets).toEqual([g.id('p4')]);
+    expect(g.view('civilian').night?.poisonedTargets).toBeUndefined();
+  });
 });
