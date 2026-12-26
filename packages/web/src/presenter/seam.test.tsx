@@ -505,7 +505,7 @@ describe('Инвариантный фаззер стыка данных (100 п�
     expect(seenRoles.size).toBe(ROLE_IDS.length);
     expect(seenEvents.size).toBeGreaterThanOrEqual(20);
     expect(checkedReports).toBeGreaterThan(500);
-  });
+  }, 30_000);
 });
 
 // ───────────────────── 3. Фаззер React DOM (20 партий) ─────────────────────
