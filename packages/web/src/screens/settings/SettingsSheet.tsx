@@ -186,13 +186,22 @@ export function SettingsSheet({ open, onClose, editable }: { open: boolean; onCl
   );
 }
 
-/** Включённые роли и лимит убийц набора совпадают с текущими (ручной состав не задан). */
+/** Включённые роли, обязательность, лимиты, квоты и темп набора совпадают с текущими (ручной состав не задан). */
 function sameRoles(set: RoleSet, settings: RoomSettings): boolean {
   if (settings.composition.preset) return false;
   if ((set.composition.maxKillers ?? null) !== (settings.composition.maxKillers ?? null)) return false;
-  return ROLE_LIST.every(
-    (r) => (set.composition.roles[r.id]?.enabled ?? true) === (settings.composition.roles[r.id]?.enabled ?? true),
-  );
+  if (Boolean(set.composition.allowSoloKillerWithoutMafia) !== Boolean(settings.composition.allowSoloKillerWithoutMafia)) return false;
+  if ((set.composition.minCiviliansShare ?? null) !== (settings.composition.minCiviliansShare ?? null)) return false;
+  if (!QUOTA_KEYS.every((k) => JSON.stringify(set.composition.quotas[k] ?? null) === JSON.stringify(settings.composition.quotas[k] ?? null))) {
+    return false;
+  }
+  return ROLE_LIST.every((r) => {
+    const a = set.composition.roles[r.id];
+    const b = settings.composition.roles[r.id];
+    const maxA = a && a.max !== undefined ? a.max : ROLES[r.id].maxCopies;
+    const maxB = b && b.max !== undefined ? b.max : ROLES[r.id].maxCopies;
+    return (a?.enabled ?? true) === (b?.enabled ?? true) && (a?.min ?? 0) === (b?.min ?? 0) && maxA === maxB;
+  });
 }
 
 type KillerMode = 'auto' | 'one' | 'two' | 'unlimited';

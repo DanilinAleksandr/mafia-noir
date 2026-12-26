@@ -45,10 +45,16 @@ const item = {
   show: (i: number) => ({ opacity: 1, y: 0, transition: { delay: 0.35 + i * MOTION.stagger * 2, duration: 0.45 } }),
 };
 
+const instantItem = {
+  hidden: { opacity: 1, y: 0 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.12, delay: 0 } },
+};
+
 // ───────────────────────────── раздача роли ─────────────────────────────
 
 function RoleRevealScene({ view, onDone }: RendererProps<Extract<Presentation, { kind: 'roleReveal' }>>) {
   const you = view.you;
+  const reduced = usePrefs().reduceMotion;
   const [seen, setSeen] = useState(false);
   if (!you) return null;
   const teammates = view.players.filter((p) => you.team === 'black' && p.team === 'black' && p.id !== you.id);
@@ -57,7 +63,11 @@ function RoleRevealScene({ view, onDone }: RendererProps<Extract<Presentation, {
       <div className="flex flex-1 flex-col items-center justify-center py-6" data-testid="role-reveal" onPointerUp={() => setSeen(true)}>
         <p className="text-xs font-bold tracking-[0.3em] text-muted uppercase">{t.game.yourRole}</p>
         <h2 className="mb-6 font-display text-3xl">Карта роздана</h2>
-        <motion.div initial={{ y: 60, opacity: 0, rotate: -6 }} animate={{ y: 0, opacity: 1, rotate: 0 }} transition={{ duration: 0.7, ease: MOTION.flip.ease }}>
+        <motion.div
+          initial={reduced ? { y: 0, opacity: 1, rotate: 0 } : { y: 60, opacity: 0, rotate: -6 }}
+          animate={{ y: 0, opacity: 1, rotate: 0 }}
+          transition={reduced ? { duration: 0.12, delay: 0 } : { duration: 0.7, ease: MOTION.flip.ease }}
+        >
           <HoldToReveal role={you.role} team={you.team} width={210}>
             <p className="font-display text-2xl" data-testid="revealed-role">
               {roleName(you.role)}
@@ -222,13 +232,26 @@ function votesWord(n: number): string {
   return 'голосов';
 }
 
-function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteResult' }>; view: ClientView; name: NameOf; index: number }) {
+function Tally({
+  beat,
+  view,
+  name,
+  index,
+  reduced,
+}: {
+  beat: Extract<Beat, { kind: 'voteResult' }>;
+  view: ClientView;
+  name: NameOf;
+  index: number;
+  reduced: boolean;
+}) {
   const entries = Object.entries(beat.tally).sort((a, b) => b[1] - a[1]);
+  const variants = reduced ? instantItem : item;
   return (
     <motion.div
       custom={index}
-      variants={item}
-      initial="hidden"
+      variants={variants}
+      initial={reduced ? 'show' : 'hidden'}
       animate="show"
       className="panel p-4"
     >
@@ -244,9 +267,9 @@ function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteR
             return (
               <motion.div
                 key={id}
-                initial={{ opacity: 0, scale: 0.94 }}
+                initial={reduced ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.94 }}
                 animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.35 + i * 0.06, duration: 0.3 }}
+                transition={reduced ? { duration: 0.12, delay: 0 } : { delay: 0.35 + i * 0.06, duration: 0.3 }}
                 className={cx(
                   'flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left',
                   spanLast && 'col-span-2 mx-auto w-full max-w-[calc(50%-0.32rem)]',
@@ -300,16 +323,29 @@ function Tally({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'voteR
   );
 }
 
-function ExecutionCard({ beat, view, name, index }: { beat: Extract<Beat, { kind: 'death' }>; view: ClientView; name: NameOf; index: number }) {
+function ExecutionCard({
+  beat,
+  view,
+  name,
+  index,
+  reduced,
+}: {
+  beat: Extract<Beat, { kind: 'death' }>;
+  view: ClientView;
+  name: NameOf;
+  index: number;
+  reduced: boolean;
+}) {
   const player = view.players.find((p) => p.id === beat.player);
   const isExecution = beat.cause === 'execution' || beat.cause === null;
   const heading = isExecution ? `${name(beat.player)} приговорили` : name(beat.player);
   const subtitle = isExecution ? 'Город вынес решение' : t.deathCauses[beat.cause!];
+  const variants = reduced ? instantItem : item;
   return (
     <motion.li
       custom={index}
-      variants={item}
-      initial="hidden"
+      variants={variants}
+      initial={reduced ? 'show' : 'hidden'}
       animate="show"
       className="panel flex flex-col items-center gap-3 px-5 py-6 text-center"
     >
@@ -339,6 +375,9 @@ function ExecutionCard({ beat, view, name, index }: { beat: Extract<Beat, { kind
 function VerdictScene({ presentation, view, name, live, onDone }: RendererProps<Extract<Presentation, { kind: 'verdict' }>>) {
   const { report } = presentation;
   const backdropOwned = useContext(TableBackdropOwnedContext);
+  const reduced = usePrefs().reduceMotion;
+  const variants = reduced ? instantItem : item;
+  const initialState = reduced ? 'show' : 'hidden';
   const inner = (
     <>
       <div className="flex-1 pt-14 pb-6" data-testid="verdict">
@@ -353,14 +392,14 @@ function VerdictScene({ presentation, view, name, live, onDone }: RendererProps<
           {report.public.map((beat, i) =>
             beat.kind === 'voteResult' ? (
               <li key={i}>
-                <Tally beat={beat} view={view} name={name} index={i} />
+                <Tally beat={beat} view={view} name={name} index={i} reduced={reduced} />
               </li>
             ) : beat.kind === 'shieldGranted' ? (
               <motion.li
                 key={i}
                 custom={i}
-                variants={item}
-                initial="hidden"
+                variants={variants}
+                initial={initialState}
                 animate="show"
                 className="rounded-2xl border border-gold-300/50 bg-gradient-to-b from-gold-400/15 to-black/60 p-4 text-center"
               >
@@ -368,9 +407,9 @@ function VerdictScene({ presentation, view, name, live, onDone }: RendererProps<
                 <p className="mt-1 font-display text-xl font-bold text-paper">{name(beat.target)}</p>
               </motion.li>
             ) : beat.kind === 'death' ? (
-              <ExecutionCard key={i} beat={beat} view={view} name={name} index={i} />
+              <ExecutionCard key={i} beat={beat} view={view} name={name} index={i} reduced={reduced} />
             ) : beat.kind === 'ballots' ? (
-              <motion.li key={i} custom={i} variants={item} initial="hidden" animate="show" className="text-center text-sm text-muted">
+              <motion.li key={i} custom={i} variants={variants} initial={initialState} animate="show" className="text-center text-sm text-muted">
                 {Object.entries(beat.ballots)
                   .map(([voter, target]) => `${name(voter)} → ${target ? name(target) : 'воздержание'}`)
                   .join(' · ')}
@@ -383,8 +422,8 @@ function VerdictScene({ presentation, view, name, live, onDone }: RendererProps<
                   <motion.li
                     key={i}
                     custom={i}
-                    variants={item}
-                    initial="hidden"
+                    variants={variants}
+                    initial={initialState}
                     animate="show"
                     className="panel px-4 py-3 text-center"
                   >
@@ -405,7 +444,7 @@ function VerdictScene({ presentation, view, name, live, onDone }: RendererProps<
           </div>
         ) : null}
       </div>
-      <div className="pb-4">
+      <div className="pb-4" onPointerDown={(e) => e.stopPropagation()}>
         <Button block size="lg" onClick={onDone} data-testid="report-ready">
           {live ? t.game.ready : view.phase === 'ended' ? 'Дальше' : t.common.close}
         </Button>
@@ -464,7 +503,7 @@ function FinaleScene({ presentation, onDone }: RendererProps<Extract<Presentatio
           {t.winReasons[presentation.result.reason]}
         </motion.p>
       </div>
-      <div className="pb-4">
+      <div className="pb-4" onPointerDown={(e) => e.stopPropagation()}>
         <Button block size="lg" onClick={onDone} data-testid="finale-ok">
           Раскрыть роли
         </Button>

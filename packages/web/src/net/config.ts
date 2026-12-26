@@ -26,14 +26,24 @@ export function inviteUrl(code: string, password?: string | null): string {
   return base;
 }
 
-/** Прочитать пароль из `#p=...` (QR-ссылка) и сразу убрать хэш из адресной строки. */
-export function readInvitePasswordFromHash(): string | null {
+/** Прочитать пароль из `#p=...` (QR-ссылка), не удаляя хэш из адресной строки (безопасно для StrictMode). */
+export function peekInvitePasswordFromHash(): string | null {
   if (typeof window === 'undefined') return null;
   const hash = window.location.hash;
   if (!hash || hash.length < 2) return null;
-  const raw = hash.slice(1);
-  const value = new URLSearchParams(raw).get('p');
-  if (!value) return null;
+  return new URLSearchParams(hash.slice(1)).get('p');
+}
+
+/** Убрать `#p=...` из адресной строки после того, как пароль уже сохранился в состоянии экрана. */
+export function clearInvitePasswordHash(): void {
+  if (peekInvitePasswordFromHash() === null) return;
   window.history.replaceState(null, '', window.location.pathname + window.location.search);
+}
+
+/** Прочитать пароль из `#p=...` (QR-ссылка) и сразу убрать хэш из адресной строки. */
+export function readInvitePasswordFromHash(): string | null {
+  const value = peekInvitePasswordFromHash();
+  if (value === null) return null;
+  clearInvitePasswordHash();
   return value;
 }

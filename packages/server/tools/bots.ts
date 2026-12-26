@@ -21,7 +21,7 @@ import type {
   RoomSnapshot,
   ServerMessage,
 } from '@mafia/protocol';
-import { type BotMemory, botMove, newBotMemory, resetBotMemory, seededRandom } from './bot';
+import { type BotMemory, botMove, cloneBotMemory, newBotMemory, resetBotMemory, seededRandom } from './bot';
 
 interface Options {
   url: string | null;
@@ -471,25 +471,40 @@ async function joinRoom(base: string, options: Options): Promise<void> {
   console.log(`Откройте ${base}/r/${code}, начните игру — боты будут ходить сами. Остановить: Ctrl+C.`);
 
   const busy = new Set<Bot>();
+  const queued = new Set<Bot>();
   const pump = async (bot: Bot): Promise<void> => {
-    if (busy.has(bot)) return;
+    if (busy.has(bot)) {
+      queued.add(bot);
+      return;
+    }
     busy.add(bot);
     try {
+      const done = () => bot.closed || !bot.game || bot.game.stage === 'ended';
       for (;;) {
-        if (bot.closed || !bot.game || bot.game.stage === 'ended') return;
+        if (done()) return;
         if (bot.readyState !== 1) {
           await bot.reconnect();
-          if (bot.closed) return;
+          if (done()) return;
+        }
+        // проверяем, нужен ли вообще ход, на копии памяти — чтобы не мутировать готовность до паузы
+        const preview = botMove(bot.game!, cloneBotMemory(bot.memory), () => 0.5, {
+          isHost: bot.memberId === bot.room?.hostId,
+          events: bot.events,
+        });
+        if (!preview) return;
+        // небольшая пауза, чтобы за ходами можно было следить
+        await new Promise((resolve) => setTimeout(resolve, 400 + Math.floor(random() * 600)));
+        if (done()) return;
+        if (bot.readyState !== 1) {
+          await bot.reconnect();
+          if (done()) return;
         }
         // в чужой комнате голосование открывает хост-человек, но если права перешли к боту — открывает он
-        const move = botMove(bot.game, bot.memory, random, {
+        const move = botMove(bot.game!, bot.memory, random, {
           isHost: bot.memberId === bot.room?.hostId,
           events: bot.events,
         });
         if (!move) return;
-        // небольшая пауза, чтобы за ходами можно было следить
-        await new Promise((resolve) => setTimeout(resolve, 400 + Math.floor(random() * 600)));
-        if (bot.closed) return;
         const nameOf = (id: string | null): string =>
           id === null ? 'никто' : (bot.room?.members.find((m) => m.id === id)?.name ?? id);
         if (!options.quiet) console.log(`  ${bot.name} → ${describeMove(move, nameOf)}`);
@@ -505,7 +520,18 @@ async function joinRoom(base: string, options: Options): Promise<void> {
           await bot.reconnect();
           continue;
         }
-        if (reply.t === 'error' && reply.code !== 'STALE' && reply.code !== 'WRONG_STAGE') {
+        if (reply.t === 'error') {
+          if (reply.code === 'RATE_LIMITED') {
+            bot.memory.readyStep = -1;
+            bot.memory.voteStep = -1;
+            await new Promise((resolve) => setTimeout(resolve, 1100));
+            continue;
+          }
+          if (['STALE', 'WRONG_STAGE', 'INVALID_TARGET', 'INVALID_ACTION', 'CHAT_FORBIDDEN'].includes(reply.code)) {
+            if (move.t === 'ready' && bot.memory.readyStep === move.step) bot.memory.readyStep = -1;
+            if (move.t === 'advance' && bot.memory.voteStep === move.step) bot.memory.voteStep = -1;
+            continue;
+          }
           console.log(`  ${bot.name}: сервер ответил ${reply.code} — ${reply.message}`);
           return;
         }
@@ -514,6 +540,7 @@ async function joinRoom(base: string, options: Options): Promise<void> {
       console.log(`  ${bot.name}: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       busy.delete(bot);
+      if (queued.delete(bot) && !bot.closed) void pump(bot);
     }
   };
   for (const bot of bots) {

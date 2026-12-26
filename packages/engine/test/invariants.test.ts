@@ -13,15 +13,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   ROLE_IDS,
+  assignRolesWeighted,
   castVote,
   createGame,
   currentDecision,
+  effectiveKillerBudget,
+  generateComposition,
   nightOptions,
   resolveNight,
   resolvePendingDefault,
   resolveVote,
   submitDecision,
   submitNightAction,
+  viewFor,
 } from '../src';
 import type { CityEventId, GameState, PlayerId, RoleId } from '../src';
 import { CITY_EVENT_IDS } from '../src/cityEvents';
@@ -197,8 +201,8 @@ describe('Регрессионные тесты пересечений меха�
   });
 });
 
-describe('Инвариантный фаззер: 200 случайных партий со всеми 29 ролями и 30 событиями', () => {
-  it('ни один шаг не нарушает инварианты безопасности, перемирия, полнолуния, защиты и завершения', () => {
+describe('Инвариантный фаззер: 400 случайных партий со всеми 29 ролями и 30 событиями', () => {
+  it('ни один шаг не нарушает инварианты безопасности, перемирия, полнолуния, защиты, закулисья и завершения', () => {
     const pickRoles = (rng: ReturnType<typeof createRng>, idx: number): RoleId[] => {
       const specials = ROLE_IDS.filter((r) => r !== 'mafia' && r !== 'don' && r !== 'civilian');
       const offset = (idx * 5) % specials.length;
@@ -210,7 +214,7 @@ describe('Инвариантный фаззер: 200 случайных парт
       return rng.shuffle(chosen);
     };
 
-    for (let seed = 0; seed < 200; seed++) {
+    for (let seed = 0; seed < 400; seed++) {
       const rng = createRng(seedToState(`fuzz-${seed}`));
       const roles = pickRoles(rng, seed);
       let s = makeGame(
@@ -321,6 +325,17 @@ describe('Инвариантный фаззер: 200 случайных парт
         } else if (s.phase === 'day' && s.day) {
           const day = s.day;
           const basePool = day.candidates ?? s.players.filter((p) => p.alive).map((p) => p.id);
+          if (day.ghostVote) {
+            for (const dead of s.players) {
+              if (dead.alive) continue;
+              const ghostPool = basePool.filter((id) => !day.immune?.includes(id));
+              if (ghostPool.length > 0) {
+                s = castVote(s, dead.id, rng.pick(ghostPool)).state;
+                const backstageVotes = viewFor(s, null, { seeAll: true }).backstage?.votes ?? {};
+                expect(dead.id in backstageVotes, `seed ${seed}: ghost vote missing from backstage`).toBe(true);
+              }
+            }
+          }
           for (const p of s.players) {
             if (!p.alive) continue;
             if (day.bannedVoter === p.id) continue;
@@ -368,6 +383,141 @@ describe('Инвариантный фаззер: 200 случайных парт
       } else {
         expect(s.result).not.toBeNull();
       }
+    }
+  }, 60_000);
+});
+
+describe('Генератор составов и анти-повтор ролей', () => {
+  it('генератор составов и анти-повтор стабильны на всех пресетах и 4..20 игроках', () => {
+    const only = (roles: RoleId[], required: RoleId[] = []) => {
+      const out: Partial<Record<RoleId, { enabled?: boolean; min?: number }>> = {};
+      for (const id of ROLE_IDS) {
+        if (!roles.includes(id)) out[id] = { enabled: false };
+      }
+      for (const id of required) out[id] = { min: 1 };
+      return out;
+    };
+
+    const presetConfigs: { name: string; minN: number; composition: Record<string, unknown> }[] = [
+      { name: 'По умолчанию', minN: 4, composition: { roles: {}, quotas: {}, minCiviliansShare: null, maxKillers: 'auto' } },
+      {
+        name: 'Классика',
+        minN: 5,
+        composition: {
+          roles: only(['mafia', 'don', 'commissioner', 'doctor', 'civilian'], ['don', 'commissioner', 'doctor']),
+          quotas: {},
+          minCiviliansShare: null,
+          maxKillers: 1,
+        },
+      },
+      {
+        name: 'Городская',
+        minN: 5,
+        composition: {
+          roles: only(
+            [
+              'commissioner', 'detective', 'patrol', 'doctor', 'bodyguard', 'priest', 'hero', 'mayor', 'civilian',
+              'mafia', 'don', 'lawyer', 'blackmailer', 'consigliere', 'maniac', 'jester', 'survivor',
+            ],
+            ['don', 'commissioner', 'doctor'],
+          ),
+          quotas: {},
+          minCiviliansShare: 0.3,
+          maxKillers: 'auto',
+        },
+      },
+      {
+        name: 'Интриги',
+        minN: 5,
+        composition: {
+          roles: only(
+            [
+              'commissioner', 'patrol', 'journalist', 'hobo', 'doctor', 'bodyguard', 'witch', 'judge', 'cupid', 'magician', 'civilian',
+              'mafia', 'don', 'consigliere', 'blackmailer', 'poisoner', 'mistress', 'survivor', 'bomber', 'maniac',
+            ],
+            ['don', 'commissioner', 'doctor'],
+          ),
+          quotas: {},
+          minCiviliansShare: 0.25,
+          maxKillers: 'auto',
+        },
+      },
+      {
+        name: 'Хаос',
+        minN: 4,
+        composition: { roles: {}, quotas: {}, minCiviliansShare: 0.15, maxKillers: null },
+      },
+    ];
+
+    for (const preset of presetConfigs) {
+      for (const allowSolo of [false, true]) {
+        for (let n = preset.minN; n <= 20; n++) {
+          for (let s = 0; s < 3; s++) {
+            const res = generateComposition(
+              n,
+              {
+                rules: { mistressMode: s % 2 === 0 ? 'red' : 'neutral' },
+                composition: { ...preset.composition, allowSoloKillerWithoutMafia: allowSolo },
+              },
+              `comp-${preset.name}-${n}-${allowSolo}-${s}`,
+            );
+            expect(res.ok, `${preset.name} n=${n} solo=${allowSolo} s=${s}`).toBe(true);
+            if (!res.ok) continue;
+            expect(res.roles).toHaveLength(n);
+            if (res.roles.includes('lawyer')) {
+              expect(res.roles.includes('commissioner'), `${preset.name} lawyer without commissioner`).toBe(true);
+            }
+            const black = res.counts.black;
+            expect(black, `${preset.name} n=${n} black minority`).toBeLessThan(n - black);
+            const soloCount = res.roles.filter((r) => r === 'maniac' || r === 'arsonist').length;
+            expect(black > 0 || (allowSolo && soloCount > 0), `${preset.name} n=${n} has threat`).toBe(true);
+            const budget = effectiveKillerBudget(n, preset.composition.maxKillers as 'auto' | number | null);
+            if (budget !== null && preset.name !== 'По умолчанию') {
+              const perm = (black > 0 ? 1 : 0) + soloCount;
+              expect(perm, `${preset.name} n=${n} perm killer budget`).toBeLessThanOrEqual(budget.permanent);
+            }
+          }
+        }
+      }
+    }
+
+    // Анти-повтор: 40 последовательных партий на 8 игроков с весами
+    const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: `Игрок ${i + 1}` }));
+    const history: Record<string, RoleId[]> = {};
+    const rules = {
+      revealRoleOnDeath: false,
+      revealDeathCause: false,
+      commissionerSeesDonAsMafia: true,
+      commissionerSeesManiacAsMafia: false,
+      mistressMode: 'red' as const,
+      deadSeeAllRoles: false,
+      votingMode: 'secret' as const,
+      jesterWinEndsGame: true,
+      announceSaves: false,
+      doctorSelfHeal: false,
+      cityEventsChance: 0,
+      disabledCityEvents: [],
+    };
+    const compRoles: RoleId[] = ['don', 'mafia', 'commissioner', 'doctor', 'detective', 'civilian', 'civilian', 'civilian'];
+    const rng = createRng(seedToState('anti-repeat-40'));
+    for (let g = 0; g < 40; g++) {
+      const assigned = assignRolesWeighted(players, compRoles, rules, rng, history);
+      expect(assigned).toHaveLength(8);
+      for (let i = 0; i < players.length; i++) {
+        const id = players[i]!.id;
+        const role = assigned[i]!;
+        const list = [...(history[id] ?? []), role];
+        history[id] = list.slice(-12);
+      }
+    }
+    for (const p of players) {
+      let streak = 0;
+      let maxStreak = 0;
+      for (const r of history[p.id] ?? []) {
+        streak = r === 'civilian' ? streak + 1 : 0;
+        if (streak > maxStreak) maxStreak = streak;
+      }
+      expect(maxStreak, `player ${p.id} civilian streak too long`).toBeLessThan(5);
     }
   }, 30_000);
 });

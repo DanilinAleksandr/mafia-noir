@@ -35,6 +35,7 @@ import TableMorningScene from '../scenes/morning/TableMorningScene';
 import { DiscussionPanel, VotePanel } from '../screens/game/DayPanels';
 import { DecisionPanel } from '../screens/game/DecisionPanel';
 import { FinalPanel } from '../screens/game/FinalPanel';
+import { GameScreen } from '../screens/game/GameScreen';
 import { NightPanel } from '../screens/game/NightPanel';
 import { getPrefs } from '../settings/prefs';
 import { renderWith, storeWith } from '../test/fixtures';
@@ -45,6 +46,7 @@ import { renderers } from './renderers';
 // ───────────────────────────── вспомогательные проверки ─────────────────────────────
 
 const LONE_QUESTION_RE = /(?:^|[\s:«(])\?(?:$|[\s.,»)])/;
+const LONE_SURROGATE_RE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 const RUSSIAN_NAMES = [
   'Аня',
   'Борис',
@@ -59,7 +61,7 @@ const RUSSIAN_NAMES = [
   'Мила',
   'Ник',
   'Оля',
-  'Паша',
+  '🕵️ Паша',
 ];
 
 function findBadToken(text: string): string | null {
@@ -67,6 +69,7 @@ function findBadToken(text: string): string | null {
   if (text.includes('NaN')) return 'NaN';
   if (text.includes('[object Object]')) return '[object Object]';
   if (LONE_QUESTION_RE.test(text)) return 'lone "?"';
+  if (LONE_SURROGATE_RE.test(text)) return 'lone UTF-16 surrogate';
   return null;
 }
 
@@ -182,12 +185,13 @@ function mirrorPersonalScenes(
 
 function makeSnapshot(
   state: GameState,
-  viewer: PlayerId,
+  viewer: PlayerId | null,
   stage: GameStage,
   display: DisplayMode,
   step: number,
+  seeAll = false,
 ): GameSnapshot {
-  const { events: _events, ...view } = viewFor(state, viewer);
+  const { events: _events, ...view } = viewFor(state, viewer, { seeAll });
   return {
     rev: step,
     step,
@@ -421,9 +425,9 @@ describe('Каталог событий города и дедупликация
   });
 });
 
-// ───────────────────── 2. Фаззер конвейера данных (100 партий) ─────────────────────
+// ───────────────────── 2. Фаззер конвейера данных (250 партий) ─────────────────────
 
-describe('Инвариантный фаззер стыка данных (100 партий)', () => {
+describe('Инвариантный фаззер стыка данных (250 партий)', () => {
   it('Engine → personalScenes → Presenter → digest → describe работает без битых токенов и утечек cityEvent в вечер', () => {
     const rng = createMulberry32(0x5ea1f00d);
     const seenRoles = new Set<RoleId>();
@@ -431,7 +435,7 @@ describe('Инвариантный фаззер стыка данных (100 п�
     const displays: DisplayMode[] = ['stealth', 'open', 'cinema'];
     let checkedReports = 0;
 
-    for (let g = 0; g < 100; g++) {
+    for (let g = 0; g < 250; g++) {
       const roles = buildRolesForGame(g, rng);
       roles.forEach((r) => seenRoles.add(r));
       const display = displays[g % 3]!;
@@ -505,12 +509,12 @@ describe('Инвариантный фаззер стыка данных (100 п�
     expect(seenRoles.size).toBe(ROLE_IDS.length);
     expect(seenEvents.size).toBeGreaterThanOrEqual(20);
     expect(checkedReports).toBeGreaterThan(500);
-  }, 30_000);
+  }, 45_000);
 });
 
-// ───────────────────── 3. Фаззер React DOM (20 партий) ─────────────────────
+// ───────────────────── 3. Фаззер React DOM (30 партий) ─────────────────────
 
-describe('Инвариантный фаззер React DOM (20 партий)', () => {
+describe('Инвариантный фаззер React DOM (30 партий)', () => {
   it('реальные сцены и панели рендерятся без исключений, битых токенов и дублей', () => {
     const rng = createMulberry32(0xd00d1e20);
     const seenRoles = new Set<RoleId>();
@@ -521,7 +525,7 @@ describe('Инвариантный фаззер React DOM (20 партий)', ()
     let verdictRenders = 0;
     let decisionRenders = 0;
 
-    for (let g = 0; g < 20; g++) {
+    for (let g = 0; g < 30; g++) {
       const roles = buildRolesForGame(g, rng);
       roles.forEach((r) => seenRoles.add(r));
       const display = displays[g % 3]!;
@@ -720,6 +724,20 @@ describe('Инвариантный фаззер React DOM (20 партий)', ()
       assertCleanText(jrn.container.textContent ?? '', `g${g}/Journal`);
       seenStages.add('ended');
       jrn.unmount();
+
+      // Проверяем полный GameScreen (режим игрока и ведущего) на выборке партий
+      if (g < 5) {
+        const gsPlayer = renderWith(finStore, <GameScreen />);
+        assertCleanText(gsPlayer.container.textContent ?? '', `g${g}/GameScreen-player`);
+        gsPlayer.unmount();
+
+        const narEvents = projectEvents(state, state.log, null, { seeAll: true });
+        const narSnap = makeSnapshot(state, null, 'ended', display, step, true);
+        const narStore = storeWith({ game: narSnap, events: narEvents, memberId: 'host' });
+        const gsNar = renderWith(narStore, <GameScreen />);
+        assertCleanText(gsNar.container.textContent ?? '', `g${g}/GameScreen-narrator`);
+        gsNar.unmount();
+      }
     }
 
     expect(seenRoles.size).toBe(ROLE_IDS.length);

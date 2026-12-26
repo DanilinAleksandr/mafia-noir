@@ -54,7 +54,9 @@ export function NarratorScreen() {
     const parts: string[] = [];
     if (entry.ability === null) parts.push('пропуск');
     else if (entry.ability) parts.push(`${t.abilities[entry.ability.id].label}: ${entry.ability.targets.map(name).join(', ')}`);
-    if (entry.mafiaVote !== undefined) parts.push(`голос мафии: ${entry.mafiaVote ? name(entry.mafiaVote) : 'воздержание'}`);
+    if (entry.mafiaVote !== undefined) {
+      parts.push(`голос мафии: ${entry.mafiaVote ? name(entry.mafiaVote) : 'воздержание'}${entry.mafiaDraft ? ' (черновик)' : ''}`);
+    }
     return parts.length > 0 ? parts.join(' · ') : null;
   };
   const voteText = (id: PlayerId): string | null => {
@@ -71,7 +73,20 @@ export function NarratorScreen() {
         {game.progress ? <Progress done={game.progress.done} total={game.progress.total} label={`${t.stages[game.stage]}: ${game.progress.done} из ${game.progress.total}`} /> : null}
         {backstage.decision ? (
           <div className="rounded-xl border border-gold-400/40 bg-gold-400/10 px-4 py-3 text-sm">
-            Ждём решения: <b>{name(backstage.decision.playerId)}</b> ({backstage.decision.kind === 'hunterShot' ? 'выстрел Охотника' : backstage.decision.kind === 'bomberBlast' ? 'взрыв Подрывника' : 'отмена Судьи'})
+            Ждём решения: <b>{name(backstage.decision.playerId)}</b> (
+            {backstage.decision.kind === 'hunterShot'
+              ? 'выстрел Охотника'
+              : backstage.decision.kind === 'bomberBlast'
+                ? 'взрыв Подрывника'
+                : `отмена Судьи: ${
+                    (
+                      backstage.decision.condemnedList ??
+                      (backstage.decision.condemned ? [backstage.decision.condemned] : [])
+                    )
+                      .map(name)
+                      .join(' и ') || '—'
+                  }`}
+            )
           </div>
         ) : null}
         <Panel>

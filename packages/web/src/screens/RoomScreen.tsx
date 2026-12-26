@@ -2,13 +2,13 @@
  * Экран комнаты: вход (по токену или имени и паролю), состояние соединения, лобби или партия.
  */
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Screen } from '../App';
 import { TopBar } from '../components/TopBar';
 import { Button, Spinner, ToastView } from '../components/ui';
 import { t } from '../i18n';
 import { ApiError, roomInfo } from '../net/api';
-import { readInvitePasswordFromHash } from '../net/config';
+import { clearInvitePasswordHash, peekInvitePasswordFromHash } from '../net/config';
 import { takePendingJoin } from '../net/pending';
 import { forgetSession, sessionFor } from '../net/session';
 import { navigate } from '../router';
@@ -33,20 +33,28 @@ const JOIN_ERRORS = new Set([
 
 export function RoomScreen({ code }: { code: string }) {
   const store = useMemo(() => new RoomStore(code), [code]);
-  const [mode, setMode] = useState<'form' | 'room'>(() => (sessionFor(code) ? 'room' : 'form'));
+  const pendingRef = useRef<{ forCode: string; join: NonNullable<ReturnType<typeof takePendingJoin>> } | null>(null);
+  if (pendingRef.current && pendingRef.current.forCode !== code) pendingRef.current = null;
+  if (!pendingRef.current) {
+    const taken = takePendingJoin(code);
+    if (taken) pendingRef.current = { forCode: code, join: taken };
+  }
+  const [mode, setMode] = useState<'form' | 'room'>(() => (pendingRef.current || sessionFor(code) ? 'room' : 'form'));
   const [formError, setFormError] = useState<string | null>(null);
   const [formErrorCode, setFormErrorCode] = useState<string | null>(null);
   const [lastName, setLastName] = useState('');
-  const [invitePassword] = useState<string | null>(() => readInvitePasswordFromHash());
+  const [invitePassword] = useState<string | null>(() => peekInvitePasswordFromHash());
 
   useEffect(() => {
-    const join = takePendingJoin(code);
+    clearInvitePasswordHash();
     const session = sessionFor(code);
-    if (join) {
-      store.connect({ name: join.name, password: join.password });
-      setMode('room');
-    } else if (session) {
+    if (session) {
+      pendingRef.current = null;
       store.connect({ token: session.token });
+      setMode('room');
+    } else if (pendingRef.current?.forCode === code) {
+      const join = pendingRef.current.join;
+      store.connect({ name: join.name, password: join.password });
       setMode('room');
     }
     return () => store.disconnect();
@@ -77,6 +85,7 @@ export function RoomScreen({ code }: { code: string }) {
       ) : (
         <RoomBody
           onJoinError={(message, errorCode) => {
+            pendingRef.current = null;
             store.disconnect();
             setFormError(message);
             setFormErrorCode(errorCode);

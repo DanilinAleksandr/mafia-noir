@@ -1,9 +1,16 @@
 /**
  * Компонентные тесты ключевых экранов. Состояние партии строит настоящий движок.
  */
+import { StrictMode } from 'react';
+import { applySettingsPatch, defaultRoomSettings } from '@mafia/protocol';
 import { CITY_EVENT_IDS, ROLE_IDS, castVote, createGame, resolveNight, resolveVote, submitNightAction } from '@mafia/engine';
 import { t } from '../i18n';
 import { SettingsSheet, SettingsSummary } from './settings/SettingsSheet';
+import { BUILT_IN_SETS, patchFromSet } from './settings/presets';
+import { Avatar } from '../components/players';
+import { NarratorScreen } from './game/NarratorScreen';
+import { RoomScreen } from './RoomScreen';
+import { setPendingJoin } from '../net/pending';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -791,5 +798,146 @@ describe('Игровой экран и ведущий', () => {
     });
     renderWith(store, <DecisionPanel />);
     expect(screen.getByTestId('decision')).toHaveTextContent('Борис и Гоша');
+  });
+});
+
+describe('Финальный аудит: регрессии StrictMode, Ведьмы, пресетов, суррогатов и ведущего', () => {
+  it('StrictMode: RoomScreen не теряет PendingJoin и подставляет пароль из QR-ссылки #p=', async () => {
+    const origWS = globalThis.WebSocket;
+    const sent: string[] = [];
+    class MockWS {
+      readyState = 1;
+      onopen: (() => void) | null = null;
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onclose: ((e: CloseEvent) => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor() {
+        queueMicrotask(() => this.onopen?.());
+      }
+      send(data: string) {
+        sent.push(data);
+      }
+      close() {
+        this.readyState = 3;
+      }
+    }
+    globalThis.WebSocket = MockWS as unknown as typeof WebSocket;
+    try {
+      setPendingJoin({ code: 'K7MPQ', name: 'Саня', password: 'secret' });
+      const r1 = render(
+        <StrictMode>
+          <RoomScreen code="K7MPQ" />
+        </StrictMode>,
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+      const helloMsgs = sent.filter((s) => s.includes('"hello"'));
+      expect(helloMsgs.length).toBeGreaterThanOrEqual(1);
+      expect(helloMsgs.every((s) => s.includes('"name":"Саня"') && s.includes('"password":"secret"'))).toBe(true);
+      r1.unmount();
+
+      window.history.replaceState(null, '', '/r/ZXCVB#p=1234');
+      forgetSession('ZXCVB');
+      const r2 = render(
+        <StrictMode>
+          <RoomScreen code="ZXCVB" />
+        </StrictMode>,
+      );
+      expect(screen.getByTestId('qr-password-ready')).toBeInTheDocument();
+      expect(window.location.hash).toBe('');
+      r2.unmount();
+    } finally {
+      globalThis.WebSocket = origWS;
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
+  it('Ведьма: после перезагрузки (nightChoice = null) «Изменить» открывает именно отправленное зелье и цель', async () => {
+    const state = newGame(['mafia', 'witch', 'doctor', 'civilian', 'civilian']);
+    const witch = state.players.find((p) => p.role === 'witch')!;
+    const target = state.players.find((p) => p.role === 'mafia')!;
+    const submitted = submitNightAction(state, witch.id, { kind: 'ability', ability: 'potionKill', targets: [target.id] }).state;
+    const store = storeWith({
+      memberId: witch.id,
+      room: room(5, 'm1', { stage: 'game' }),
+      game: snapshot(submitted, witch.id, 'night'),
+      nightChoice: null,
+    });
+    renderWith(store, <NightPanel />);
+    expect(screen.getByTestId('move-done')).toHaveTextContent('Подлить яд');
+    await userEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    expect(screen.getByRole('radio', { name: 'Смертельное зелье' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('option', { name: target.name })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: 'Подлить яд' })).toBeEnabled();
+  });
+
+  it('SettingsSheet: пресет «Классика» снимает выделение при изменении обязательности роли или соло-убийцы', () => {
+    const classic = BUILT_IN_SETS.find((s) => s.name === 'Классика')!;
+    const base = applySettingsPatch(defaultRoomSettings(), patchFromSet(classic));
+    const s1 = storeWith({ memberId: 'm1', room: room(6, 'm1', { settings: base }) });
+    const r1 = renderWith(s1, <SettingsSheet open editable onClose={() => {}} />);
+    expect(screen.getByRole('button', { name: /Классика/ })).toHaveAttribute('aria-pressed', 'true');
+    r1.unmount();
+
+    const changedSolo = applySettingsPatch(base, { composition: { allowSoloKillerWithoutMafia: true } });
+    const s2 = storeWith({ memberId: 'm1', room: room(6, 'm1', { settings: changedSolo }) });
+    const r2 = renderWith(s2, <SettingsSheet open editable onClose={() => {}} />);
+    expect(screen.getByRole('button', { name: /Классика/ })).toHaveAttribute('aria-pressed', 'false');
+    r2.unmount();
+
+    const changedMin = applySettingsPatch(base, {
+      composition: { roles: { ...base.composition.roles, don: {} } },
+    });
+    const s3 = storeWith({ memberId: 'm1', room: room(6, 'm1', { settings: changedMin }) });
+    const r3 = renderWith(s3, <SettingsSheet open editable onClose={() => {}} />);
+    expect(screen.getByRole('button', { name: /Классика/ })).toHaveAttribute('aria-pressed', 'false');
+    r3.unmount();
+  });
+
+  it('Avatar корректно берёт инициалы у имени с эмодзи без битых UTF-16 суррогатов', () => {
+    const { container } = render(<Avatar name="🕵️ Саня" id="m1" />);
+    const txt = container.textContent ?? '';
+    expect(txt).toBe('🕵С');
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(txt)).toBe(false);
+  });
+
+  it('NarratorScreen показывает (черновик) для неподтверждённого голоса мафии и голос призрака', () => {
+    const nightState = newGame(['don', 'mafia', 'civilian', 'civilian', 'civilian']);
+    let ns = submitNightAction(nightState, 'm1', { kind: 'mafiaVote', target: 'm3', confirm: false }).state;
+    ns = submitNightAction(ns, 'm2', { kind: 'mafiaVote', target: 'm3', confirm: true }).state;
+    const nightStore = storeWith({
+      memberId: 'host',
+      room: room(5, 'host', { stage: 'game' }),
+      game: snapshot(ns, null, 'night', {}, true),
+      events: eventsFor(ns, null, true),
+    });
+    const rNight = renderWith(nightStore, <NarratorScreen />);
+    expect(rNight.container.textContent).toContain('(черновик)');
+    rNight.unmount();
+
+    const dayState = newGame(['mafia', 'civilian', 'civilian', 'civilian', 'civilian']);
+    dayState.phase = 'day';
+    dayState.night = null;
+    dayState.players[1]!.alive = false; // m2 — призрак
+    dayState.day = {
+      stage: 'vote',
+      candidates: null,
+      votes: {},
+      silenced: [],
+      protected: [],
+      condemned: null,
+      ghostVote: true,
+      ghostVotes: { m2: 'm1' },
+    };
+    const dayStore = storeWith({
+      memberId: 'host',
+      room: room(5, 'host', { stage: 'game' }),
+      game: snapshot(dayState, null, 'day', {}, true),
+      events: eventsFor(dayState, null, true),
+    });
+    const rDay = renderWith(dayStore, <NarratorScreen />);
+    expect(rDay.container.textContent).toContain('голос: Аня');
+    rDay.unmount();
   });
 });

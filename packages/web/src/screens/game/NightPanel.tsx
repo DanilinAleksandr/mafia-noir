@@ -323,7 +323,8 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
   const view = game!.view;
   const you = view.you!;
   const alive = view.players.filter((p) => p.alive).map((p) => p.id);
-  const option = options.find((o) => o.id === nightChoice) ?? options[0]!;
+  const activeId = nightChoice ?? view.night?.submitted.ability?.id ?? null;
+  const option = options.find((o) => o.id === activeId) ?? options[0]!;
   const [igniteBusy, setIgniteBusy] = useState(false);
 
   // Поджигатель: живые облитые игроки из личных событий

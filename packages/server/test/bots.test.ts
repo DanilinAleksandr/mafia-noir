@@ -557,4 +557,103 @@ describe('Боты учитывают новые события города', (
     expect(st.sync?.kind).toBe('evening');
     await table.closeAll();
   });
+
+  it('бот-Дон подстраивается под жёлтый черновик живого напарника и ждёт его «Принять»', () => {
+    const g = createGame(
+      { rules: { cityEventsChance: 0 } },
+      [
+        { id: 'don', name: 'Дон', role: 'don' },
+        { id: 'hum', name: 'Игрок', role: 'mafia' },
+        { id: 'a', name: 'Аня', role: 'civilian' },
+        { id: 'b', name: 'Борис', role: 'civilian' },
+        { id: 'c', name: 'Вера', role: 'civilian' },
+      ],
+      'bot-draft-consensus',
+    ).state;
+    // Бот-Дон подтверждает цель 'a', затем живой напарник предлагает жёлтый черновик 'b' (confirm: false)
+    let s = submitNightAction(g, 'don', { kind: 'mafiaVote', target: 'a', confirm: true }).state;
+    s = submitNightAction(s, 'hum', { kind: 'mafiaVote', target: 'b', confirm: false }).state;
+    const donMem = newBotMemory();
+    expect(botMove(makeSnap(s, 'don', 'night'), donMem, seededRandom(1))).toEqual({
+      t: 'night',
+      action: { kind: 'mafiaVote', target: 'b', confirm: true },
+    });
+    // После того как бот-Дон подтвердил 'b', он ждёт, пока живой напарник нажмёт «Принять»
+    s = submitNightAction(s, 'don', { kind: 'mafiaVote', target: 'b', confirm: true }).state;
+    expect(botMove(makeSnap(s, 'don', 'night'), donMem, seededRandom(1))).toBeNull();
+  });
+
+  it('бот-Судья при «Двойном приговоре» учитывает обоих приговорённых', () => {
+    const g = createGame(
+      { rules: { cityEventsChance: 0 } },
+      [
+        { id: 'judge', name: 'Судья', role: 'judge' },
+        { id: 'maf', name: 'Мафия', role: 'mafia' },
+        { id: 'clean', name: 'Мирный', role: 'civilian' },
+        { id: 'unk', name: 'Незнакомец', role: 'civilian' },
+        { id: 'p5', name: 'Пятый', role: 'civilian' },
+      ],
+      'bot-judge-double',
+    ).state;
+    g.phase = 'day';
+    g.night = null;
+    g.day = {
+      stage: 'vote',
+      candidates: null,
+      votes: {},
+      silenced: [],
+      protected: [],
+      condemned: 'unk',
+      condemnedList: ['unk', 'clean'],
+      doubleVerdict: true,
+    };
+    g.pending = [{ kind: 'judgeVeto', playerId: 'judge', condemned: 'unk', condemnedList: ['unk', 'clean'] }];
+    const mem = newBotMemory();
+    mem.knownClean.add('clean');
+    expect(botMove(makeSnap(g, 'judge', 'decision'), mem, seededRandom(1))).toEqual({
+      t: 'decision',
+      decision: { kind: 'judgeVeto', veto: true },
+    });
+
+    // Если среди двоих есть известная мафия — вето не ставим
+    g.day.condemned = 'maf';
+    g.day.condemnedList = ['maf', 'clean'];
+    g.pending = [{ kind: 'judgeVeto', playerId: 'judge', condemned: 'maf', condemnedList: ['maf', 'clean'] }];
+    mem.knownMafia.add('maf');
+    expect(botMove(makeSnap(g, 'judge', 'decision'), mem, seededRandom(1))).toEqual({
+      t: 'decision',
+      decision: { kind: 'judgeVeto', veto: false },
+    });
+  });
+
+  it('12-партийный стресс-тест Wiretap с разными сидами, режимами и событиями города', async () => {
+    const displays = ['stealth', 'open', 'cinema'] as const;
+    for (let i = 0; i < 12; i++) {
+      const players = 5 + (i % 8); // 5..12
+      const hostMode: HostMode = i % 3 === 0 ? 'narrator' : 'player';
+      const display = displays[i % 3]!;
+      const table = await Table.create(hostMode === 'narrator' ? players : players - 1, {
+        hostMode,
+        settings: {
+          display,
+          rules: {
+            cityEventsChance: 100,
+            revealRoleOnDeath: i % 2 === 0,
+            revealDeathCause: i % 2 === 1,
+            announceSaves: i % 2 === 0,
+            mistressMode: i % 2 === 0 ? 'red' : 'neutral',
+            votingMode: (['secret', 'revealAfter', 'open'] as const)[i % 3],
+          },
+        },
+      });
+      const tap = new Wiretap(table);
+      await table.start();
+      await tap.verify();
+      const result = await playBots(table, { seed: 500 + i, afterStep: () => tap.verify() });
+      expect(tap.problems, `stress game #${i} (${players}p, ${display}, ${hostMode})`).toEqual([]);
+      expect(result.forced, `stress game #${i} forced steps`).toBe(0);
+      expect(result.state.stage).toBe('finished');
+      await table.closeAll();
+    }
+  }, 60_000);
 });

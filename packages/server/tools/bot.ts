@@ -81,6 +81,29 @@ export function resetBotMemory(memory: BotMemory): void {
   Object.assign(memory, newBotMemory());
 }
 
+/** Глубокая копия памяти бота (для проверочного просчёта хода без мутации). */
+export function cloneBotMemory(memory: BotMemory): BotMemory {
+  const roundVisitors = new Map<number, Map<PlayerId, PlayerId[]>>();
+  for (const [round, hosts] of memory.roundVisitors) {
+    const hostCopy = new Map<PlayerId, PlayerId[]>();
+    for (const [host, guests] of hosts) hostCopy.set(host, [...guests]);
+    roundVisitors.set(round, hostCopy);
+  }
+  return {
+    readyStep: memory.readyStep,
+    chatRound: memory.chatRound,
+    voteStep: memory.voteStep,
+    processedEventId: memory.processedEventId,
+    knownMafia: new Set(memory.knownMafia),
+    knownClean: new Set(memory.knownClean),
+    knownRoles: new Map(memory.knownRoles),
+    checked: new Set(memory.checked),
+    doused: new Set(memory.doused),
+    suspicion: new Map(memory.suspicion),
+    roundVisitors,
+  };
+}
+
 const CHAT_LINES = ['кого берём?', 'берём активного', 'поддержу голос', 'аккуратнее днём', 'тихо, работаем'];
 
 const RED_PRIORITY_ROLES: ReadonlySet<RoleId> = new Set([
@@ -576,13 +599,17 @@ export function botMove(
       const target = scoreMax(random, decision.options, (id) => (view.players.find((p) => p.id === id)?.lover ? -50 : random()));
       return { t: 'decision', decision: { kind: 'bomberBlast', target } };
     }
-    // Судья отменяет казнь, если приговорён проверенный мирный или возлюбленный
-    const condemned = decision.condemned;
-    const isAlly =
-      condemned !== null &&
-      !memory.knownMafia.has(condemned) &&
-      (memory.knownClean.has(condemned) || Boolean(view.players.find((p) => p.id === condemned)?.lover));
-    return { t: 'decision', decision: { kind: 'judgeVeto', veto: isAlly } };
+    // Судья отменяет казнь, если среди приговорённых есть возлюбленный или проверенный мирный (без известной мафии)
+    const targets =
+      decision.condemnedList && decision.condemnedList.length > 0
+        ? decision.condemnedList
+        : decision.condemned
+          ? [decision.condemned]
+          : [];
+    const hasLover = targets.some((id) => Boolean(view.players.find((p) => p.id === id)?.lover));
+    const hasKnownEnemy = targets.some((id) => memory.knownMafia.has(id));
+    const hasKnownClean = targets.some((id) => !memory.knownMafia.has(id) && memory.knownClean.has(id));
+    return { t: 'decision', decision: { kind: 'judgeVeto', veto: hasLover || (hasKnownClean && !hasKnownEnemy) } };
   }
 
   if (game.stage === 'day' && view.day) {
@@ -630,20 +657,43 @@ export function botMove(
       const aliveBlack = view.players
         .filter((p) => p.alive && p.team === 'black')
         .sort((a, b) => a.seat - b.seat);
-      const leader = aliveBlack.find((p) => p.role === 'don') ?? aliveBlack[0];
-      const teamVotes = view.night.teamVotes ?? {};
       const desired = pickMafiaVote(game, memory, random, nightOpts.mafiaVote.candidates);
-      const needInitial = submitted.mafiaVote === undefined || Boolean(submitted.mafiaDraft);
-      // чтобы два бота не спорили бесконечно: к лидеру (Дон или младшее место) подстраиваются остальные
-      const shouldAlign =
-        aliveBlack.length >= 2 &&
-        leader !== undefined &&
-        leader.id !== view.you.id &&
-        teamVotes[leader.id] !== undefined &&
-        submitted.mafiaVote !== teamVotes[leader.id];
-      if (needInitial || shouldAlign) {
-        const target = shouldAlign ? (teamVotes[leader.id] ?? null) : desired;
-        return { t: 'night', action: { kind: 'mafiaVote', target, confirm: true } };
+      if (aliveBlack.length < 2) {
+        if (submitted.mafiaVote === undefined || Boolean(submitted.mafiaDraft)) {
+          return { t: 'night', action: { kind: 'mafiaVote', target: desired, confirm: true } };
+        }
+      } else {
+        const teamVotes = view.night.teamVotes ?? {};
+        const teamConfirmed = new Set(view.night.teamConfirmed ?? []);
+        const isValid = (id: PlayerId | null | undefined): id is PlayerId | null =>
+          id === null || (typeof id === 'string' && nightOpts.mafiaVote!.candidates.includes(id));
+
+        if (teamConfirmed.size > 0) {
+          const confirmedMate = aliveBlack.find((p) => teamConfirmed.has(p.id) && isValid(teamVotes[p.id]));
+          if (confirmedMate) {
+            const confirmedTarget = teamVotes[confirmedMate.id]!;
+            if (submitted.mafiaVote !== confirmedTarget || Boolean(submitted.mafiaDraft)) {
+              return { t: 'night', action: { kind: 'mafiaVote', target: confirmedTarget, confirm: true } };
+            }
+          } else if (submitted.mafiaVote === undefined || Boolean(submitted.mafiaDraft)) {
+            return { t: 'night', action: { kind: 'mafiaVote', target: desired, confirm: true } };
+          }
+        } else {
+          // никто ещё не подтвердил (либо живой напарник предложил жёлтый черновик и сбросил подтверждения)
+          const proposer =
+            aliveBlack.find(
+              (p) =>
+                p.id !== view.you!.id &&
+                isValid(teamVotes[p.id]) &&
+                (submitted.mafiaVote === undefined || teamVotes[p.id] !== submitted.mafiaVote),
+            ) ?? aliveBlack.find((p) => p.id !== view.you!.id && isValid(teamVotes[p.id]));
+          if (proposer && (submitted.mafiaVote === undefined || Boolean(submitted.mafiaDraft))) {
+            return { t: 'night', action: { kind: 'mafiaVote', target: teamVotes[proposer.id]!, confirm: true } };
+          }
+          if (submitted.mafiaVote === undefined || Boolean(submitted.mafiaDraft)) {
+            return { t: 'night', action: { kind: 'mafiaVote', target: desired, confirm: true } };
+          }
+        }
       }
     }
     // «пустой» ход: делать нечего, но ход сделать нужно

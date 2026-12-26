@@ -22,7 +22,7 @@ function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';
   if (parts.length === 1) return Array.from(parts[0] as string)[0]!.toUpperCase();
-  return ((parts[0] as string)[0]! + (parts[1] as string)[0]!).toUpperCase();
+  return (Array.from(parts[0] as string)[0]! + Array.from(parts[1] as string)[0]!).toUpperCase();
 }
 
 function toneOf(key: string): string {

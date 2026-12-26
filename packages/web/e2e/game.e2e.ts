@@ -13,17 +13,34 @@ test('полная партия: пять телефонов от создани
 
   const code = await createRoom(host.page, host.name, 'тайна');
   expect(code).toMatch(/^[A-Z2-9]{5}$/);
-  for (const guest of guests) await joinByLink(guest.page, code, guest.name, 'тайна');
+
+  // 1-й гость входит через форму «Войти по коду» (/join) под StrictMode
+  await guests[0]!.page.goto('/join');
+  await guests[0]!.page.getByLabel('Код комнаты').fill(code);
+  await guests[0]!.page.getByLabel('Ваше имя').fill(guests[0]!.name);
+  await guests[0]!.page.getByLabel('Пароль комнаты').fill('тайна');
+  await guests[0]!.page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await expect(guests[0]!.page.getByTestId('room-code')).toHaveText(code);
+
+  // 2-й гость входит по QR-ссылке с #p=... (пароль подставлен, вводится только имя)
+  await guests[1]!.page.goto(`/r/${code}#p=${encodeURIComponent('тайна')}`);
+  await expect(guests[1]!.page.getByTestId('qr-password-ready')).toBeVisible();
+  await guests[1]!.page.getByLabel('Ваше имя').fill(guests[1]!.name);
+  await guests[1]!.page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await expect(guests[1]!.page.getByTestId('room-code')).toHaveText(code);
+
+  // остальные заходят по обычной ссылке
+  for (const guest of guests.slice(2)) await joinByLink(guest.page, code, guest.name, 'тайна');
 
   // все видят всех в лобби, в сети
   await expect(host.page.getByTestId('member')).toHaveCount(5);
   await expect(guests[0]!.page.getByText('Ждём, когда хост начнёт игру…')).toBeVisible();
 
-  // хост включает «Кино» и таймер ночи — настройки видят все
+  // хост включает «Открытый состав» — настройки видят все
   await host.page.getByRole('button', { name: 'Настройки игры' }).click();
-  await host.page.getByRole('radio', { name: /Кино/ }).click();
+  await host.page.getByRole('radio', { name: /^Открытый состав/ }).click();
   await host.page.getByRole('button', { name: 'Готово' }).click();
-  await expect(guests[1]!.page.getByTestId('settings-summary')).toContainText('Кино');
+  await expect(guests[1]!.page.getByTestId('settings-summary')).toContainText('Открытый состав');
 
   await host.page.getByRole('button', { name: 'Начать игру' }).click();
   // каждому — его карточка роли

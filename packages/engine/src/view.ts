@@ -256,7 +256,10 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
     backstage: options?.seeAll
       ? {
           nightMoves: !ended && state.phase === 'night' && state.night ? JSON.parse(JSON.stringify(state.night.actions)) : {},
-          votes: !ended && state.phase === 'day' && state.day ? { ...state.day.votes } : {},
+          votes:
+            !ended && state.phase === 'day' && state.day
+              ? { ...(state.day.ghostVote ? state.day.ghostVotes : {}), ...state.day.votes }
+              : {},
           decision: head,
           lovers: state.lovers.map((pair) => [pair[0], pair[1]]),
         }

@@ -17,7 +17,8 @@ export interface Player {
 
 /** Отдельный контекст браузера — отдельный «телефон» со своим хранилищем. */
 export async function newPlayer(browser: Browser, name: string): Promise<Player> {
-  const context = await browser.newContext({ ...devices['Pixel 7'], locale: 'ru-RU', baseURL: 'http://127.0.0.1:5173' });
+  const baseURL = process.env.PW_BASE_URL ?? 'http://127.0.0.1:5173';
+  const context = await browser.newContext({ ...devices['Pixel 7'], locale: 'ru-RU', baseURL });
   const page = await context.newPage();
   page.on('pageerror', (error) => {
     throw new Error(`Ошибка на странице ${name}: ${error.message}`);
@@ -160,10 +161,85 @@ async function playStepInner(page: Page, options: { host?: boolean } = {}): Prom
     return 'idle';
   }
 
-  if (stage === 'night' || stage === 'day') {
+  if (stage === 'night') {
+    const passive = page.getByTestId('night-passive');
+    if (await passive.isVisible().catch(() => false)) {
+      const btn = passive.getByRole('button').first();
+      if (await btn.isVisible().catch(() => false)) {
+        await btn.click({ timeout: 3000 }).catch(() => undefined);
+        return 'acted';
+      }
+    }
+    const mafiaVote = page.getByTestId('night-mafia-vote');
+    if (await mafiaVote.isVisible().catch(() => false)) {
+      const accept = mafiaVote.getByTestId('mafia-accept');
+      if ((await accept.count()) > 0) {
+        if (!(await accept.isDisabled().catch(() => true))) {
+          await accept.click({ timeout: 3000 }).catch(() => undefined);
+          return 'acted';
+        }
+        // командный режим: все боты-вкладки выбирают первую доступную цель -> зелёный -> Принять
+        const yellow = mafiaVote.locator('[role="option"][data-tone="yellow"]');
+        const green = mafiaVote.locator('[role="option"][data-tone="green"]');
+        if ((await green.count()) === 0) {
+          const target = (await yellow.count()) > 0 ? yellow.first() : mafiaVote.locator('[role="option"]:not([aria-disabled="true"])').first();
+          if ((await target.count()) > 0) {
+            await target.click({ timeout: 3000 }).catch(() => undefined);
+            return 'acted';
+          }
+          const skipBtn = mafiaVote.getByRole('button', { name: /Предложить: не убивать|Не убивать/ }).first();
+          if (await skipBtn.isVisible().catch(() => false)) {
+            await skipBtn.click({ timeout: 3000 }).catch(() => undefined);
+            return 'acted';
+          }
+        }
+      } else if (!(await mafiaVote.getByTestId('mafia-accepted').isVisible().catch(() => false))) {
+        // соло-мафия
+        const opts = mafiaVote.locator('[role="option"]:not([aria-disabled="true"])');
+        if ((await opts.count()) > 0) {
+          await opts.first().click({ timeout: 3000 }).catch(() => undefined);
+          const killBtn = mafiaVote.getByRole('button', { name: 'Убрать цель' });
+          if (await killBtn.isVisible().catch(() => false)) {
+            await killBtn.click({ timeout: 3000 }).catch(() => undefined);
+            return 'acted';
+          }
+        }
+        const noKill = mafiaVote.getByRole('button', { name: 'Не убивать этой ночью' });
+        if (await noKill.isVisible().catch(() => false)) {
+          await noKill.click({ timeout: 3000 }).catch(() => undefined);
+          return 'acted';
+        }
+      }
+    }
+    const abilityPanel = page.locator('[data-testid="side-ability"], [data-testid="night-move"]').first();
+    if (await abilityPanel.isVisible().catch(() => false)) {
+      const options = abilityPanel.locator('[role="option"]:not([aria-disabled="true"])');
+      const count = await options.count();
+      const actionButtons = abilityPanel.locator('.mt-4 button');
+      const main = actionButtons.first();
+      if (count > 0 && (await actionButtons.count()) > 0) {
+        const first = Math.floor(Math.random() * count);
+        await options.nth(first).click({ timeout: 3000 }).catch(() => undefined);
+        if (await main.isDisabled({ timeout: 1000 }).catch(() => false)) {
+          await options.nth((first + 1) % count).click({ timeout: 3000 }).catch(() => undefined);
+        }
+        if (!(await main.isDisabled({ timeout: 1000 }).catch(() => true))) {
+          await main.click({ timeout: 3000 }).catch(() => undefined);
+          return 'acted';
+        }
+      }
+      const skip = abilityPanel.getByRole('button', { name: /Пропустить/ }).first();
+      if (await skip.isVisible().catch(() => false)) {
+        await skip.click({ timeout: 3000 }).catch(() => undefined);
+        return 'acted';
+      }
+    }
+    return 'idle';
+  }
+  if (stage === 'day') {
     const panel = page.locator('section.panel').filter({ has: page.getByRole('listbox') }).first();
     if (await panel.isVisible().catch(() => false)) {
-      const ok = await playPicker(panel, /Сделать ход|Проголосовать/);
+      const ok = await playPicker(panel, /Проголосовать|Выдать щит/);
       if (process.env.E2E_DEBUG) console.log('step', stage, ok);
       return ok ? 'acted' : 'idle';
     }
@@ -172,7 +248,7 @@ async function playStepInner(page: Page, options: { host?: boolean } = {}): Prom
   if (stage === 'decision') {
     const decision = page.getByTestId('decision');
     if (!(await decision.isVisible().catch(() => false))) return 'idle';
-    const judge = decision.getByRole('button', { name: 'Пусть свершится' });
+    const judge = decision.getByRole('button', { name: /Оставить приговор|Пусть свершится/ });
     if (await judge.count()) {
       await judge.click();
       return 'acted';
