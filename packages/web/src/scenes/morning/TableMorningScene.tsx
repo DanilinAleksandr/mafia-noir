@@ -45,14 +45,28 @@ export default function TableMorningScene({ presentation, view, name, display, q
   );
   const hasPublicSave = useMemo(() => report.public.some((b) => b.kind === 'saved'), [report.public]);
   const iDiedTonight = me !== null && deaths.some((d) => d.player === me);
-  const privateLines = useMemo(
-    () =>
-      report.private
-        .filter((b) => b.kind !== 'myAction')
-        .map((b) => describeBeat(b, name))
-        .filter((line): line is NonNullable<typeof line> => line !== null),
-    [report.private, name],
-  );
+  const privateLines = useMemo(() => {
+    const hasBlockedMe = report.private.some((p) => p.kind === 'blockedMe');
+    const hasLovers = report.private.some((p) => p.kind === 'lovers');
+    const hasCoveredMe = me !== null && report.private.some((p) => p.kind === 'covered' && p.target === me);
+    const hasSilencedMe = me !== null && silenced.some((s) => s.player === me);
+    const seen = new Set<string>();
+    const out: NonNullable<ReturnType<typeof describeBeat>>[] = [];
+    for (const b of report.private) {
+      if (b.kind === 'myAction') continue;
+      if (b.kind === 'scene') {
+        if (b.scene.ability === 'block' && hasBlockedMe) continue;
+        if (b.scene.ability === 'link' && hasLovers) continue;
+        if (b.scene.ability === 'cover' && hasCoveredMe) continue;
+        if (b.scene.ability === 'silence' && hasSilencedMe) continue;
+      }
+      const line = describeBeat(b, name);
+      if (!line || seen.has(line.text)) continue;
+      seen.add(line.text);
+      out.push(line);
+    }
+    return out;
+  }, [report.private, silenced, me, name]);
 
   useSceneTimeline(
     root,
