@@ -95,18 +95,17 @@ async function playPickerUnsafe(scope: ReturnType<Page['locator']>, mainButton: 
 export type StepResult = 'acted' | 'idle' | 'final';
 
 /**
- * Сцена «Колода»: тапы ведут её дальше (к колоде, взять карту, к концу), потом «Спрятать».
+ * Сцена «Колода»: первый тап берёт карту со стола, затем ждём окончания анимации до кнопки «Я ознакомился с ролью».
  * Возвращает название роли (из открытой карты).
  */
 export async function takeRole(page: Page): Promise<string> {
   const scene = page.locator('[data-scene="deck"]');
   await expect(scene).toBeVisible();
   const ok = page.getByTestId('role-ok');
-  for (let i = 0; i < 8 && !(await ok.isVisible()); i++) {
+  if (!(await ok.isVisible())) {
     await scene.click({ position: { x: 30, y: 120 } });
-    await page.waitForTimeout(250);
   }
-  await expect(ok).toBeVisible();
+  await expect(ok).toBeVisible({ timeout: 12_000 });
   return (await page.getByTestId('revealed-role').getAttribute('aria-label')) ?? '';
 }
 

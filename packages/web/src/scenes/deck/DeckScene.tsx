@@ -84,6 +84,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
   const [putdownReady, setPutdownReady] = useState(false);
   const [showEmptyTable, setShowEmptyTable] = useState(false);
   const [holoUnlocked, setHoloUnlocked] = useState(false);
+  const [promptHidden, setPromptHidden] = useState(false);
   const reduced = quality === 'reduced';
   const teammates = useMemo(
     () => (you?.team === 'black' ? view.players.filter((p) => p.team === 'black' && p.id !== you.id) : []),
@@ -381,20 +382,25 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
     return {
       skip: () => {
         if (hiding.current) return;
-        const time = tl.time();
-        const started = taken.current || time > T.wait + 0.01;
-        if (time < T.wait - 0.001) tl.seek(T.wait);
-        else if (!started) {
-          taken.current = true;
-          tl.play(T.wait + 0.001);
-        } else if (time < T.shown) {
-          setShowEmptyTable(true);
-          stopPickupVideo();
-          tl.progress(1);
-          setHoloUnlocked(true);
-        }
+        taken.current = true;
+        setPromptHidden(true);
+        setShowEmptyTable(true);
+        stopPickupVideo();
+        tl.progress(1);
+        setHoloUnlocked(true);
       },
     };
+  }, []);
+
+  const takeCard = useCallback(() => {
+    if (taken.current || hiding.current) return;
+    taken.current = true;
+    setPromptHidden(true);
+    const tl = timelineRef.current;
+    if (tl) {
+      if (tl.time() < T.wait) tl.seek(T.wait);
+      tl.play(T.wait + 0.001);
+    }
   }, []);
 
   useLayoutEffect(() => {
@@ -434,7 +440,13 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
 
   if (!you) return null;
   return (
-    <div ref={root} data-testid="role-reveal" data-scene="deck" className="fixed inset-0 z-30 h-dvh overflow-hidden select-none">
+    <div
+      ref={root}
+      data-testid="role-reveal"
+      data-scene="deck"
+      onPointerDown={takeCard}
+      className="fixed inset-0 z-30 h-dvh overflow-hidden select-none"
+    >
       {!backdropOwned ? <TableBackdrop lit transition={false} /> : null}
 
       {/* Пустой стол без карты — скрывает лежащую на фоне карту при просмотре и обратном перевороте */}
@@ -509,10 +521,24 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
           <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>
           <span className="h-px flex-1 bg-gradient-to-l from-transparent to-gold-400/50" aria-hidden />
         </p>
-        <p className="dk-subtitle mt-16 font-display text-xl text-paper/90 italic">Ваша карта на столе</p>
+        <p
+          data-hidden={promptHidden ? 'true' : 'false'}
+          className={`dk-subtitle mt-16 font-display text-xl text-paper/90 italic transition-opacity duration-150 ${
+            promptHidden ? 'pointer-events-none opacity-0' : ''
+          }`}
+        >
+          Ваша карта на столе
+        </p>
       </header>
 
-      <p className="dk-prompt pointer-events-none fixed inset-x-0 text-center" style={{ top: promptTop }}>
+      <p
+        data-testid="deck-prompt"
+        data-hidden={promptHidden ? 'true' : 'false'}
+        className={`dk-prompt pointer-events-none fixed inset-x-0 text-center transition-opacity duration-150 ${
+          promptHidden ? 'opacity-0' : ''
+        }`}
+        style={{ top: promptTop }}
+      >
         <span className="inline-flex animate-pulse items-center gap-2 rounded-full border border-gold-400/40 bg-black/75 px-4 py-1.5 text-sm font-medium text-gold-100 backdrop-blur-sm">
           Возьмите вашу карту
         </span>

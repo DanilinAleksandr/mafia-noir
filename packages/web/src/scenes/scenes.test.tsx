@@ -11,6 +11,7 @@ import { GameScreen } from '../screens/game/GameScreen';
 import { getPrefs } from '../settings/prefs';
 import { newGame, renderWith, room, snapshot, storeWith } from '../test/fixtures';
 import { sceneClock } from './clock';
+import { SceneStage } from './SceneStage';
 import DeckScene from './deck/DeckScene';
 import { type Burst, drawBursts } from './fx/particles';
 
@@ -113,14 +114,25 @@ describe('Сцена «Колода»', () => {
     };
   };
 
-  it('тапы: к колоде → взять карту → к концу; мафия видит напарника; «Спрятать» завершает сцену', async () => {
+  it('первый тап берёт карту и сразу скрывает подсказку; повторные тапы НЕ пропускают анимацию', async () => {
     const onComplete = vi.fn();
     render(<DeckScene {...props('mafia')} onComplete={onComplete} />);
+    const deck = screen.getByTestId('role-reveal');
+    const prompt = screen.getByTestId('deck-prompt');
     const tl = sceneClock.current!.timeline;
-    act(() => sceneClock.skip());
-    expect(tl.time()).toBeCloseTo(1.0, 1);
-    act(() => sceneClock.skip());
+
+    expect(prompt).toHaveAttribute('data-hidden', 'false');
+    fireEvent.pointerDown(deck);
+    expect(prompt).toHaveAttribute('data-hidden', 'true');
+    expect(prompt.className).toContain('opacity-0');
     expect(tl.paused()).toBe(false);
+
+    // повторные тапы по экрану не перематывают таймлайн к концу
+    fireEvent.pointerDown(deck);
+    fireEvent.pointerDown(deck);
+    expect(tl.progress()).toBeLessThan(1);
+
+    // программный пропуск (например, из PresenterHost или витрины) продолжает работать
     act(() => sceneClock.skip());
     expect(tl.progress()).toBe(1);
     expect(screen.getByTestId('revealed-role')).toHaveAttribute('aria-label', 'Мафия');
@@ -128,6 +140,18 @@ describe('Сцена «Колода»', () => {
     expect(screen.getByText('Борис')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('role-ok'));
     await waitFor(() => expect(onComplete).toHaveBeenCalled(), { timeout: 4000 });
+  });
+
+  it('SceneStage не пропускает сцену при тапе по экрану', () => {
+    const spy = vi.spyOn(sceneClock, 'skip');
+    render(
+      <SceneStage hostSkip={null}>
+        <div data-testid="stage-child">Сцена</div>
+      </SceneStage>,
+    );
+    fireEvent.pointerDown(screen.getByTestId('stage-child'));
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 
   it('у мирного напарников нет', () => {
