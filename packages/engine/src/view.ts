@@ -171,6 +171,8 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
     night = {
       options,
       submitted: JSON.parse(JSON.stringify(submitted)),
+      // Примечание: `ready` здесь отражает `entryComplete` (для пассивных ролей true сразу);
+      // серверное `nightMoveDone` дополнительно требует явный `{ kind: 'pass' }`.
       ready: options ? entryComplete(options, submitted) : true,
       teamVotes,
       teamConfirmed,
@@ -218,7 +220,12 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
   const head = currentDecision(state);
   const decision =
     head && viewer && head.playerId === viewer.id
-      ? { kind: head.kind, options: head.options, condemned: head.condemned }
+      ? {
+          kind: head.kind,
+          options: head.options,
+          condemned: head.condemned,
+          ...(head.condemnedList ? { condemnedList: head.condemnedList } : {}),
+        }
       : null;
 
   return {

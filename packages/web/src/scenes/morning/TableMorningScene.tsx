@@ -43,6 +43,7 @@ export default function TableMorningScene({ presentation, view, name, display, q
     () => report.public.filter((b): b is Extract<Beat, { kind: 'addressesSwapped' }> => b.kind === 'addressesSwapped'),
     [report.public],
   );
+  const hasPublicSave = useMemo(() => report.public.some((b) => b.kind === 'saved'), [report.public]);
   const iDiedTonight = me !== null && deaths.some((d) => d.player === me);
   const privateLines = useMemo(
     () =>
@@ -144,6 +145,15 @@ export default function TableMorningScene({ presentation, view, name, display, q
               <p className="mt-1.5 font-display text-xl text-paper">{t.game.morning.nobodyDied}</p>
             </div>
           )}
+
+          {hasPublicSave ? (
+            <div
+              className="rounded-xl border border-ok/35 bg-gradient-to-b from-ok/12 to-black/72 px-4 py-3 text-center text-sm font-medium text-[#8fd6b4] backdrop-blur-sm"
+              data-testid="public-save-banner"
+            >
+              {t.game.morning.someoneSaved}
+            </div>
+          ) : null}
 
           {silenced.length > 0 ? (
             <div className="flex flex-wrap justify-center gap-2">

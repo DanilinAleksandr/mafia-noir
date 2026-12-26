@@ -274,22 +274,20 @@ export function allowedToKnow(state: GameState, viewerId: PlayerId | null): Set<
     if (viewer && p.id === viewer.id) known.add(p.id);
     if (viewer && viewer.team === 'black' && p.team === 'black') known.add(p.id);
   }
-  if (viewer) {
-    for (const e of state.log) {
-      if (e.type === 'roleRevealed' && e.visibility.all) {
-        for (const t of e.targets) known.add(t);
-        continue;
-      }
-      if (e.type === 'cityEvent' && e.data.eventId === 'morgueRumors') {
-        for (const t of e.targets) known.add(t);
-        continue;
-      }
-      if (e.type !== 'roleLearned') continue;
-      const actor = state.players.find((p) => p.id === e.actors[0]);
-      const own = e.actors.includes(viewer.id);
-      const fromTeam = actor?.role === 'consigliere' && viewer.team === 'black';
-      if (own || fromTeam) for (const t of e.targets) known.add(t);
+  for (const e of state.log) {
+    if (e.type === 'roleRevealed' && e.visibility.all) {
+      for (const t of e.targets) known.add(t);
+      continue;
     }
+    if (e.type === 'cityEvent' && e.data.eventId === 'morgueRumors') {
+      for (const t of e.targets) known.add(t);
+      continue;
+    }
+    if (!viewer || e.type !== 'roleLearned') continue;
+    const actor = state.players.find((p) => p.id === e.actors[0]);
+    const own = e.actors.includes(viewer.id);
+    const fromTeam = actor?.role === 'consigliere' && viewer.team === 'black';
+    if (own || fromTeam) for (const t of e.targets) known.add(t);
   }
   return known;
 }

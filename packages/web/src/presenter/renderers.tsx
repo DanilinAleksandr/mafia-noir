@@ -17,6 +17,7 @@ import { TONE_CLASS } from '../components/Journal';
 import { roleName, t } from '../i18n';
 import { type NameOf, describeBeat, describeCityEvent } from '../lib/describe';
 import { MOTION } from '../theme/tokens';
+import { usePrefs } from '../settings/prefs';
 import type { Beat } from './digest';
 import type { Presentation, PresentationKind } from './presenter';
 
@@ -426,24 +427,40 @@ function VerdictScene({ presentation, view, name, live, onDone }: RendererProps<
 
 function FinaleScene({ presentation, onDone }: RendererProps<Extract<Presentation, { kind: 'finale' }>>) {
   const outcome = t.outcomes[presentation.result.outcome];
+  const reduced = usePrefs().reduceMotion;
   return (
     <SceneFrame phase="ended">
       <div className="flex flex-1 flex-col items-center justify-center text-center" data-testid="finale">
-        <motion.p initial={{ opacity: 0, letterSpacing: '0.1em' }} animate={{ opacity: 1, letterSpacing: '0.4em' }} transition={{ duration: 1.2 }} className="text-xs font-bold text-muted uppercase">
+        <motion.p
+          initial={reduced ? { opacity: 1, letterSpacing: '0.4em' } : { opacity: 0, letterSpacing: '0.1em' }}
+          animate={{ opacity: 1, letterSpacing: '0.4em' }}
+          transition={reduced ? { duration: 0.15, delay: 0 } : { duration: 1.2 }}
+          className="text-xs font-bold text-muted uppercase"
+        >
           {t.stages.ended}
         </motion.p>
         <motion.h2
-          initial={{ opacity: 0, scale: 0.85 }}
+          initial={reduced ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.85 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 0.3, duration: 0.9, ease: MOTION.flip.ease }}
+          transition={reduced ? { duration: 0.15, delay: 0 } : { delay: 0.3, duration: 0.9, ease: MOTION.flip.ease }}
           className="gold-text mt-3 font-display text-[52px] leading-[1.05] font-bold"
         >
           {outcome.title}
         </motion.h2>
-        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1 }} className="mt-3 font-display text-lg text-paper/80 italic">
+        <motion.p
+          initial={reduced ? { opacity: 1 } : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={reduced ? { duration: 0.15, delay: 0 } : { delay: 1 }}
+          className="mt-3 font-display text-lg text-paper/80 italic"
+        >
           {outcome.subtitle}
         </motion.p>
-        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.3 }} className="mt-2 max-w-xs text-sm text-muted">
+        <motion.p
+          initial={reduced ? { opacity: 1 } : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={reduced ? { duration: 0.15, delay: 0 } : { delay: 1.3 }}
+          className="mt-2 max-w-xs text-sm text-muted"
+        >
           {t.winReasons[presentation.result.reason]}
         </motion.p>
       </div>

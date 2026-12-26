@@ -21,6 +21,7 @@ import { Home } from './Home';
 import { JoinForm } from './JoinRoom';
 import { Lobby } from './Lobby';
 import { renderers } from '../presenter/renderers';
+import TableMorningScene from '../scenes/morning/TableMorningScene';
 import { inviteUrl, readInvitePasswordFromHash } from '../net/config';
 import { describeEvent } from '../lib/describe';
 import { forgetSession, rememberRoomPassword } from '../net/session';
@@ -704,5 +705,91 @@ describe('Игровой экран и ведущий', () => {
     expect(screen.getByText('Чиркнуть спичкой')).toBeInTheDocument();
     expect(screen.getByText('Поджечь всех')).toBeInTheDocument();
     expect(screen.queryByText(`Поджечь всех: ${arsonist.name}`)).toBeNull();
+  });
+
+  it('TableMorningScene отображает публичное объявление о спасении один раз', () => {
+    const state = newGame(['mafia', 'doctor', 'civilian', 'civilian', 'civilian']);
+    const snap = snapshot(state, 'm3', 'morning');
+    render(
+      <TableMorningScene
+        presentation={{
+          id: 1,
+          kind: 'nightReport',
+          round: 1,
+          step: snap.step,
+          report: {
+            public: [
+              { kind: 'quietNight' },
+              { kind: 'saved', target: null, by: null, mine: false },
+              { kind: 'saved', target: null, by: null, mine: false },
+            ],
+            private: [],
+          },
+        }}
+        view={snap.view}
+        name={(id) => id}
+        display="stealth"
+        prefs={{
+          sound: false,
+          vibration: false,
+          reduceMotion: true,
+          softEffects: false,
+          pickupAnim: false,
+          putdownAnim: false,
+          quickPeek: true,
+          videoDuration: 2,
+        }}
+        quality="reduced"
+        live
+        onComplete={() => {}}
+      />,
+    );
+    expect(screen.getAllByTestId('public-save-banner')).toHaveLength(1);
+    expect(screen.getByText('Кого-то этой ночью спасли.')).toBeInTheDocument();
+  });
+
+  it('Ведьма: после «Изменить» переключение вкладки не схлопывает форму обратно', async () => {
+    const state = newGame(['mafia', 'witch', 'doctor', 'civilian', 'civilian']);
+    const witch = state.players.find((p) => p.role === 'witch')!;
+    const target = state.players.find((p) => p.role === 'civilian')!;
+    const submitted = submitNightAction(state, witch.id, { kind: 'ability', ability: 'potionHeal', targets: [target.id] }).state;
+    const store = storeWith({
+      memberId: witch.id,
+      room: room(5, 'm1', { stage: 'game' }),
+      game: snapshot(submitted, witch.id, 'night'),
+      nightChoice: 'potionHeal',
+    });
+    renderWith(store, <NightPanel />);
+    expect(screen.getByTestId('move-done')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    expect(screen.getByTestId('night-move')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: 'Смертельное зелье' }));
+    expect(screen.getByTestId('night-move')).toBeInTheDocument();
+    expect(screen.queryByTestId('move-done')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Подлить яд' })).toBeDisabled();
+  });
+
+  it('Судья при «Двойном приговоре» видит обоих приговорённых', () => {
+    const state = newGame(['judge', 'mafia', 'don', 'civilian', 'civilian', 'civilian']);
+    state.phase = 'day';
+    state.night = null;
+    state.day = {
+      stage: 'vote',
+      candidates: null,
+      votes: {},
+      silenced: [],
+      protected: [],
+      condemned: 'm2',
+      condemnedList: ['m2', 'm4'],
+      doubleVerdict: true,
+    };
+    state.pending = [{ kind: 'judgeVeto', playerId: 'm1', condemned: 'm2', condemnedList: ['m2', 'm4'] }];
+    const store = storeWith({
+      memberId: 'm1',
+      room: room(6, 'm1', { stage: 'game' }),
+      game: snapshot(state, 'm1', 'decision'),
+    });
+    renderWith(store, <DecisionPanel />);
+    expect(screen.getByTestId('decision')).toHaveTextContent('Борис и Гоша');
   });
 });

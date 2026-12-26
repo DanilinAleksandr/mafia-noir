@@ -44,6 +44,30 @@ const STEALTH_HIDDEN = ['check', 'investigate', 'scout', 'compare', 'stay', 'swa
 /** В «Скрытном» режиме защитные визиты без реального спасения скрываются. */
 const STEALTH_SAVE_ONLY = ['heal', 'potionHeal', 'guard', 'bless', 'cover'];
 
+const NO_REDIRECT = ['link', 'block', 'swap', 'ignite'];
+
+function redirectForRound(log: readonly GameEvent[], round: number): (id: PlayerId) => PlayerId {
+  const swapMap = new Map<PlayerId, PlayerId>();
+  const citySwapMap = new Map<PlayerId, PlayerId>();
+  for (const e of log) {
+    if (e.round !== round || e.phase !== 'night') continue;
+    if (e.type === 'swapped' && e.targets.length >= 2) {
+      const [a, b] = e.targets as [PlayerId, PlayerId];
+      swapMap.set(a, b);
+      swapMap.set(b, a);
+    } else if (e.type === 'addressesSwapped' && e.targets.length >= 2) {
+      const [a, b] = e.targets as [PlayerId, PlayerId];
+      citySwapMap.set(a, b);
+      citySwapMap.set(b, a);
+    }
+  }
+  if (swapMap.size === 0 && citySwapMap.size === 0) return (id) => id;
+  return (id) => {
+    const afterMagician = swapMap.get(id) ?? id;
+    return citySwapMap.get(afterMagician) ?? afterMagician;
+  };
+}
+
 export function expectedScenes(
   game: GameState,
   events: readonly GameEvent[],
@@ -55,9 +79,13 @@ export function expectedScenes(
     if (event.type !== 'abilityUsed') continue;
     const ability = event.data.ability;
     const actor = game.players.find((p) => p.id === event.actors[0]);
-    if (!actor || actor.id === playerId || !event.targets.includes(playerId)) continue;
+    if (!actor || actor.id === playerId) continue;
     if (!findAbility(actor.role, ability)) continue;
     if (ATTACKS.includes(ability) || NOT_VISITS.includes(ability)) continue;
+    const effectiveTargets = NO_REDIRECT.includes(ability)
+      ? event.targets
+      : event.targets.map(redirectForRound(game.log, event.round));
+    if (!effectiveTargets.includes(playerId)) continue;
     if (display === 'stealth' && STEALTH_HIDDEN.includes(ability)) continue;
     const saved = game.log.some(
       (e) =>

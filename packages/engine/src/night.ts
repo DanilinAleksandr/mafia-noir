@@ -30,6 +30,7 @@ import {
 } from './state';
 import type {
   AbilityDef,
+  AbilityId,
   AbilityOption,
   DeathCause,
   GameState,
@@ -41,6 +42,9 @@ import type {
   SaveKind,
   StepResult,
 } from './types';
+
+/** Способности, которые в «Ночь перемирия» не тратятся и не применяются (сохраняя заряды и бензин). */
+const TRUCE_INERT_ABILITIES = new Set<AbilityId>(['kill', 'snipe', 'potionKill', 'potionHeal', 'ignite']);
 
 function nightOpen(state: GameState): boolean {
   return state.phase === 'night' && state.night !== null && state.transition === null && state.pending.length === 0;
@@ -321,10 +325,10 @@ export function resolveNight(state: GameState): StepResult {
   // ── 2. блокировки (все Любовницы действуют одновременно; в Полнолуние не действуют) ──
   const blocked = new Set<PlayerId>();
   for (const act of ofStep(acts, 'block')) {
+    if (night.fullMoon) continue;
     const target = act.targets[0] as PlayerId;
     markUse(act);
     addVisits(act);
-    if (night.fullMoon) continue;
     blocked.add(target);
     emit(ctx, 'blocked', {
       actors: [act.actor.id],
@@ -373,7 +377,12 @@ export function resolveNight(state: GameState): StepResult {
     return citySwapMap.get(afterMagician) ?? afterMagician;
   };
 
-  const live = liveAll.filter((a) => a.def.step !== 'swap');
+  const live = liveAll.filter((a) => {
+    if (a.def.step === 'swap') return false;
+    if (night.fullMoon && a.def.id === 'cover') return false;
+    if (night.truceNight && TRUCE_INERT_ABILITIES.has(a.def.id)) return false;
+    return true;
+  });
   for (const act of live) {
     const originalTargets = [...act.targets];
     if (act.def.id !== 'ignite') act.targets = act.targets.map(redirect);
@@ -385,6 +394,7 @@ export function resolveNight(state: GameState): StepResult {
   const healed = new Map<PlayerId, { by: SaveKind; actor: PlayerId }>();
   const guards = new Map<PlayerId, PlayerId[]>();
   const blessed: PlayerId[] = [];
+  const blessedBy: Record<PlayerId, PlayerId[]> = {};
   for (const act of ofStep(live, 'protect')) {
     const target = act.targets[0] as PlayerId;
     if (act.def.id === 'heal') {
@@ -393,9 +403,11 @@ export function resolveNight(state: GameState): StepResult {
       // лечение Доктора имеет приоритет в отчёте, зелье всё равно потрачено
       if (!healed.has(target)) healed.set(target, { by: 'potion', actor: act.actor.id });
     } else if (act.def.id === 'guard') {
-      guards.set(target, [...(guards.get(target) ?? []), act.actor.id]);
+      // после подмены целей Телохранитель не может охранять сам себя
+      if (target !== act.actor.id) guards.set(target, [...(guards.get(target) ?? []), act.actor.id]);
     } else if (act.def.id === 'bless') {
       blessed.push(target);
+      blessedBy[target] = [...(blessedBy[target] ?? []), act.actor.id];
       emit(ctx, 'blessed', {
         actors: [act.actor.id],
         targets: [target],
@@ -452,38 +464,42 @@ export function resolveNight(state: GameState): StepResult {
     });
   }
 
-  // созревший отложенный яд Отравителя (действует на следующую ночь, если цель жива)
-  const poisonedQueue = s.poisoned ?? [];
-  const duePoisons = poisonedQueue.filter((entry) => entry.round < s.round);
-  s.poisoned = poisonedQueue.filter((entry) => entry.round >= s.round);
-  for (const entry of duePoisons) {
-    if (findPlayer(s, entry.target)?.alive) {
-      attacks.push({ attacker: entry.by, target: entry.target, cause: 'delayedPoison', bypassGuard: true });
+  // созревший отложенный яд Отравителя (действует на следующую ночь, если цель жива; в Ночь перемирия ждёт)
+  if (!night.truceNight) {
+    const poisonedQueue = s.poisoned ?? [];
+    const duePoisons = poisonedQueue.filter((entry) => entry.round < s.round);
+    s.poisoned = poisonedQueue.filter((entry) => entry.round >= s.round);
+    for (const entry of duePoisons) {
+      if (findPlayer(s, entry.target)?.alive) {
+        attacks.push({ attacker: entry.by, target: entry.target, cause: 'delayedPoison', bypassGuard: true });
+      }
     }
   }
 
-  for (const act of ofStep(live, 'attack')) {
-    if (act.def.id === 'ignite') {
-      const burned = (s.doused ?? []).filter((id) => id !== act.actor.id && findPlayer(s, id)?.alive);
-      s.doused = [];
-      for (const id of burned) {
-        attacks.push({ attacker: act.actor.id, target: id, cause: 'arsonBurn', bypassGuard: true });
+  if (!night.truceNight) {
+    for (const act of ofStep(live, 'attack')) {
+      if (act.def.id === 'ignite') {
+        const burned = (s.doused ?? []).filter((id) => id !== act.actor.id && findPlayer(s, id)?.alive);
+        s.doused = [];
+        for (const id of burned) {
+          attacks.push({ attacker: act.actor.id, target: id, cause: 'arsonBurn', bypassGuard: true });
+        }
+        emit(ctx, 'ignited', {
+          actors: [act.actor.id],
+          targets: burned,
+          data: {},
+          visibility: toPlayers(act.actor.id),
+        });
+        continue;
       }
-      emit(ctx, 'ignited', {
-        actors: [act.actor.id],
-        targets: burned,
-        data: {},
-        visibility: toPlayers(act.actor.id),
+      const cause: DeathCause =
+        act.def.id === 'potionKill' ? 'witchPoison' : act.def.id === 'snipe' ? 'sniperShot' : 'maniacKill';
+      attacks.push({
+        attacker: act.actor.id,
+        target: act.targets[0] as PlayerId,
+        cause,
       });
-      continue;
     }
-    const cause: DeathCause =
-      act.def.id === 'potionKill' ? 'witchPoison' : act.def.id === 'snipe' ? 'sniperShot' : 'maniacKill';
-    attacks.push({
-      attacker: act.actor.id,
-      target: act.targets[0] as PlayerId,
-      cause,
-    });
   }
 
   const dying = new Map<PlayerId, Kill>();
@@ -491,7 +507,9 @@ export function resolveNight(state: GameState): StepResult {
     for (const attack of attacks) {
       let victim = attack.target;
       // Телохранитель закрывает собой: удар переходит на него (не действует на яд и пожар)
-      const guard = attack.bypassGuard ? undefined : (guards.get(victim) ?? []).find((g) => g !== attack.attacker);
+      const guard = attack.bypassGuard
+        ? undefined
+        : (guards.get(victim) ?? []).find((g) => g !== attack.attacker && g !== victim);
       if (guard) {
         emit(ctx, 'saved', {
           actors: [guard],
@@ -677,6 +695,7 @@ export function resolveNight(state: GameState): StepResult {
   night.visitors = [...new Set([...visits.map(([guest]) => guest), ...extraVisitors])].sort(bySeat);
   night.silenced = silenced;
   night.blessed = blessed;
+  night.blessedBy = blessedBy;
   s.transition = 'toDay';
   advance(ctx);
   return finish(ctx);

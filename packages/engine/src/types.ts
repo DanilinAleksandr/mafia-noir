@@ -294,6 +294,8 @@ export interface NightState {
   silenced: PlayerId[];
   /** Кого Священник защитил от казни завтра. */
   blessed: PlayerId[];
+  /** Кто фактически благословил каждого защищённого (после подмены целей). */
+  blessedBy?: Record<PlayerId, PlayerId[]>;
   /** Кто реально выходил из дома этой ночью (для событий «Следы под дверью» и «Следы на мостовой»). */
   visitors?: PlayerId[];
   /** Активные модификаторы «Событий города» на эту ночь. */
@@ -314,8 +316,12 @@ export interface DayState {
   silenced: PlayerId[];
   /** Защищённые от казни сегодня. */
   protected: PlayerId[];
+  /** Кто благословил каждого защищённого (после подмены целей). */
+  protectedBy?: Record<PlayerId, PlayerId[]>;
   /** Приговорённый, пока Судья решает. */
   condemned: PlayerId | null;
+  /** Несколько приговорённых (при «Двойном приговоре»), пока Судья решает. */
+  condemnedList?: PlayerId[];
   /** Активное событие города этого дня и его модификаторы. */
   cityEvent?: CityEventId | null;
   mode?: 'execute' | 'shield';
@@ -340,7 +346,7 @@ export interface DayState {
 export type PendingDecision =
   | { kind: 'hunterShot'; playerId: PlayerId }
   | { kind: 'bomberBlast'; playerId: PlayerId; voters: PlayerId[] }
-  | { kind: 'judgeVeto'; playerId: PlayerId; condemned: PlayerId };
+  | { kind: 'judgeVeto'; playerId: PlayerId; condemned: PlayerId; condemnedList?: PlayerId[] };
 
 export type Decision =
   | { kind: 'hunterShot'; target: PlayerId | null }
@@ -629,6 +635,8 @@ export interface ViewDecision {
   options: PlayerId[];
   /** Для Судьи: кого собираются казнить. */
   condemned: PlayerId | null;
+  /** Для Судьи при «Двойном приговоре»: все приговорённые. */
+  condemnedList?: PlayerId[];
 }
 
 export interface PlayerView {

@@ -4,7 +4,7 @@ import type { GameEvent, RoleId } from '@mafia/engine';
 import type { GameSnapshot, HostMode, ServerMessage, SettingsPatch } from '@mafia/protocol';
 import { botMove, newBotMemory, seededRandom } from '../tools/bot';
 import { personalScenes } from '../src/game-view';
-import { Client, Table } from './harness';
+import { Client, Table, resetRateLimit } from './harness';
 import { allReady, playBots, playNight } from './play';
 import { Wiretap, expectedScenes } from './wiretap';
 
@@ -145,6 +145,7 @@ describe('Полная партия ботов с прослушкой всех 
       const result = await playBots(table, { seed: 100 + round, afterStep: () => tap.verify() });
       expect(result.state.stage).toBe('finished');
       seeds.add(JSON.stringify(result.state.game?.players.map((p) => p.role)) + result.state.game?.rng);
+      await resetRateLimit(table.code);
       await table.host.ok({ t: 'toLobby' });
       await tap.verify();
       expect(table.clients.every((c) => c.game === null)).toBe(true);
@@ -467,5 +468,93 @@ describe('Боты учитывают новые события города', (
       expect(personalScenes(resolved, checkEvents, 'p1', display)).toEqual([]);
       expect(expectedScenes(resolved, checkEvents, 'p1', display)).toEqual([]);
     }
+  });
+
+  it('подмена целей Фокусника переносит личную сцену спасения Доктора на фактически спасённого игрока', () => {
+    const g = createGame(
+      { rules: { cityEventsChance: 0 } },
+      [
+        { id: 'doc', name: 'Доктор', role: 'doctor' },
+        { id: 'mag', name: 'Фокусник', role: 'magician' },
+        { id: 'maf', name: 'Мафия', role: 'mafia' },
+        { id: 'a', name: 'Аня', role: 'civilian' },
+        { id: 'b', name: 'Борис', role: 'civilian' },
+      ],
+      'swap-scene-parity',
+    ).state;
+    let s = submitNightAction(g, 'doc', { kind: 'ability', ability: 'heal', targets: ['a'] }).state;
+    s = submitNightAction(s, 'mag', { kind: 'ability', ability: 'swap', targets: ['a', 'b'] }).state;
+    // мафия тоже целится в 'a', подмена переносит и лечение, и атаку на 'b'
+    s = submitNightAction(s, 'maf', { kind: 'mafiaVote', target: 'a' }).state;
+    const resolved = resolveNight(s).state;
+    const healEvents = resolved.log.filter((e) => e.type === 'abilityUsed' && e.actors[0] === 'doc');
+    for (const display of ['stealth', 'open', 'cinema'] as const) {
+      const bScenes = personalScenes(resolved, healEvents, 'b', display);
+      expect(bScenes).toHaveLength(1);
+      expect(bScenes[0]?.saved).toBe(true);
+      expect(bScenes).toEqual(expectedScenes(resolved, healEvents, 'b', display));
+      expect(personalScenes(resolved, healEvents, 'a', display)).toEqual([]);
+      expect(expectedScenes(resolved, healEvents, 'a', display)).toEqual([]);
+    }
+  });
+
+  it('в Полнолуние блокировка Любовницы не даёт личную сцену жертве', () => {
+    const g = createGame(
+      { rules: { cityEventsChance: 0 } },
+      [
+        { id: 'm', name: 'Мафия', role: 'mafia' },
+        { id: 'mis', name: 'Любовница', role: 'mistress' },
+        { id: 'c', name: 'Комиссар', role: 'commissioner' },
+        { id: 'a', name: 'Аня', role: 'civilian' },
+      ],
+      'fullmoon-scene-parity',
+    ).state;
+    g.night!.fullMoon = true;
+    const s = submitNightAction(g, 'mis', { kind: 'ability', ability: 'block', targets: ['c'] }).state;
+    const resolved = resolveNight(s).state;
+    for (const display of ['stealth', 'open', 'cinema'] as const) {
+      expect(personalScenes(resolved, resolved.log, 'c', display)).toEqual([]);
+      expect(expectedScenes(resolved, resolved.log, 'c', display)).toEqual([]);
+    }
+  });
+
+  it('Голос призраков: сервер ждёт онлайн-призрака, но завершает день при его отключении', async () => {
+    const table = await Table.create(4, {
+      settings: {
+        rules: {
+          cityEventsChance: 100,
+          disabledCityEvents: [
+            'pressLeak', 'twoAlibi', 'doorstepTracks', 'lastNote', 'openCourt', 'doubleVerdict', 'mandate',
+            'amnesty', 'curfew', 'thickFog', 'precinctReport', 'threeSuspects', 'voteArchive', 'streetFootsteps',
+            'twoVersions', 'morgueRumors', 'mayorShield', 'dayImmunity', 'jury', 'appeal', 'noAbstain',
+            'headlineShield', 'fullMoon', 'swappedAddresses', 'truceNight', 'volunteer', 'mercyNight',
+            'noVoteToday', 'bounty',
+          ],
+        },
+        composition: { preset: ['mafia', 'civilian', 'civilian', 'civilian', 'civilian'] },
+      },
+    });
+    await table.start();
+    const victim = await table.seat('civilian', 0);
+    await playNight(table, (p) => (p.role === 'mafia' ? [{ kind: 'mafiaVote', target: victim.player.id }] : undefined));
+    await allReady(table);
+
+    const aliveClients = table.open.filter((c) => c.memberId !== victim.player.id);
+    for (const c of aliveClients) await c.ok({ t: 'vote', target: null });
+    let st = await table.settle();
+    expect(st.game?.day?.ghostVote).toBe(true);
+    // День ещё не закрыт, пока онлайн-призрак не проголосовал
+    expect(st.sync).toBeNull();
+    expect(st.game?.phase).toBe('day');
+
+    // Отключение призрака сразу завершает голосование (или его голос)
+    if (victim.client === table.host) {
+      await victim.client.ok({ t: 'vote', target: null });
+    } else {
+      await victim.client.close();
+    }
+    st = await table.settle();
+    expect(st.sync?.kind).toBe('evening');
+    await table.closeAll();
   });
 });

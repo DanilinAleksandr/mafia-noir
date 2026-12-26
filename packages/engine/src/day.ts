@@ -103,6 +103,7 @@ export function resolveVote(state: GameState): StepResult {
 
   const tally: Record<PlayerId, number> = {};
   const ballots: Record<PlayerId, PlayerId | null> = {};
+  const explicitVotes = Object.keys(day.votes).length;
   let abstained = 0;
   for (const voter of alivePlayers(s)) {
     if (!canLiveVote(day, voter.id)) continue;
@@ -113,7 +114,7 @@ export function resolveVote(state: GameState): StepResult {
       abstained++;
       continue;
     }
-    const weight = hasPassive(voter.role, 'doubleVote') || day.doubleVotePlayer === voter.id ? 2 : 1;
+    const weight = (hasPassive(voter.role, 'doubleVote') ? 2 : 1) + (day.doubleVotePlayer === voter.id ? 1 : 0);
     tally[vote] = (tally[vote] ?? 0) + weight;
   }
 
@@ -146,13 +147,21 @@ export function resolveVote(state: GameState): StepResult {
     .sort(bySeat);
   const outcome =
     rawLeaders.length === 0
-      ? 'noVotes'
+      ? explicitVotes > 0
+        ? 'abstained'
+        : 'noVotes'
       : abstained > top
         ? 'abstained'
         : rawLeaders.length === 1
           ? 'condemned'
           : 'tie';
   const leaders = outcome === 'abstained' ? [] : rawLeaders;
+
+  const priestsFor = (id: PlayerId): PlayerId[] => {
+    const mapped = day.protectedBy?.[id];
+    if (mapped && mapped.length > 0) return mapped;
+    return s.players.filter((p) => p.last.bless?.round === s.round && p.last.bless.targets.includes(id)).map((p) => p.id);
+  };
 
   const votingMode = day.votingModeOverride ?? s.config.rules.votingMode;
   emit(ctx, 'voteResult', {
@@ -188,20 +197,37 @@ export function resolveVote(state: GameState): StepResult {
       const unprotected: PlayerId[] = [];
       for (const id of leaders) {
         if (day.protected.includes(id)) {
-          const priests = s.players.filter((p) => p.last.bless?.round === s.round && p.last.bless.targets.includes(id));
+          const priests = priestsFor(id);
           emit(ctx, 'executionPrevented', {
-            actors: priests.map((p) => p.id),
+            actors: priests,
             targets: [id],
             data: { reason: 'blessing' },
-            visibility: toPlayers(...priests.map((p) => p.id)),
+            visibility: toPlayers(...priests),
             stealth: stealthAll({ targets: true, data: ['reason'] }),
           });
         } else {
           unprotected.push(id);
         }
       }
-      if (unprotected.length > 0) executeMany(ctx, unprotected);
-      else endDay();
+      if (unprotected.length > 0) {
+        const judges = alivePlayers(s).filter((p) => hasPassive(p.role, 'veto') && !p.vetoUsed);
+        if (judges.length > 0) {
+          day.condemned = unprotected[0] as PlayerId;
+          day.condemnedList = unprotected;
+          for (const judge of judges) {
+            s.pending.push({
+              kind: 'judgeVeto',
+              playerId: judge.id,
+              condemned: unprotected[0] as PlayerId,
+              condemnedList: unprotected,
+            });
+          }
+          return finish(ctx);
+        }
+        executeMany(ctx, unprotected);
+      } else {
+        endDay();
+      }
       return finish(ctx);
     }
     if (day.stage === 'vote') {
@@ -249,12 +275,12 @@ export function resolveVote(state: GameState): StepResult {
   }
 
   if (day.protected.includes(condemned)) {
-    const priests = s.players.filter((p) => p.last.bless?.round === s.round && p.last.bless.targets.includes(condemned));
+    const priests = priestsFor(condemned);
     emit(ctx, 'executionPrevented', {
-      actors: priests.map((p) => p.id),
+      actors: priests,
       targets: [condemned],
       data: { reason: 'blessing' },
-      visibility: toPlayers(...priests.map((p) => p.id)),
+      visibility: toPlayers(...priests),
       stealth: stealthAll({ targets: true, data: ['reason'] }),
     });
     endDay();

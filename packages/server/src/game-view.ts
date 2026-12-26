@@ -32,6 +32,32 @@ export const NO_SCENE_ABILITIES: readonly AbilityId[] = ['poison', 'douse'];
 /** Защитные и скрытные способности, которые в режиме «Скрытный» видны только при реальном спасении. */
 export const STEALTH_SAVE_ONLY_ABILITIES: readonly AbilityId[] = ['heal', 'potionHeal', 'guard', 'bless', 'cover'];
 
+/** Способности, на которые не распространяется подмена целей Фокусником или «Перепутанными адресами». */
+const NO_REDIRECT_ABILITIES: readonly AbilityId[] = ['link', 'block', 'swap', 'ignite'];
+
+/** Функция перенаправления целей в раунде `round` с учётом Фокусника и «Перепутанных адресов». */
+function redirectForRound(log: readonly GameEvent[], round: number): (id: PlayerId) => PlayerId {
+  const swapMap = new Map<PlayerId, PlayerId>();
+  const citySwapMap = new Map<PlayerId, PlayerId>();
+  for (const e of log) {
+    if (e.round !== round || e.phase !== 'night') continue;
+    if (e.type === 'swapped' && e.targets.length >= 2) {
+      const [a, b] = e.targets as [PlayerId, PlayerId];
+      swapMap.set(a, b);
+      swapMap.set(b, a);
+    } else if (e.type === 'addressesSwapped' && e.targets.length >= 2) {
+      const [a, b] = e.targets as [PlayerId, PlayerId];
+      citySwapMap.set(a, b);
+      citySwapMap.set(b, a);
+    }
+  }
+  if (swapMap.size === 0 && citySwapMap.size === 0) return (id) => id;
+  return (id) => {
+    const afterMagician = swapMap.get(id) ?? id;
+    return citySwapMap.get(afterMagician) ?? afterMagician;
+  };
+}
+
 /**
  * Личные сцены игрока: какие роли ночью подействовали на него.
  *
@@ -52,13 +78,26 @@ export function personalScenes(
   display: DisplayMode = 'cinema',
 ): Scene[] {
   const scenes: Scene[] = [];
+  const redirectByRound = new Map<number, (id: PlayerId) => PlayerId>();
+  const redirectOf = (round: number) => {
+    let fn = redirectByRound.get(round);
+    if (!fn) {
+      fn = redirectForRound(game.log, round);
+      redirectByRound.set(round, fn);
+    }
+    return fn;
+  };
   for (const event of events) {
     if (event.type !== 'abilityUsed') continue;
     const actorId = event.actors[0];
-    if (actorId === undefined || actorId === playerId || !event.targets.includes(playerId)) continue;
+    if (actorId === undefined || actorId === playerId) continue;
     const actor = game.players.find((p) => p.id === actorId);
     const ability = actor ? findAbility(actor.role, event.data.ability) : undefined;
     if (!actor || !ability || ability.step === 'attack' || !ability.visit || NO_SCENE_ABILITIES.includes(ability.id)) continue;
+    const effectiveTargets = NO_REDIRECT_ABILITIES.includes(ability.id)
+      ? event.targets
+      : event.targets.map(redirectOf(event.round));
+    if (!effectiveTargets.includes(playerId)) continue;
     if (display === 'stealth' && STEALTH_HIDDEN_ABILITIES.includes(ability.id)) continue;
     const saved = game.log.some(
       (e) =>

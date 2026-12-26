@@ -489,7 +489,7 @@ export class Room extends DurableObject<Env> {
         const game = this.gameAt('day');
         this.assertPlaying(member.id);
         this.apply(castVote(game, member.id, msg.target));
-        if (allVotesIn(room.game as GameState)) this.resolve(resolveVote(room.game as GameState));
+        if (this.allDayVotesIn()) this.resolve(resolveVote(room.game as GameState));
         return;
       }
 
@@ -589,8 +589,21 @@ export class Room extends DurableObject<Env> {
     if (room.stage === 'game' && room.sync) {
       this.gameTouched = true;
       this.maybeOpenGate(ws);
+    } else if (room.stage === 'game' && room.game && stageOf(room) === 'day' && room.game.day?.ghostVote) {
+      this.gameTouched = true;
+      if (this.allDayVotesIn(ws)) this.resolve(resolveVote(room.game));
     }
     await this.commit(ws);
+  }
+
+  /** Все ли живые голосующие и онлайн-призраки (при событии «Голос призраков») отдали голос. */
+  private allDayVotesIn(except?: WebSocket): boolean {
+    const room = this.room as RoomState;
+    if (!room.game || !allVotesIn(room.game)) return false;
+    if (!room.game.day?.ghostVote) return true;
+    const online = this.onlineIds(except);
+    const ghostVotes = room.game.day.ghostVotes ?? {};
+    return room.game.players.filter((p) => !p.alive && online.has(p.id)).every((p) => ghostVotes[p.id] !== undefined);
   }
 
   // ───────────────────────────── партия ─────────────────────────────
@@ -870,7 +883,14 @@ export class Room extends DurableObject<Env> {
       const voters = alive.filter(
         (p) => day.bannedVoter !== p.id && (!day.allowedVoters || day.allowedVoters.includes(p.id)),
       );
-      progress = { done: voters.filter((p) => votes[p.id] !== undefined).length, total: voters.length };
+      const onlineGhosts = day.ghostVote ? game.players.filter((p) => !p.alive && online.has(p.id)) : [];
+      const ghostVotes = day.ghostVotes ?? {};
+      progress = {
+        done:
+          voters.filter((p) => votes[p.id] !== undefined).length +
+          onlineGhosts.filter((p) => ghostVotes[p.id] !== undefined).length,
+        total: voters.length + onlineGhosts.length,
+      };
     } else if (room.sync && (stage === 'morning' || stage === 'evening')) {
       const ready = room.sync.ready;
       progress = { done: [...online].filter((id) => ready.includes(id)).length, total: online.size };

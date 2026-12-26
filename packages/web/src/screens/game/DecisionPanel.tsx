@@ -16,7 +16,7 @@ export function DecisionPanel() {
   const { game } = useRoomState();
   const decision = game!.view.decision;
   if (!decision) return <Waiting />;
-  if (decision.kind === 'judgeVeto') return <JudgeDecision condemned={decision.condemned} />;
+  if (decision.kind === 'judgeVeto') return <JudgeDecision condemned={decision.condemned} condemnedList={decision.condemnedList} />;
   return <TargetDecision kind={decision.kind} options={decision.options} />;
 }
 
@@ -126,7 +126,7 @@ function TargetDecision({ kind, options }: { kind: 'hunterShot' | 'bomberBlast';
   );
 }
 
-function JudgeDecision({ condemned }: { condemned: PlayerId | null }) {
+function JudgeDecision({ condemned, condemnedList }: { condemned: PlayerId | null; condemnedList?: PlayerId[] }) {
   const store = useStore();
   const name = useNames();
   const [busy, setBusy] = useState(false);
@@ -135,11 +135,21 @@ function JudgeDecision({ condemned }: { condemned: PlayerId | null }) {
     await store.decision({ kind: 'judgeVeto', veto });
     setBusy(false);
   };
+  const label =
+    condemnedList && condemnedList.length > 1
+      ? condemnedList.map(name).join(' и ')
+      : condemned
+        ? name(condemned)
+        : '?';
+  const prompt =
+    condemnedList && condemnedList.length > 1
+      ? `Город приговорил: ${label}. Отменить обе казни? Отменить можно только раз за игру.`
+      : t.game.decision.judgeText(label);
   return (
     <Panel className="mt-2 border-gold-400/40">
       <div data-testid="decision">
         <h2 className="gold-text font-display text-2xl font-bold">{t.game.decision.judgeTitle}</h2>
-        <p className="mt-1 mb-5 text-[15px] text-paper/85">{t.game.decision.judgeText(condemned ? name(condemned) : '?')}</p>
+        <p className="mt-1 mb-5 text-[15px] text-paper/85">{prompt}</p>
         <div className="flex gap-3">
           <Button tone="quiet" block disabled={busy} onClick={() => void send(false)}>
             {t.game.decision.noVeto}

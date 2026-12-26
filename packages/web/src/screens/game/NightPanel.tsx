@@ -9,7 +9,7 @@
  * Автоматически «Блокнот» больше не открывается — он доступен по кнопке сверху.
  */
 import { CITY_EVENTS, type AbilityId, type AbilityOption, type PlayerId } from '@mafia/engine';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { IconCheck } from '../../components/icons';
 import { PlayerPicker } from '../../components/players';
 import { Button, CenteredTitle, Panel, Progress, SectionTitle, Segmented, cx } from '../../components/ui';
@@ -340,7 +340,6 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
 
   return (
     <AbilityCard
-      key={option.id}
       option={option}
       switcher={
         options.length > 1 ? (
@@ -400,9 +399,19 @@ function AbilityCard({
   const [selected, setSelected] = useState<PlayerId[]>([]);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const prevOptionId = useRef(option.id);
+  useEffect(() => {
+    if (prevOptionId.current !== option.id) {
+      prevOptionId.current = option.id;
+      setSelected([]);
+    }
+  }, [option.id]);
   const submitted = night.submitted;
   const done = submitted.ability !== undefined;
   const abilityText = t.abilities[option.id];
+  const truceBlocked =
+    Boolean(night.cityEvents?.includes('truceNight')) &&
+    ['kill', 'snipe', 'potionKill', 'potionHeal', 'ignite'].includes(option.id);
 
   const send = async (skip: boolean) => {
     setBusy(true);
@@ -467,6 +476,14 @@ function AbilityCard({
           {abilityText.prompt}
           {option.usesLeft !== null ? <span className="ml-1.5 text-xs text-gold-300">{t.game.night.usesLeft(option.usesLeft)}</span> : null}
         </p>
+        {truceBlocked ? (
+          <div
+            className="mb-3 rounded-xl border border-gold-400/35 bg-gold-400/10 px-3 py-2 text-center text-xs leading-snug text-gold-100"
+            data-testid="truce-ability-notice"
+          >
+            Ночь перемирия: атаки и разовые зелья не тратятся — можно просто пропустить ход.
+          </div>
+        ) : null}
         {extra}
         <PlayerPicker
           players={view.players}

@@ -152,7 +152,10 @@ export function strike(ctx: Ctx, attacker: PlayerId, targetId: PlayerId, cause: 
 export function executeMany(ctx: Ctx, condemnedIds: readonly PlayerId[]): void {
   const s = ctx.state;
   const day = s.day;
-  if (day) day.condemned = null;
+  if (day) {
+    day.condemned = null;
+    day.condemnedList = undefined;
+  }
 
   const kills: Kill[] = condemnedIds.map((id) => ({ victim: id, cause: 'execution', killer: null }));
   applyDeaths(ctx, closeDeaths(s, kills, new Map()));
@@ -216,10 +219,17 @@ function pendingValid(state: GameState, pending: PendingDecision): boolean {
       return pendingOptions(state, pending).length > 0;
     case 'judgeVeto': {
       const judge = findPlayer(state, pending.playerId);
+      if (!judge?.alive || judge.vetoUsed) return false;
+      if (pending.condemnedList && pending.condemnedList.length > 0) {
+        const current = state.day?.condemnedList;
+        return Boolean(
+          current &&
+            current.length === pending.condemnedList.length &&
+            pending.condemnedList.every((id) => current.includes(id) && findPlayer(state, id)?.alive),
+        );
+      }
       const condemned = findPlayer(state, pending.condemned);
-      return Boolean(
-        judge?.alive && !judge.vetoUsed && condemned?.alive && state.day?.condemned === pending.condemned,
-      );
+      return Boolean(condemned?.alive && state.day?.condemned === pending.condemned);
     }
   }
 }
@@ -233,6 +243,7 @@ export function currentDecision(state: GameState): (ViewDecision & { playerId: P
     playerId: head.playerId,
     options: pendingOptions(state, head),
     condemned: head.kind === 'judgeVeto' ? head.condemned : null,
+    ...(head.kind === 'judgeVeto' && head.condemnedList ? { condemnedList: [...head.condemnedList] } : {}),
   };
 }
 
@@ -266,25 +277,32 @@ export function submitDecision(state: GameState, playerId: PlayerId, decision: D
     strike(ctx, playerId, decision.target, 'bomberBlast');
     advance(ctx);
   } else {
-    const condemned = (pending as Extract<PendingDecision, { kind: 'judgeVeto' }>).condemned;
+    const judgePending = pending as Extract<PendingDecision, { kind: 'judgeVeto' }>;
+    const condemned = judgePending.condemned;
+    const targets = judgePending.condemnedList && judgePending.condemnedList.length > 0 ? judgePending.condemnedList : [condemned];
     s.pending.shift();
     if (decision.veto) {
       getPlayer(s, playerId).vetoUsed = true;
-      if (s.day) s.day.condemned = null;
-      emit(ctx, 'voteCancelled', {
-        actors: [playerId],
-        targets: [condemned],
-        data: {},
-        visibility: toPlayers(playerId),
-        stealth: stealthAll({ targets: true }),
-      });
+      if (s.day) {
+        s.day.condemned = null;
+        s.day.condemnedList = undefined;
+      }
+      for (const target of targets) {
+        emit(ctx, 'voteCancelled', {
+          actors: [playerId],
+          targets: [target],
+          data: {},
+          visibility: toPlayers(playerId),
+          stealth: stealthAll({ targets: true }),
+        });
+      }
       s.transition = 'toNight';
       advance(ctx);
     } else {
       dropInvalidPending(s);
       const next = s.pending[0];
       const anotherJudge = next?.kind === 'judgeVeto' && next.condemned === condemned;
-      if (!anotherJudge) execute(ctx, condemned);
+      if (!anotherJudge) executeMany(ctx, targets);
     }
   }
   return finish(ctx);
@@ -357,6 +375,7 @@ function startDay(ctx: Ctx): void {
     votes: {},
     silenced: (night?.silenced ?? []).filter(stillAlive),
     protected: (night?.blessed ?? []).filter(stillAlive),
+    ...(night?.blessedBy ? { protectedBy: night.blessedBy } : {}),
     condemned: null,
   };
   s.night = null;
