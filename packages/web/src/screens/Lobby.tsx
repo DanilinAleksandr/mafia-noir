@@ -86,10 +86,10 @@ export function Lobby() {
               <span className="text-[10px] text-gold-300/75" aria-hidden>◇</span>
               <span className="hairline w-6" aria-hidden />
             </p>
-            <p data-testid="room-code" className="gold-text font-display text-[52px] leading-tight font-bold tracking-[0.16em] drop-shadow-[0_4px_14px_rgba(0,0,0,0.9)] lining-nums tabular-nums">
+            <p data-testid="room-code" className="gold-text font-display text-[52px] leading-[1.1] font-bold tracking-[0.16em] drop-shadow-[0_4px_14px_rgba(0,0,0,0.9)] lining-nums tabular-nums">
               {room.code}
             </p>
-            <div className="mt-1 flex items-center justify-center gap-2">
+            <div className="mt-4 flex items-center justify-center gap-2">
               <Button tone="gold" size="sm" onClick={() => setQrOpen(true)} data-testid="open-qr">
                 <IconQr size={16} /> QR-код
               </Button>
@@ -99,7 +99,7 @@ export function Lobby() {
             </div>
           </section>
 
-          <Panel className="mt-6 lg:mt-4">
+          <Panel className="mt-5 lg:mt-4">
             <SectionTitle aside={<span className="text-xs text-muted">{t.lobby.playersCount(players.length)}</span>}>
               {t.lobby.members}
             </SectionTitle>
