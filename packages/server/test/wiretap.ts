@@ -44,29 +44,35 @@ const STEALTH_HIDDEN = ['check', 'investigate', 'scout', 'compare', 'stay', 'swa
 /** В «Скрытном» режиме защитные визиты без реального спасения скрываются. */
 const STEALTH_SAVE_ONLY = ['heal', 'potionHeal', 'guard', 'bless', 'cover'];
 
-const NO_REDIRECT = ['link', 'block', 'swap', 'ignite'];
+const NO_REDIRECT = ['link', 'swap', 'ignite'];
+
+function citySwapForRound(log: readonly GameEvent[], round: number): (id: PlayerId) => PlayerId {
+  const citySwapMap = new Map<PlayerId, PlayerId>();
+  for (const e of log) {
+    if (e.round !== round || e.phase !== 'night' || e.type !== 'addressesSwapped' || e.targets.length < 2) continue;
+    const [a, b] = e.targets as [PlayerId, PlayerId];
+    citySwapMap.set(a, b);
+    citySwapMap.set(b, a);
+  }
+  if (citySwapMap.size === 0) return (id) => id;
+  return (id) => citySwapMap.get(id) ?? id;
+}
 
 function redirectForRound(log: readonly GameEvent[], round: number): (id: PlayerId) => PlayerId {
   const magicianSwaps: [PlayerId, PlayerId][] = [];
-  const citySwapMap = new Map<PlayerId, PlayerId>();
   for (const e of log) {
-    if (e.round !== round || e.phase !== 'night') continue;
-    if (e.type === 'swapped' && e.targets.length >= 2) {
-      magicianSwaps.push([e.targets[0]!, e.targets[1]!]);
-    } else if (e.type === 'addressesSwapped' && e.targets.length >= 2) {
-      const [a, b] = e.targets as [PlayerId, PlayerId];
-      citySwapMap.set(a, b);
-      citySwapMap.set(b, a);
-    }
+    if (e.round !== round || e.phase !== 'night' || e.type !== 'swapped' || e.targets.length < 2) continue;
+    magicianSwaps.push([e.targets[0]!, e.targets[1]!]);
   }
-  if (magicianSwaps.length === 0 && citySwapMap.size === 0) return (id) => id;
+  const citySwap = citySwapForRound(log, round);
+  if (magicianSwaps.length === 0) return citySwap;
   return (id) => {
     let cur = id;
     for (const [a, b] of magicianSwaps) {
       if (cur === a) cur = b;
       else if (cur === b) cur = a;
     }
-    return citySwapMap.get(cur) ?? cur;
+    return citySwap(cur);
   };
 }
 
@@ -86,14 +92,15 @@ export function expectedScenes(
     if (ATTACKS.includes(ability) || NOT_VISITS.includes(ability)) continue;
     const effectiveTargets = NO_REDIRECT.includes(ability)
       ? event.targets
-      : event.targets.map(redirectForRound(game.log, event.round));
+      : ability === 'block'
+        ? event.targets.map(citySwapForRound(game.log, event.round))
+        : event.targets.map(redirectForRound(game.log, event.round));
     if (!effectiveTargets.includes(playerId)) continue;
     if (display === 'stealth' && STEALTH_HIDDEN.includes(ability)) continue;
     const saved = game.log.some((e) => {
       if (e.type !== 'saved' || e.round !== event.round || e.phase !== 'night' || e.actors[0] !== actor.id) return false;
-      const t0 = e.targets[0];
-      if (!t0) return false;
-      return e.data.by === 'guard' ? t0 === playerId : redirectForRound(game.log, event.round)(t0) === playerId;
+      const actualTarget = e.data.publicTarget ?? e.targets[0];
+      return actualTarget === playerId;
     });
     if (display === 'stealth' && STEALTH_SAVE_ONLY.includes(ability) && !saved) continue;
     scenes.push({ id: event.id, round: event.round, ability, role: display === 'stealth' ? null : actor.role, saved });

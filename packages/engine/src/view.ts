@@ -49,11 +49,12 @@ function project(state: GameState, event: GameEvent, viewer: PlayerState | null,
   const base = { id: event.id, round: event.round, phase: event.phase, type: event.type };
   if (everything || matches(event.visibility, viewer, event.id)) {
     const data = JSON.parse(JSON.stringify(event.data)) as Record<string, unknown>;
-    if (!everything && event.type === 'saved') {
-      if (!state.config.rules.revealDeathCause || data.causeHidden === true) {
+    if (event.type === 'saved') {
+      if (!everything && (!state.config.rules.revealDeathCause || data.causeHidden === true)) {
         delete data.attack;
       }
       delete data.causeHidden;
+      delete data.publicTarget;
     }
     return {
       ...base,
@@ -70,10 +71,16 @@ function project(state: GameState, event: GameEvent, viewer: PlayerState | null,
     for (const key of stealth.data) {
       if (key in source) data[key] = JSON.parse(JSON.stringify(source[key]));
     }
+    const targets =
+      event.type === 'saved' && stealth.targets && typeof source.publicTarget === 'string'
+        ? [source.publicTarget as PlayerId]
+        : stealth.targets
+          ? [...event.targets]
+          : [];
     return {
       ...base,
       actors: stealth.actors ? [...event.actors] : [],
-      targets: stealth.targets ? [...event.targets] : [],
+      targets,
       data,
       redacted: true,
     } as ViewEvent;

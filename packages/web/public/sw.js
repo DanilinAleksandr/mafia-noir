@@ -5,7 +5,7 @@
  *  - статика с хешем в имени (/assets/*): cache-first;
  *  - /manifest.webmanifest и /icons/*: stale-while-revalidate.
  */
-const CACHE = 'mafia-shell-v5';
+const CACHE = 'mafia-shell-v6';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 function isSpaRoute(pathname) {
@@ -61,7 +61,8 @@ self.addEventListener('fetch', (event) => {
         cache.match(request).then((cached) => {
           const network = fetch(request)
             .then((response) => {
-              if (response.ok) cache.put(request, response.clone());
+              const contentType = response.headers.get('content-type') || '';
+              if (response.ok && !contentType.includes('text/html')) cache.put(request, response.clone());
               return response;
             })
             .catch(() => cached || Response.error());
@@ -78,7 +79,8 @@ self.addEventListener('fetch', (event) => {
         (cached) =>
           cached ||
           fetch(request).then((response) => {
-            if (response.ok) {
+            const contentType = response.headers.get('content-type') || '';
+            if (response.ok && !contentType.includes('text/html')) {
               const copy = response.clone();
               caches.open(CACHE).then((cache) => cache.put(request, copy));
             }

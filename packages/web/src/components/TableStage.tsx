@@ -53,6 +53,7 @@ export function TableBackdrop({
   const videoDurationRef = useRef(prefs.videoDuration);
   videoDurationRef.current = prefs.videoDuration;
   const videoRef = useRef<HTMLVideoElement>(null);
+  const fallbackTimerRef = useRef<number | null>(null);
   const onTransitionRef = useRef(onTransitionState);
   onTransitionRef.current = onTransitionState;
 
@@ -60,12 +61,27 @@ export function TableBackdrop({
   const [videoState, setVideoState] = useState<{ kind: 'off' | 'on'; url: string } | null>(null);
   const [videoVisible, setVideoVisible] = useState(false);
 
+  const clearFallbackTimer = useCallback(() => {
+    if (fallbackTimerRef.current !== null) {
+      window.clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
+  }, []);
+
   const finishTransition = useCallback(() => {
+    clearFallbackTimer();
     setDisplayedLit(litRef.current);
     setVideoVisible(false);
     setVideoState(null);
     onTransitionRef.current?.(null);
-  }, []);
+  }, [clearFallbackTimer]);
+
+  // если пользователь включил reduceMotion или отключил transition во время проигрывания — сразу завершаем
+  useEffect(() => {
+    if (videoState && (!transition || prefs.reduceMotion)) {
+      finishTransition();
+    }
+  }, [videoState, transition, prefs.reduceMotion, finishTransition]);
 
   // мягкий прогрев первых клипов текущей темы без дублей
   useEffect(() => {
@@ -127,15 +143,17 @@ export function TableBackdrop({
       }
     });
 
-    const fallback = window.setTimeout(() => {
+    clearFallbackTimer();
+    // щедрый таймаут на буферизацию до старта воспроизведения (на 3G/4G клип не обрывается раньше времени)
+    fallbackTimerRef.current = window.setTimeout(() => {
       if (!cancelled) finishTransition();
-    }, Math.round(videoDurationRef.current * 1000) + 1200);
+    }, 8000);
     return () => {
       cancelled = true;
-      window.clearTimeout(fallback);
+      clearFallbackTimer();
       if (skipRef) skipRef.current = null;
     };
-  }, [videoState, finishTransition, skipRef]);
+  }, [videoState, finishTransition, clearFallbackTimer, skipRef]);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-black" aria-hidden>
@@ -166,6 +184,10 @@ export function TableBackdrop({
             onPlaying={() => {
               setVideoVisible(true);
               setDisplayedLit(litRef.current);
+              clearFallbackTimer();
+              fallbackTimerRef.current = window.setTimeout(() => {
+                finishTransition();
+              }, Math.round(videoDurationRef.current * 1000) + 1500);
             }}
             onTimeUpdate={(e) => {
               const el = e.currentTarget;

@@ -230,7 +230,7 @@ export class Room extends DurableObject<Env> {
     }
     if (this.ctx.getWebSockets().length >= LIMITS_SERVER.maxSockets) {
       // даём приоритет живым игрокам: если есть висячий неавторизованный сокет — вытесняем самый старый
-      if (oldestUnauth) this.close(oldestUnauth.ws, CLOSE_CODES.REJECTED, 'ROOM_BUSY');
+      if (oldestUnauth) this.close(oldestUnauth.ws, 1013, 'ROOM_BUSY');
       else return errorResponse('ROOM_BUSY', 503);
     }
 
@@ -369,7 +369,7 @@ export class Room extends DurableObject<Env> {
         this.assertJoinable(att.ip);
         const roomInFlight = this.authInFlight.get('room') ?? 0;
         const ipInFlight = this.authInFlight.get(ipKey) ?? 0;
-        if (roomInFlight >= 4 || (att.ip !== 'local' && ipInFlight >= 2)) {
+        if (roomInFlight >= LIMITS_SERVER.authInFlightPerRoom || (att.ip !== 'local' && ipInFlight >= LIMITS_SERVER.authInFlightPerIp)) {
           throw new ProtocolError('ROOM_BUSY', undefined, true);
         }
         this.authInFlight.set('room', roomInFlight + 1);
@@ -1170,7 +1170,7 @@ export class Room extends DurableObject<Env> {
 
     if (error instanceof ProtocolError) {
       this.send(ws, { t: 'error', code: error.code, message: error.message, re });
-      if (error.fatal) this.close(ws, CLOSE_CODES.REJECTED, error.code);
+      if (error.fatal) this.close(ws, error.code === 'ROOM_BUSY' ? 1013 : CLOSE_CODES.REJECTED, error.code);
     } else if (error instanceof EngineError) {
       this.send(ws, { t: 'error', code: engineErrorCode(error.code), message: error.message, re });
     } else {

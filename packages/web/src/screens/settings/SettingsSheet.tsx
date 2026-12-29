@@ -70,9 +70,9 @@ function useSettingsDraft(
     pending.current = null;
     if (!patch || !canFlushRef.current) return;
     inFlight.current += 1;
-    void send(clean(patch)).then((ok) => {
+    void send(clean(patch)).then(() => {
       inFlight.current = Math.max(0, inFlight.current - 1);
-      if (!ok && !pending.current && inFlight.current === 0) {
+      if (!pending.current && inFlight.current === 0) {
         setDraft(serverRef.current);
       }
     });

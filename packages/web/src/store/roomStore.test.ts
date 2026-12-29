@@ -234,4 +234,26 @@ describe('RoomStore', () => {
     expect(store.getState().toast).toBeNull();
     expect(savedSession('K7MPQ')).toBeNull();
   });
+
+  it('ROOM_BUSY при входе (1013 или 4000) не фатален — соединение остаётся в reconnecting и повторяет попытку', () => {
+    const store = setup();
+    store.connect({ name: 'Аня', password: 'secret' });
+    const ws1 = FakeSocket.all[0]!;
+    ws1.open();
+    ws1.receive({ t: 'error', code: 'ROOM_BUSY', message: 'Слишком много подключений к комнате', re: null });
+    ws1.drop(1013);
+    expect(store.getState().status).toBe('reconnecting');
+    expect(store.getState().close).toBeNull();
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.all).toHaveLength(2);
+
+    const ws2 = FakeSocket.all[1]!;
+    ws2.open();
+    ws2.receive({ t: 'error', code: 'ROOM_BUSY', message: 'Слишком много подключений к комнате', re: null });
+    ws2.drop(4000);
+    expect(store.getState().status).toBe('reconnecting');
+    vi.advanceTimersByTime(2000);
+    expect(FakeSocket.all).toHaveLength(3);
+    store.disconnect();
+  });
 });

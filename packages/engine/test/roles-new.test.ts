@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROLE_IDS, castVote, createGame, nightOptions, resolveNight, resolveVote, submitNightAction } from '../src';
+import { ROLE_IDS, castVote, createGame, nightOptions, projectEvent, resolveNight, resolveVote, submitNightAction, viewFor } from '../src';
 import type { GameState, PlayerId, PlayerState } from '../src';
 import { findLeaks } from './helpers';
 
@@ -226,6 +226,81 @@ describe('Новые роли: Фокусник, Снайпер, Отравит�
     expect(state.phase).toBe('ended');
     expect(state.result?.outcome).toBe('draw');
     expect(state.result?.reason).toBe('mafiaArsonistStandoff');
+  });
+
+  it('Фокусник + announceSaves: Доктор и Телохранитель видят свою исходную цель, город — реально спасённого', () => {
+    // 1. Доктор + Фокусник
+    let gDoc = createGame(
+      { rules: { announceSaves: true } },
+      [
+        { id: 'm', name: 'Мафия', role: 'mafia' },
+        { id: 'f', name: 'Фокусник', role: 'magician' },
+        { id: 'doc', name: 'Доктор', role: 'doctor' },
+        { id: 'c1', name: 'Мирный 1', role: 'civilian' },
+        { id: 'c2', name: 'Мирный 2', role: 'civilian' },
+      ],
+      11,
+    ).state;
+    gDoc = submitNightAction(gDoc, 'm', { kind: 'mafiaVote', target: 'c1' }).state;
+    gDoc = submitNightAction(gDoc, 'f', { kind: 'ability', ability: 'swap', targets: ['c1', 'c2'] }).state;
+    gDoc = submitNightAction(gDoc, 'doc', { kind: 'ability', ability: 'heal', targets: ['c1'] }).state;
+    gDoc = submitNightAction(gDoc, 'c1', { kind: 'pass' }).state;
+    gDoc = submitNightAction(gDoc, 'c2', { kind: 'pass' }).state;
+    const rDoc = resolveNight(gDoc);
+    expect(players(rDoc.state).find((p) => p.id === 'c2')?.alive).toBe(true);
+    const rawDocSaved = rDoc.events.find((e) => e.type === 'saved')!;
+    expect(rawDocSaved.targets).toEqual(['c1']);
+    expect(rawDocSaved.data.publicTarget).toBe('c2');
+    const docViewSaved = viewFor(rDoc.state, 'doc').events.find((e) => e.type === 'saved');
+    const c1ViewSaved = viewFor(rDoc.state, 'c1').events.find((e) => e.type === 'saved');
+    const pubSavedDoc = viewFor(rDoc.state, null).events.find((e) => e.type === 'saved');
+    expect(docViewSaved?.targets).toEqual(['c1']);
+    expect(docViewSaved?.data).not.toHaveProperty('publicTarget');
+    expect(c1ViewSaved?.redacted).toBe(true);
+    expect(c1ViewSaved?.targets).toEqual([]);
+    expect(pubSavedDoc?.redacted).toBe(true);
+    expect(pubSavedDoc?.targets).toEqual([]);
+    const pubWithTargetsDoc = projectEvent(rDoc.state, { ...rawDocSaved, stealth: { visibility: { all: true, players: [], teams: [] }, actors: false, targets: true, data: [] } }, 'c1');
+    expect(pubWithTargetsDoc?.targets).toEqual(['c2']);
+    for (const p of players(rDoc.state)) expect(findLeaks(rDoc.state, p.id)).toEqual([]);
+    expect(findLeaks(rDoc.state, null)).toEqual([]);
+
+    // 2. Телохранитель + Фокусник
+    let gBg = createGame(
+      { rules: { announceSaves: true } },
+      [
+        { id: 'm', name: 'Мафия', role: 'mafia' },
+        { id: 'f', name: 'Фокусник', role: 'magician' },
+        { id: 'bg', name: 'Телохранитель', role: 'bodyguard' },
+        { id: 'c1', name: 'Мирный 1', role: 'civilian' },
+        { id: 'c2', name: 'Мирный 2', role: 'civilian' },
+      ],
+      12,
+    ).state;
+    gBg = submitNightAction(gBg, 'm', { kind: 'mafiaVote', target: 'c1' }).state;
+    gBg = submitNightAction(gBg, 'f', { kind: 'ability', ability: 'swap', targets: ['c1', 'c2'] }).state;
+    gBg = submitNightAction(gBg, 'bg', { kind: 'ability', ability: 'guard', targets: ['c1'] }).state;
+    gBg = submitNightAction(gBg, 'c1', { kind: 'pass' }).state;
+    gBg = submitNightAction(gBg, 'c2', { kind: 'pass' }).state;
+    const rBg = resolveNight(gBg);
+    expect(players(rBg.state).find((p) => p.id === 'bg')?.alive).toBe(false);
+    expect(players(rBg.state).find((p) => p.id === 'c2')?.alive).toBe(true);
+    const rawBgSaved = rBg.events.find((e) => e.type === 'saved')!;
+    expect(rawBgSaved.targets).toEqual(['c1']);
+    expect(rawBgSaved.data.publicTarget).toBe('c2');
+    const bgViewSaved = viewFor(rBg.state, 'bg').events.find((e) => e.type === 'saved');
+    const c1ViewSavedBg = viewFor(rBg.state, 'c1').events.find((e) => e.type === 'saved');
+    const pubSavedBg = viewFor(rBg.state, null).events.find((e) => e.type === 'saved');
+    expect(bgViewSaved?.targets).toEqual(['c1']);
+    expect(bgViewSaved?.data).not.toHaveProperty('publicTarget');
+    expect(c1ViewSavedBg?.redacted).toBe(true);
+    expect(c1ViewSavedBg?.targets).toEqual([]);
+    expect(pubSavedBg?.redacted).toBe(true);
+    expect(pubSavedBg?.targets).toEqual([]);
+    const pubWithTargetsBg = projectEvent(rBg.state, { ...rawBgSaved, stealth: { visibility: { all: true, players: [], teams: [] }, actors: false, targets: true, data: [] } }, 'c1');
+    expect(pubWithTargetsBg?.targets).toEqual(['c2']);
+    for (const p of players(rBg.state)) expect(findLeaks(rBg.state, p.id)).toEqual([]);
+    expect(findLeaks(rBg.state, null)).toEqual([]);
   });
 
   it('Всего 29 ролей в каталоге', () => {

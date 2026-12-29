@@ -201,10 +201,11 @@ export class RoomConnection {
       this.failPending('NETWORK', 'Соединение потеряно');
       if (this.stopped) return;
       const final =
-        event.code === CLOSE_CODES.REJECTED ||
-        event.code === CLOSE_CODES.REMOVED ||
-        event.code === CLOSE_CODES.REPLACED ||
-        event.code === CLOSE_CODES.ROOM_CLOSED;
+        this.lastError?.code !== 'ROOM_BUSY' &&
+        (event.code === CLOSE_CODES.REJECTED ||
+          event.code === CLOSE_CODES.REMOVED ||
+          event.code === CLOSE_CODES.REPLACED ||
+          event.code === CLOSE_CODES.ROOM_CLOSED);
       if (final) {
         const code: ErrorCode =
           this.lastError?.code ??

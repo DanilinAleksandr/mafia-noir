@@ -29,7 +29,10 @@ export const LIMITS_SERVER = {
   /** Одновременных соединений с комнатой (включая ещё не вошедших). */
   maxSockets: 60,
   /** Лимит ещё не вошедших сокетов с одного адреса. */
-  maxUnauthSocketsPerIp: 4,
+  maxUnauthSocketsPerIp: 20,
+  /** Максимум одновременных проверок пароля (PBKDF2) на комнату и с одного адреса. */
+  authInFlightPerRoom: 12,
+  authInFlightPerIp: 8,
   /** Сколько ждать `hello` от нового сокета, прежде чем считать его «висячим». */
   helloTimeoutMs: 15 * SECOND,
   /** Создание комнат (Gate): с одного адреса и всего. */

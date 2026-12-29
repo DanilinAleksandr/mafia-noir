@@ -434,7 +434,7 @@ export function resolveNight(state: GameState): StepResult {
 
   // ── 3. защиты ──
   const healed = new Map<PlayerId, { by: SaveKind; actor: PlayerId; shownTarget: PlayerId }>();
-  const guards = new Map<PlayerId, PlayerId[]>();
+  const guards = new Map<PlayerId, { actor: PlayerId; shownTarget: PlayerId }[]>();
   const blessed: PlayerId[] = [];
   const blessedBy: Record<PlayerId, PlayerId[]> = {};
   for (const act of ofStep(live, 'protect')) {
@@ -447,7 +447,9 @@ export function resolveNight(state: GameState): StepResult {
       if (!healed.has(target)) healed.set(target, { by: 'potion', actor: act.actor.id, shownTarget });
     } else if (act.def.id === 'guard') {
       // после подмены целей Телохранитель не может охранять сам себя
-      if (target !== act.actor.id) guards.set(target, [...(guards.get(target) ?? []), act.actor.id]);
+      if (target !== act.actor.id) {
+        guards.set(target, [...(guards.get(target) ?? []), { actor: act.actor.id, shownTarget }]);
+      }
     } else if (act.def.id === 'bless') {
       blessed.push(target);
       blessedBy[target] = [...(blessedBy[target] ?? []), act.actor.id];
@@ -561,21 +563,24 @@ export function resolveNight(state: GameState): StepResult {
   if (!night.truceNight) {
     for (const attack of attacks) {
       let victim = attack.target;
-      let redirectedToGuard = false;
       // Телохранитель закрывает собой: удар переходит на него (не действует на яд и пожар)
-      const guard = attack.bypassGuard
+      const guardEntry = attack.bypassGuard
         ? undefined
-        : (guards.get(victim) ?? []).find((g) => g !== attack.attacker && g !== victim);
-      if (guard) {
+        : (guards.get(victim) ?? []).find((g) => g.actor !== attack.attacker && g.actor !== victim);
+      if (guardEntry) {
         emit(ctx, 'saved', {
-          actors: [guard],
-          targets: [victim],
-          data: { by: 'guard', attack: attack.cause, ...(saveCauseHidden ? { causeHidden: true } : {}) },
-          visibility: toPlayers(guard),
+          actors: [guardEntry.actor],
+          targets: [guardEntry.shownTarget],
+          data: {
+            by: 'guard',
+            attack: attack.cause,
+            ...(saveCauseHidden ? { causeHidden: true } : {}),
+            ...(guardEntry.shownTarget !== victim ? { publicTarget: victim } : {}),
+          },
+          visibility: toPlayers(guardEntry.actor),
           stealth: saveStealth(s),
         });
-        victim = guard;
-        redirectedToGuard = true;
+        victim = guardEntry.actor;
       }
       if (dying.has(victim)) {
         if (attack.cause === 'sniperShot') sniperHits.push({ attacker: attack.attacker, victim });
@@ -585,8 +590,13 @@ export function resolveNight(state: GameState): StepResult {
       if (heal) {
         emit(ctx, 'saved', {
           actors: [heal.actor],
-          targets: [redirectedToGuard ? victim : heal.shownTarget],
-          data: { by: heal.by, attack: attack.cause, ...(saveCauseHidden ? { causeHidden: true } : {}) },
+          targets: [heal.shownTarget],
+          data: {
+            by: heal.by,
+            attack: attack.cause,
+            ...(saveCauseHidden ? { causeHidden: true } : {}),
+            ...(heal.shownTarget !== victim ? { publicTarget: victim } : {}),
+          },
           visibility: toPlayers(heal.actor),
           stealth: saveStealth(s),
         });

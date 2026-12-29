@@ -543,30 +543,32 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
         ) : null
       }
       extra={
-        you.role === 'arsonist' && option.id !== 'ignite' ? (
+        you.role === 'arsonist' ? (
           <div className="mb-3 space-y-2">
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/35 px-3 py-2 text-xs text-muted">
-              <span>{t.game.notebook.dousedList(aliveDoused.map((id) => view.players.find((p) => p.id === id)?.name ?? id).join(', '))}</span>
-              {hasIgnite ? (
-                <Button
-                  size="sm"
-                  tone="wine"
-                  disabled={igniteBusy}
-                  onClick={() => {
-                    setIgniteBusy(true);
-                    store.setNightChoice('ignite');
-                    void store
-                      .night({ kind: 'ability', ability: 'ignite', targets: [you.id] })
-                      .then((reply) => {
-                        if (reply.ok) setAbilityResetSeq((n) => n + 1);
-                      })
-                      .finally(() => setIgniteBusy(false));
-                  }}
-                >
-                  {t.game.notebook.igniteNow}
-                </Button>
-              ) : null}
-            </div>
+            {option.id !== 'ignite' ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/35 px-3 py-2 text-xs text-muted">
+                <span>{t.game.notebook.dousedList(aliveDoused.map((id) => view.players.find((p) => p.id === id)?.name ?? id).join(', '))}</span>
+                {hasIgnite ? (
+                  <Button
+                    size="sm"
+                    tone="wine"
+                    disabled={igniteBusy}
+                    onClick={() => {
+                      setIgniteBusy(true);
+                      store.setNightChoice('ignite');
+                      void store
+                        .night({ kind: 'ability', ability: 'ignite', targets: [you.id] })
+                        .then((reply) => {
+                          if (reply.ok) setAbilityResetSeq((n) => n + 1);
+                        })
+                        .finally(() => setIgniteBusy(false));
+                    }}
+                  >
+                    {t.game.notebook.igniteNow}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
             {hasIgnite && truceNight ? (
               <p className="rounded-xl border border-gold-400/35 bg-gold-400/10 px-3 py-2 text-xs text-gold-100">
                 Сегодня «Ночь перемирия»: поджог не сработает и бензин сохранится.

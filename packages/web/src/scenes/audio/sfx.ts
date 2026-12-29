@@ -187,7 +187,7 @@ function getAudioContext(): AudioContext | null {
       return null;
     }
   }
-  if (audioCtx.state === 'suspended') {
+  if (audioCtx.state !== 'running') {
     void audioCtx.resume().catch(() => undefined);
   }
   return audioCtx;
@@ -197,18 +197,18 @@ function bindUnlock(): void {
   if (unlockBound || typeof window === 'undefined') return;
   unlockBound = true;
   const unlock = () => {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => undefined);
-    }
-    if (ctx.state === 'running') {
-      window.removeEventListener('pointerdown', unlock, true);
-      window.removeEventListener('touchstart', unlock, true);
+    if (audioCtx && audioCtx.state === 'running') return;
+    getAudioContext();
+  };
+  const onVisibility = () => {
+    if (!document.hidden && audioCtx && audioCtx.state !== 'running') {
+      void audioCtx.resume().catch(() => undefined);
     }
   };
+  // Не снимаем слушатели навсегда: на iOS Safari контекст переходит в 'interrupted' после блокировки/сворачивания
   window.addEventListener('pointerdown', unlock, { passive: true, capture: true });
   window.addEventListener('touchstart', unlock, { passive: true, capture: true });
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
 }
 
 function load(id: SoundId): Promise<AudioBuffer | null> {
@@ -220,7 +220,10 @@ function load(id: SoundId): Promise<AudioBuffer | null> {
     const ctx = new OfflineAudioContext(1, Math.ceil(def.seconds * RATE), RATE);
     def.synth(ctx);
     return await ctx.startRendering();
-  })().catch(() => null);
+  })().catch(() => {
+    cache.delete(id);
+    return null;
+  });
   cache.set(id, promise);
   return promise;
 }
@@ -244,10 +247,13 @@ export const sfx = {
   play(id: SoundId, options: { rate?: number; volume?: number } = {}): void {
     if (!getPrefs().sound) return;
     bindUnlock();
+    // Создаём/пробуждаем AudioContext синхронно внутри user gesture (критично для iOS Safari)
+    const syncCtx = getAudioContext();
     void load(id).then((buffer) => {
       if (!buffer || !getPrefs().sound || mutedState) return;
-      const ctx = getAudioContext();
+      const ctx = syncCtx ?? getAudioContext();
       if (!ctx || !masterGain) return;
+      if (ctx.state !== 'running') void ctx.resume().catch(() => undefined);
       try {
         const src = ctx.createBufferSource();
         src.buffer = buffer;

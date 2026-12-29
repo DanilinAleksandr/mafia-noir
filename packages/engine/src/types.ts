@@ -508,7 +508,7 @@ export interface EventDataMap {
     decidedBy: 'votes' | 'don' | 'random';
   };
   /** actors: [спаситель], targets: [спасённый]. */
-  saved: { by: SaveKind; attack: DeathCause; causeHidden?: boolean };
+  saved: { by: SaveKind; attack: DeathCause; causeHidden?: boolean; publicTarget?: PlayerId };
   /** actors: [убийца] (если есть), targets: [погибший]. */
   death: { cause: DeathCause };
   /** targets: [игрок]. */

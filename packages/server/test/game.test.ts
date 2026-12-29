@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { createGame, resolveNight, submitNightAction } from '@mafia/engine';
 import type { RoleId } from '@mafia/engine';
 import type { GameSnapshot, ServerMessage, SettingsPatch } from '@mafia/protocol';
+import { personalScenes } from '../src/game-view';
 import { Client, Table, hibernate, http } from './harness';
 import { allReady, playNight } from './play';
 
@@ -974,5 +976,100 @@ describe('Устойчивость', () => {
     // остальных это не касается
     expect(await table.host.request({ t: 'settings', patch: { display: 'open' } })).toMatchObject({ ok: true });
     await table.closeAll();
+  });
+});
+
+describe('personalScenes: Любовница + Перепутанные адреса и спасения при Фокуснике', () => {
+  it('Любовница перенаправляется от addressesSwapped, но НЕ от Фокусника', () => {
+    // 1. Фокусник меняет c1 <-> c2: Любовница блокирует c1, личную сцену получает c1 (не c2)
+    let gMag = createGame(
+      {},
+      [
+        { id: 'm', name: 'Мафия', role: 'mafia' },
+        { id: 'f', name: 'Фокусник', role: 'magician' },
+        { id: 'mis', name: 'Любовница', role: 'mistress' },
+        { id: 'c1', name: 'Мирный 1', role: 'civilian' },
+        { id: 'c2', name: 'Мирный 2', role: 'civilian' },
+      ],
+      21,
+    ).state;
+    gMag = submitNightAction(gMag, 'm', { kind: 'mafiaVote', target: null }).state;
+    gMag = submitNightAction(gMag, 'f', { kind: 'ability', ability: 'swap', targets: ['c1', 'c2'] }).state;
+    gMag = submitNightAction(gMag, 'mis', { kind: 'ability', ability: 'block', targets: ['c1'] }).state;
+    gMag = submitNightAction(gMag, 'c1', { kind: 'pass' }).state;
+    gMag = submitNightAction(gMag, 'c2', { kind: 'pass' }).state;
+    const rMag = resolveNight(gMag);
+    expect(personalScenes(rMag.state, rMag.events, 'c1', 'cinema').map((s) => s.ability)).toContain('block');
+    expect(personalScenes(rMag.state, rMag.events, 'c2', 'cinema').map((s) => s.ability)).not.toContain('block');
+
+    // 2. Событие addressesSwapped (перепутанные адреса): сцену получает реально заблокированный игрок
+    let gCity = createGame(
+      { rules: { cityEventsChance: 0 } },
+      [
+        { id: 'm', name: 'Мафия', role: 'mafia' },
+        { id: 'mis', name: 'Любовница', role: 'mistress' },
+        { id: 'c1', name: 'Мирный 1', role: 'civilian' },
+        { id: 'c2', name: 'Мирный 2', role: 'civilian' },
+      ],
+      22,
+    ).state;
+    gCity = { ...gCity, night: { ...gCity.night!, swappedAddresses: true } };
+    gCity = submitNightAction(gCity, 'm', { kind: 'mafiaVote', target: null }).state;
+    gCity = submitNightAction(gCity, 'mis', { kind: 'ability', ability: 'block', targets: ['c1'] }).state;
+    gCity = submitNightAction(gCity, 'c1', { kind: 'pass' }).state;
+    gCity = submitNightAction(gCity, 'c2', { kind: 'pass' }).state;
+    const rCity = resolveNight(gCity);
+    const blockedEv = rCity.events.find((e) => e.type === 'blocked');
+    const actualBlocked = blockedEv?.targets[0];
+    expect(actualBlocked).toBeDefined();
+    for (const p of rCity.state.players) {
+      if (p.id === 'mis') continue;
+      const hasBlockScene = personalScenes(rCity.state, rCity.events, p.id, 'cinema').some((s) => s.ability === 'block');
+      expect(hasBlockScene).toBe(p.id === actualBlocked);
+    }
+  });
+
+  it('Доктор и Телохранитель + Фокусник: saved: true получает реально спасённый B, а не A', () => {
+    // Доктор
+    let gDoc = createGame(
+      { rules: { announceSaves: true } },
+      [
+        { id: 'm', name: 'Мафия', role: 'mafia' },
+        { id: 'f', name: 'Фокусник', role: 'magician' },
+        { id: 'doc', name: 'Доктор', role: 'doctor' },
+        { id: 'c1', name: 'Мирный 1', role: 'civilian' },
+        { id: 'c2', name: 'Мирный 2', role: 'civilian' },
+      ],
+      23,
+    ).state;
+    gDoc = submitNightAction(gDoc, 'm', { kind: 'mafiaVote', target: 'c1' }).state;
+    gDoc = submitNightAction(gDoc, 'f', { kind: 'ability', ability: 'swap', targets: ['c1', 'c2'] }).state;
+    gDoc = submitNightAction(gDoc, 'doc', { kind: 'ability', ability: 'heal', targets: ['c1'] }).state;
+    gDoc = submitNightAction(gDoc, 'c1', { kind: 'pass' }).state;
+    gDoc = submitNightAction(gDoc, 'c2', { kind: 'pass' }).state;
+    const rDoc = resolveNight(gDoc);
+    expect(personalScenes(rDoc.state, rDoc.events, 'c2', 'stealth')).toMatchObject([{ ability: 'heal', saved: true }]);
+    expect(personalScenes(rDoc.state, rDoc.events, 'c1', 'stealth')).toEqual([]);
+
+    // Телохранитель
+    let gBg = createGame(
+      { rules: { announceSaves: true } },
+      [
+        { id: 'm', name: 'Мафия', role: 'mafia' },
+        { id: 'f', name: 'Фокусник', role: 'magician' },
+        { id: 'bg', name: 'Телохранитель', role: 'bodyguard' },
+        { id: 'c1', name: 'Мирный 1', role: 'civilian' },
+        { id: 'c2', name: 'Мирный 2', role: 'civilian' },
+      ],
+      24,
+    ).state;
+    gBg = submitNightAction(gBg, 'm', { kind: 'mafiaVote', target: 'c1' }).state;
+    gBg = submitNightAction(gBg, 'f', { kind: 'ability', ability: 'swap', targets: ['c1', 'c2'] }).state;
+    gBg = submitNightAction(gBg, 'bg', { kind: 'ability', ability: 'guard', targets: ['c1'] }).state;
+    gBg = submitNightAction(gBg, 'c1', { kind: 'pass' }).state;
+    gBg = submitNightAction(gBg, 'c2', { kind: 'pass' }).state;
+    const rBg = resolveNight(gBg);
+    expect(personalScenes(rBg.state, rBg.events, 'c2', 'stealth')).toMatchObject([{ ability: 'guard', saved: true }]);
+    expect(personalScenes(rBg.state, rBg.events, 'c1', 'stealth')).toEqual([]);
   });
 });

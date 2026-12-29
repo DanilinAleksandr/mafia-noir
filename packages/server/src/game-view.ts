@@ -24,7 +24,7 @@ export function compositionOf(game: GameState): RoleCount[] {
 }
 
 /** Способности, которые в режиме «Скрытный» сценами не становятся: они выдали бы информационные роли или подмену. */
-export const STEALTH_HIDDEN_ABILITIES: readonly AbilityId[] = ['check', 'investigate', 'scout', 'compare', 'stay', 'swap'];
+export const STEALTH_HIDDEN: readonly AbilityId[] = ['check', 'investigate', 'scout', 'compare', 'stay', 'swap'];
 
 /** Подготовительные/скрытые способности, которые не становятся личными сценами ни в одном режиме. */
 export const NO_SCENE_ABILITIES: readonly AbilityId[] = ['poison', 'douse'];
@@ -33,30 +33,37 @@ export const NO_SCENE_ABILITIES: readonly AbilityId[] = ['poison', 'douse'];
 export const STEALTH_SAVE_ONLY_ABILITIES: readonly AbilityId[] = ['heal', 'potionHeal', 'guard', 'bless', 'cover'];
 
 /** Способности, на которые не распространяется подмена целей Фокусником или «Перепутанными адресами». */
-const NO_REDIRECT_ABILITIES: readonly AbilityId[] = ['link', 'block', 'swap', 'ignite'];
+const NO_REDIRECT_ABILITIES: readonly AbilityId[] = ['link', 'swap', 'ignite'];
+
+/** Только подмена от события «Перепутанные адреса» (применяется к Любовнице `block`). */
+function citySwapForRound(log: readonly GameEvent[], round: number): (id: PlayerId) => PlayerId {
+  const citySwapMap = new Map<PlayerId, PlayerId>();
+  for (const e of log) {
+    if (e.round !== round || e.phase !== 'night' || e.type !== 'addressesSwapped' || e.targets.length < 2) continue;
+    const [a, b] = e.targets as [PlayerId, PlayerId];
+    citySwapMap.set(a, b);
+    citySwapMap.set(b, a);
+  }
+  if (citySwapMap.size === 0) return (id) => id;
+  return (id) => citySwapMap.get(id) ?? id;
+}
 
 /** Функция перенаправления целей в раунде `round` с учётом Фокусника и «Перепутанных адресов». */
 function redirectForRound(log: readonly GameEvent[], round: number): (id: PlayerId) => PlayerId {
   const magicianSwaps: [PlayerId, PlayerId][] = [];
-  const citySwapMap = new Map<PlayerId, PlayerId>();
   for (const e of log) {
-    if (e.round !== round || e.phase !== 'night') continue;
-    if (e.type === 'swapped' && e.targets.length >= 2) {
-      magicianSwaps.push([e.targets[0]!, e.targets[1]!]);
-    } else if (e.type === 'addressesSwapped' && e.targets.length >= 2) {
-      const [a, b] = e.targets as [PlayerId, PlayerId];
-      citySwapMap.set(a, b);
-      citySwapMap.set(b, a);
-    }
+    if (e.round !== round || e.phase !== 'night' || e.type !== 'swapped' || e.targets.length < 2) continue;
+    magicianSwaps.push([e.targets[0]!, e.targets[1]!]);
   }
-  if (magicianSwaps.length === 0 && citySwapMap.size === 0) return (id) => id;
+  const citySwap = citySwapForRound(log, round);
+  if (magicianSwaps.length === 0) return citySwap;
   return (id) => {
     let cur = id;
     for (const [a, b] of magicianSwaps) {
       if (cur === a) cur = b;
       else if (cur === b) cur = a;
     }
-    return citySwapMap.get(cur) ?? cur;
+    return citySwap(cur);
   };
 }
 
@@ -81,11 +88,20 @@ export function personalScenes(
 ): Scene[] {
   const scenes: Scene[] = [];
   const redirectByRound = new Map<number, (id: PlayerId) => PlayerId>();
+  const citySwapByRound = new Map<number, (id: PlayerId) => PlayerId>();
   const redirectOf = (round: number) => {
     let fn = redirectByRound.get(round);
     if (!fn) {
       fn = redirectForRound(game.log, round);
       redirectByRound.set(round, fn);
+    }
+    return fn;
+  };
+  const citySwapOf = (round: number) => {
+    let fn = citySwapByRound.get(round);
+    if (!fn) {
+      fn = citySwapForRound(game.log, round);
+      citySwapByRound.set(round, fn);
     }
     return fn;
   };
@@ -98,14 +114,15 @@ export function personalScenes(
     if (!actor || !ability || ability.step === 'attack' || !ability.visit || NO_SCENE_ABILITIES.includes(ability.id)) continue;
     const effectiveTargets = NO_REDIRECT_ABILITIES.includes(ability.id)
       ? event.targets
-      : event.targets.map(redirectOf(event.round));
+      : ability.id === 'block'
+        ? event.targets.map(citySwapOf(event.round))
+        : event.targets.map(redirectOf(event.round));
     if (!effectiveTargets.includes(playerId)) continue;
-    if (display === 'stealth' && STEALTH_HIDDEN_ABILITIES.includes(ability.id)) continue;
+    if (display === 'stealth' && STEALTH_HIDDEN.includes(ability.id)) continue;
     const saved = game.log.some((e) => {
       if (e.type !== 'saved' || e.round !== event.round || e.phase !== 'night' || e.actors[0] !== actorId) return false;
-      const t0 = e.targets[0];
-      if (!t0) return false;
-      return e.data.by === 'guard' ? t0 === playerId : redirectOf(event.round)(t0) === playerId;
+      const actualTarget = e.data.publicTarget ?? e.targets[0];
+      return actualTarget === playerId;
     });
     if (display === 'stealth' && STEALTH_SAVE_ONLY_ABILITIES.includes(ability.id) && !saved) continue;
     scenes.push({

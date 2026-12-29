@@ -40,7 +40,7 @@ jobs:
       - name: Откат
         working-directory: packages/server
         run: |
-          if [[ ! "$VERSION_ID" =~ ^[0-9a-fA-F-]*$ ]]; then
+          if [[ ! "$VERSION_ID" =~ ^([0-9a-fA-F][0-9a-fA-F-]*)?$ ]]; then
             echo "::error::Некорректный ID версии: разрешены только hex-символы и дефис"
             exit 1
           fi

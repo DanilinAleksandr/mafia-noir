@@ -17,11 +17,32 @@ export interface NewspaperIssue {
   dayLabel?: string;
 }
 
+let sfxMod: typeof import('../scenes/audio/sfx') | null = null;
+let sfxPromise: Promise<typeof import('../scenes/audio/sfx') | null> | null = null;
+
+function warmSfx(): Promise<typeof import('../scenes/audio/sfx') | null> {
+  if (sfxMod) return Promise.resolve(sfxMod);
+  if (!sfxPromise) {
+    sfxPromise = import('../scenes/audio/sfx')
+      .then((m) => {
+        sfxMod = m;
+        return m;
+      })
+      .catch(() => {
+        sfxPromise = null;
+        return null;
+      });
+  }
+  return sfxPromise;
+}
+
 function playPaperRustle(): void {
   vibrate('tap');
-  void import('../scenes/audio/sfx')
-    .then((m) => m.sfx.play('paper'))
-    .catch(() => {});
+  if (sfxMod) {
+    sfxMod.sfx.play('paper');
+    return;
+  }
+  void warmSfx().then((m) => m?.sfx.play('paper'));
 }
 
 export function NewspaperCard({
@@ -91,6 +112,10 @@ export function NewspaperStack({
     setIndex(0);
     setDirection(1);
   }, [topId]);
+
+  useEffect(() => {
+    if (issues.length > 1) void warmSfx();
+  }, [issues.length]);
 
   if (issues.length === 0) return null;
   if (issues.length === 1) {

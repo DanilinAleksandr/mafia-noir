@@ -1,6 +1,6 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { type ReactNode, Suspense, lazy, useEffect } from 'react';
-import { Spinner } from './components/ui';
+import { Component, type ErrorInfo, type ReactNode, Suspense, lazy, useEffect } from 'react';
+import { Button, Spinner } from './components/ui';
 import { type Route, useRoute } from './router';
 import { Home } from './screens/Home';
 import { usePrefs } from './settings/prefs';
@@ -32,6 +32,35 @@ function metaForRoute(route: Route): { title: string; canonicalPath: string | nu
       return { title: `Комната ${route.code} — Mafia-noir`, canonicalPath: null };
     case 'devScenes':
       return { title: 'Сцены — Mafia-noir', canonicalPath: null };
+  }
+}
+
+class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  override state = { hasError: false };
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error('Ошибка отображения экрана:', error, info);
+  }
+
+  override render(): ReactNode {
+    if (this.state.hasError) {
+      return (
+        <div className="flex min-h-dvh items-center justify-center px-6 text-center">
+          <div className="max-w-sm space-y-4 rounded-2xl border border-gold-400/25 bg-[#120f15]/95 p-6 shadow-2xl">
+            <h1 className="gold-text font-display text-2xl font-bold">Не удалось загрузить экран</h1>
+            <p className="text-sm text-muted">Возможно, вышло обновление игры или пропала сеть.</p>
+            <Button tone="gold" block onClick={() => window.location.reload()}>
+              Обновить страницу
+            </Button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
   }
 }
 
@@ -90,20 +119,22 @@ export function App() {
   return (
     <MotionConfig reducedMotion={prefs.reduceMotion ? 'always' : 'user'}>
       <div className="scene-bg grain min-h-dvh">
-        <Suspense fallback={<RouteFallback />}>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={screen.key}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="min-h-dvh"
-            >
-              {screen.node}
-            </motion.div>
-          </AnimatePresence>
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={<RouteFallback />}>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={screen.key}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="min-h-dvh"
+              >
+                {screen.node}
+              </motion.div>
+            </AnimatePresence>
+          </Suspense>
+        </ErrorBoundary>
       </div>
     </MotionConfig>
   );

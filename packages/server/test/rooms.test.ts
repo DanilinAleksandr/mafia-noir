@@ -701,4 +701,33 @@ describe('Ручной состав и скрытный режим', () => {
     expect(table.clients.map((c) => c.game?.tableTheme)).toEqual(['marble', 'marble', 'marble', 'marble']);
     await table.closeAll();
   });
+
+  it('10 игроков с одного IP (один Wi-Fi) одновременно входят в комнату без ROOM_BUSY; перегрузка даёт 1013', async () => {
+    const table = await Table.create(0);
+    const wifiIp = '198.51.100.42';
+    const joining = Array.from({ length: 10 }, async (_, i) => {
+      const client = await Client.open(table.code, { 'CF-Connecting-IP': wifiIp });
+      client.send({ t: 'hello', v: PROTOCOL_VERSION, name: `WiFi-${i + 1}`, password: 'пароль' });
+      await client.until(() => client.memberId !== '' || client.closed !== null);
+      return client;
+    });
+    const clients = await Promise.all(joining);
+    for (const client of clients) {
+      expect(client.memberId).not.toBe('');
+      expect(client.closed).toBeNull();
+    }
+    table.clients.push(...clients);
+
+    // Имитация перегрузки PBKDF2 с одного IP: сервер должен закрыть сокет кодом 1013 (временная ошибка), а не 4000
+    const busyIp = '198.51.100.77';
+    await runInDurableObject(stubOf(table.code), (instance: Room) => {
+      (instance as unknown as { authInFlight: Map<string, number> }).authInFlight.set(`ip:${busyIp}`, 8);
+    });
+    const extra = await Client.open(table.code, { 'CF-Connecting-IP': busyIp });
+    extra.send({ t: 'hello', v: PROTOCOL_VERSION, name: 'Extra', password: 'пароль' });
+    await extra.untilClosed();
+    expect(extra.lastError()?.code).toBe('ROOM_BUSY');
+    expect(extra.closed?.code).toBe(1013);
+    await table.closeAll();
+  });
 });
