@@ -28,6 +28,10 @@ export const LIMITS_SERVER = {
   attemptsLockMs: 10 * MINUTE,
   /** Одновременных соединений с комнатой (включая ещё не вошедших). */
   maxSockets: 60,
+  /** Лимит ещё не вошедших сокетов с одного адреса. */
+  maxUnauthSocketsPerIp: 4,
+  /** Сколько ждать `hello` от нового сокета, прежде чем считать его «висячим». */
+  helloTimeoutMs: 15 * SECOND,
   /** Создание комнат (Gate): с одного адреса и всего. */
   roomsPerIpPer10Min: 6,
   roomsPerIpPerDay: 30,
@@ -109,4 +113,6 @@ export interface SocketAttachment {
   /** Участник, под которым вошло соединение; null — ещё не вошло. */
   m: MemberId | null;
   ip: string;
+  /** Когда соединение было открыто (для вытеснения зависших неавторизованных сокетов). */
+  openedAt?: number;
 }

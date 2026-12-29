@@ -286,7 +286,9 @@ export function allowedToKnow(state: GameState, viewerId: PlayerId | null): Set<
     if (!viewer || e.type !== 'roleLearned') continue;
     const actor = state.players.find((p) => p.id === e.actors[0]);
     const own = e.actors.includes(viewer.id);
-    const fromTeam = actor?.role === 'consigliere' && viewer.team === 'black';
+    const aliveOrBeforeDeath =
+      viewer.alive || viewer.death?.eventId === undefined || e.id <= viewer.death.eventId;
+    const fromTeam = actor?.role === 'consigliere' && viewer.team === 'black' && aliveOrBeforeDeath;
     if (own || fromTeam) for (const t of e.targets) known.add(t);
   }
   return known;
@@ -320,6 +322,12 @@ export function findLeaks(state: GameState, viewerId: PlayerId | null): string[]
   };
   // названия ролей, которых зритель знать не должен, не встречаются в представлении нигде
   const knownRoles = new Set(state.players.filter((p) => known.has(p.id)).map((p) => p.role));
+  // при подмене Фокусника (3А) зритель может увидеть роль из собственного/командного roleLearned
+  for (const e of view.events) {
+    if (e.type === 'roleLearned' && !e.redacted && e.data.role) {
+      knownRoles.add(e.data.role);
+    }
+  }
   const hiddenRoles = new Set(state.players.filter((p) => !known.has(p.id)).map((p) => p.role));
   const json = JSON.stringify(sanitized);
   for (const role of ROLE_IDS) {

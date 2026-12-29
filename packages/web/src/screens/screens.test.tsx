@@ -213,7 +213,7 @@ describe('Ночь', () => {
     const night = vi.spyOn(store, 'night').mockResolvedValue(OK);
     renderWith(store, <NightPanel />);
     expect(screen.queryByTestId('night-role-header')).toBeNull();
-    expect(screen.getByText(/Ваш выбор этой ночью ни на что не повлияет/)).toBeInTheDocument();
+    expect(screen.getByText(/Этой ночью у вас нет активного действия/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Лечь спать' }));
     expect(night).toHaveBeenCalledWith({ kind: 'pass' });
   });
@@ -446,7 +446,7 @@ describe('День', () => {
     };
     render(<SettingsSummary room={r} />);
     const summary = screen.getByTestId('settings-summary');
-    expect(summary).toHaveTextContent('до 1 убийцы');
+    expect(summary).toHaveTextContent('до 1 убийства');
     expect(summary).toHaveTextContent('★ Комиссар');
     expect(summary).toHaveTextContent('События: 15%');
     expect(summary).toHaveTextContent('Стол: Случайная');
@@ -653,11 +653,11 @@ describe('День', () => {
 });
 
 describe('Игровой экран и ведущий', () => {
-  it('ведущему — экран с ролями и ходами, игроку — без «закулисья»', () => {
+  it('ведущему — экран с ролями и ходами, игроку — без «закулисья»', async () => {
     const state = submitNightAction(newGame([...ROLES]), 'm2', { kind: 'ability', ability: 'check', targets: ['m1'] }).state;
     const narrator = storeWith({ memberId: 'm0', room: room(5, 'm0', { stage: 'game' }), game: snapshot(state, null, 'night', {}, true) });
     const { unmount } = renderWith(narrator, <GameScreen />);
-    expect(screen.getByTestId('narrator')).toBeInTheDocument();
+    expect(await screen.findByTestId('narrator')).toBeInTheDocument();
     expect(screen.getByText('Проверить: Аня')).toBeInTheDocument();
     expect(screen.getAllByText('Мафия').length).toBeGreaterThan(0);
     unmount();

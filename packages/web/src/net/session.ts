@@ -80,13 +80,24 @@ export function lastSession(): Session | null {
   return code ? savedSession(code) : null;
 }
 
+function clearRoomScopedKeys(code: string): void {
+  safeSet(sessionStorage, roomPasswordKey(code), null);
+  safeSet(localStorage, roomPasswordKey(code), null);
+  safeSet(localStorage, `mafia.tags.${code}`, null);
+  safeSet(localStorage, `mafia.notes.${code}`, null);
+  safeSet(sessionStorage, `mafia.ready.${code}`, null);
+}
+
 export function storeSession(session: Session): void {
   safeSet(sessionStorage, TAB_KEY, JSON.stringify(session));
   const map = savedMap();
   map[session.code] = session;
   // храним не больше пяти комнат
   const codes = Object.keys(map);
-  for (const code of codes.slice(0, Math.max(0, codes.length - 5))) delete map[code];
+  for (const code of codes.slice(0, Math.max(0, codes.length - 5))) {
+    delete map[code];
+    clearRoomScopedKeys(code);
+  }
   safeSet(localStorage, SAVED_KEY, JSON.stringify(map));
   safeSet(localStorage, 'mafia.lastRoom', session.code);
 }
@@ -98,8 +109,7 @@ export function forgetSession(code: string): void {
   delete map[code];
   safeSet(localStorage, SAVED_KEY, JSON.stringify(map));
   if (safeGet(localStorage, 'mafia.lastRoom') === code) safeSet(localStorage, 'mafia.lastRoom', null);
-  safeSet(sessionStorage, roomPasswordKey(code), null);
-  safeSet(localStorage, roomPasswordKey(code), null);
+  clearRoomScopedKeys(code);
 }
 
 function roomPasswordKey(code: string): string {

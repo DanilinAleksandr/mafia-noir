@@ -1,7 +1,7 @@
 /**
  * Журнал партии: события в видимости игрока, по кругам и фазам.
  */
-import type { ViewEvent } from '@mafia/engine';
+import type { PlayerId, ViewEvent } from '@mafia/engine';
 import { t } from '../i18n';
 import { type NameOf, type Tone, describeEvent } from '../lib/describe';
 import { IconMoon, IconSun } from './icons';
@@ -31,10 +31,10 @@ const PHASE_TITLE_CLASS: Record<string, string> = {
   day: 'text-[#e8bb6c]',
 };
 
-export function Journal({ events, name }: { events: readonly ViewEvent[]; name: NameOf }) {
+export function Journal({ events, name, me = null }: { events: readonly ViewEvent[]; name: NameOf; me?: PlayerId | null }) {
   const groups: { key: string; title: string; phase: string; lines: { id: number; text: string; tone: Tone }[] }[] = [];
   for (const event of events) {
-    const line = describeEvent(event, name);
+    const line = describeEvent(event, name, me);
     if (!line) continue;
     const isEnded = event.type === 'gameEnded' || event.phase === 'ended';
     const phase = isEnded ? 'ended' : event.phase;

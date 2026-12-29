@@ -11,8 +11,10 @@ import { roleName, t } from '../i18n';
 import { vibrate } from '../settings/haptics';
 import { usePrefs } from '../settings/prefs';
 import { TEAM_PALETTE } from '../theme/tokens';
+import { IconX } from './icons';
 import { HoloCard } from './HoloCard';
 import { CardBack, CardFace } from './RoleCard';
+import { IconButton, useBodyScrollLock } from './ui';
 
 function useCardSize() {
   const calc = () => {
@@ -52,6 +54,7 @@ export function MyCardDock({
   const fast = prefs.quickPeek || prefs.reduceMotion;
   const palette = TEAM_PALETTE[team];
   const { width: cardW, height: cardH } = useCardSize();
+  useBodyScrollLock(open);
 
   useEffect(() => {
     if (!open) return;
@@ -91,6 +94,9 @@ export function MyCardDock({
         {open ? (
           <motion.div
             key="my-card-peek"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.game.myRole}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -99,8 +105,14 @@ export function MyCardDock({
             className="safe-top safe-bottom fixed inset-0 z-40 flex flex-col items-center justify-center overflow-y-auto bg-black/78 px-5 py-6 backdrop-blur-[3px]"
             data-testid="my-card-peek"
           >
+            <div className="safe-top fixed top-3 right-3 z-50">
+              <IconButton label={t.common.close} onClick={(e) => { e.stopPropagation(); closeCard(); }}>
+                <IconX />
+              </IconButton>
+            </div>
             <motion.div
               className="my-auto flex flex-col items-center text-center"
+              onClick={(e) => e.stopPropagation()}
               initial={fast ? { opacity: 0, scale: 0.94, y: 16 } : { opacity: 0.6, y: 40, scale: 0.92 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={fast ? { opacity: 0, scale: 0.94, y: 16 } : { opacity: 0, y: 40, scale: 0.92 }}

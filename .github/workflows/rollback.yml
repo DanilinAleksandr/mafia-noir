@@ -3,6 +3,13 @@
 # Миграции Durable Objects не откатываются (их и нет в обычных правках).
 name: Откат
 
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
 on:
   workflow_dispatch:
     inputs:
@@ -32,7 +39,18 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Откат
         working-directory: packages/server
-        run: npx wrangler rollback ${{ inputs.version_id }} --message "Откат из GitHub Actions (${{ github.actor }})"
+        run: |
+          if [[ ! "$VERSION_ID" =~ ^[0-9a-fA-F-]*$ ]]; then
+            echo "::error::Некорректный ID версии: разрешены только hex-символы и дефис"
+            exit 1
+          fi
+          if [ -n "$VERSION_ID" ]; then
+            npx wrangler rollback "$VERSION_ID" --message "Откат из GitHub Actions ($ACTOR)"
+          else
+            npx wrangler rollback --message "Откат из GitHub Actions ($ACTOR)"
+          fi
         env:
+          VERSION_ID: ${{ inputs.version_id }}
+          ACTOR: ${{ github.actor }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

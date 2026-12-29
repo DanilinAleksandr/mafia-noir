@@ -153,13 +153,13 @@ export function RoleReference({
                       )}
                     >
                       <div className="shrink-0">
-                        <RoleCard role={r.id} team={team} faceUp width={expanded ? 104 : 50} />
+                        <RoleCard role={r.id} team={team} faceUp width={expanded ? 104 : 50} lazy />
                       </div>
                       <span className="min-w-0 flex-1 pt-0.5">
-                        <span className="flex items-center gap-2">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span className="font-display text-lg leading-tight font-semibold text-paper">{t.roles[r.id].name}</span>
                           {inGame.has(r.id) ? (
-                            <span className="rounded-full border border-gold-300/35 bg-gold-400/18 px-1.5 text-[11px] text-gold-200">
+                            <span className="shrink-0 whitespace-nowrap rounded-full border border-gold-300/35 bg-gold-400/18 px-1.5 text-[11px] text-gold-200">
                               в игре{(inGame.get(r.id) ?? 0) > 1 ? ` ×${inGame.get(r.id)}` : ''}
                             </span>
                           ) : null}

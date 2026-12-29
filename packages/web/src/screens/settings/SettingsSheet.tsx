@@ -12,10 +12,9 @@ import type { DisplayMode, HostMode, RoomSettings, RoomSnapshot, SettingsPatch, 
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { TableThemeGrid } from '../../components/PrefsSheet';
 import { RoleCard } from '../../components/RoleCard';
-import { tableThemeLabel } from '../../components/tableThemes';
 import { IconSearch, IconX } from '../../components/icons';
 import { Button, Segmented, Sheet, Stepper, Toggle, cx } from '../../components/ui';
-import { t } from '../../i18n';
+import { plural, t } from '../../i18n';
 import { useRoomState, useStore } from '../../store/context';
 import { TEAM_CLASS } from '../../theme/tokens';
 import { BUILT_IN_SETS, type RoleSet, loadSavedSets, patchFromSet, saveSets, setFromSettings } from './presets';
@@ -41,17 +40,27 @@ function clean(patch: SettingsPatch): SettingsPatch {
 }
 
 /** Черновик настроек с отложенной отправкой. */
-function useSettingsDraft(server: RoomSettings, send: (patch: SettingsPatch) => void, open: boolean) {
+function useSettingsDraft(
+  server: RoomSettings,
+  send: (patch: SettingsPatch) => Promise<boolean>,
+  open: boolean,
+  canFlush: boolean,
+) {
   const [draft, setDraft] = useState(server);
   const pending = useRef<SettingsPatch | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inFlight = useRef(0);
+  const canFlushRef = useRef(canFlush);
+  canFlushRef.current = canFlush;
+  const serverRef = useRef(server);
+  serverRef.current = server;
 
   useEffect(() => {
-    if (!pending.current) setDraft(server);
+    if (!pending.current && inFlight.current === 0) setDraft(server);
   }, [server]);
 
   useEffect(() => {
-    if (open && !pending.current) setDraft(server);
+    if (open && !pending.current && inFlight.current === 0) setDraft(server);
   }, [open, server]);
 
   const flush = useCallback(() => {
@@ -59,7 +68,14 @@ function useSettingsDraft(server: RoomSettings, send: (patch: SettingsPatch) => 
     timer.current = null;
     const patch = pending.current;
     pending.current = null;
-    if (patch) send(clean(patch));
+    if (!patch || !canFlushRef.current) return;
+    inFlight.current += 1;
+    void send(clean(patch)).then((ok) => {
+      inFlight.current = Math.max(0, inFlight.current - 1);
+      if (!ok && !pending.current && inFlight.current === 0) {
+        setDraft(serverRef.current);
+      }
+    });
   }, [send]);
 
   useEffect(() => () => flush(), [flush]);
@@ -92,8 +108,9 @@ function roleMax(settings: RoomSettings, role: RoleId): number | null {
 export function SettingsSheet({ open, onClose, editable }: { open: boolean; onClose: () => void; editable: boolean }) {
   const store = useStore();
   const { room } = useRoomState();
-  const send = useCallback((patch: SettingsPatch) => void store.settings(patch), [store]);
-  const { draft, change, flush } = useSettingsDraft(room?.settings ?? defaultish(), send, open);
+  const send = useCallback(async (patch: SettingsPatch) => (await store.settings(patch)).ok, [store]);
+  const canFlush = editable && room?.stage === 'lobby';
+  const { draft, change, flush } = useSettingsDraft(room?.settings ?? defaultish(), send, open, canFlush);
   if (!room) return null;
   const playerCount = room.members.filter((m) => m.playing).length;
   const close = () => {
@@ -236,9 +253,11 @@ function PacingSection({
   const mode = toKillerMode(settings.composition.maxKillers);
   const budget = effectiveKillerBudget(n, settings.composition.maxKillers ?? null);
   const pacingHint = budget
-    ? budget.extra === 0
-      ? `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийства' : 'постоянных убийств'} за ночь, без доп. летальных ролей (оптимум ~4 ночи).`
-      : `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийства' : 'постоянных убийств'} и не более ${budget.extra} доп. летальной роли (~3–5 ночей).`
+    ? !Number.isFinite(budget.extra)
+      ? `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийства' : 'постоянных убийств'} за ночь, доп. летальные роли без ограничения.`
+      : budget.extra === 0
+        ? `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийства' : 'постоянных убийств'} за ночь, без доп. летальных ролей (оптимум ~4 ночи).`
+        : `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийства' : 'постоянных убийств'} и не более ${budget.extra} ${plural(budget.extra, ['доп. летальной роли', 'доп. летальных ролей', 'доп. летальных ролей'])} (~3–5 ночей).`
     : 'Без ограничений: могут выпасть и мафия, и маньяк, и охотник одновременно.';
 
   return (
@@ -378,6 +397,12 @@ function PresetsSection({ settings, onApply }: { settings: RoomSettings; onApply
           placeholder={t.settings.saveName}
           aria-label={t.settings.saveName}
           onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && name.trim()) {
+              e.preventDefault();
+              save();
+            }
+          }}
           className="h-12 w-full min-w-0 rounded-xl border border-gold-400/18 bg-black/35 px-4 text-base outline-none placeholder:text-faint focus:border-gold-400/70 sm:flex-1"
         />
         <Button tone="ghost" onClick={save} disabled={!name.trim()} className="w-full shrink-0 sm:w-auto">
@@ -750,7 +775,7 @@ function ManualSection({
                   label={`${t.settings.manual}: ${t.roles[r.id].name}`}
                   value={counts.get(r.id) ?? 0}
                   min={0}
-                  max={LIMITS.maxMembers}
+                  max={Math.max(counts.get(r.id) ?? 0, LIMITS.maxMembers - (preset.length - (counts.get(r.id) ?? 0)))}
                   disabled={!editable}
                   onChange={(v) => setCount(r.id, v)}
                 />
@@ -923,6 +948,7 @@ function CityEventsSection({
       <div className="mt-3">
         <button
           type="button"
+          aria-expanded={listOpen}
           onClick={() => setListOpen((v) => !v)}
           data-testid="city-events-toggle-list"
           className="flex w-full items-center justify-between rounded-xl border border-gold-400/18 bg-black/25 px-3.5 py-2.5 text-left text-sm font-medium text-paper hover:border-gold-400/40"
@@ -1031,7 +1057,9 @@ function TimersSection({
       <ul className="space-y-2">
         {TIMER_KEYS.map((key) => {
           const value = timers[key] ?? null;
-          const index = Math.max(0, TIMER_STEPS.findIndex((s) => s === value));
+          const foundIdx = TIMER_STEPS.findIndex((s) => s === value);
+          const steps = foundIdx >= 0 || value === null ? TIMER_STEPS : [...TIMER_STEPS, value].sort((a, b) => (a === null ? -1 : b === null ? 1 : a - b));
+          const index = Math.max(0, steps.findIndex((s) => s === value));
           return (
             <li key={key} className="flex items-center justify-between rounded-xl border border-gold-400/18 bg-black/25 px-3 py-2">
               <span className="text-sm">{t.settings.timerNames[key]}</span>
@@ -1039,13 +1067,13 @@ function TimersSection({
                 label={t.settings.timerNames[key]}
                 value={index}
                 min={0}
-                max={TIMER_STEPS.length - 1}
+                max={steps.length - 1}
                 disabled={!editable}
                 format={(i) => {
-                  const s = TIMER_STEPS[i] ?? null;
+                  const s = steps[i] ?? null;
                   return s === null ? t.common.off : t.common.seconds(s);
                 }}
-                onChange={(i) => onChange({ [key]: TIMER_STEPS[i] ?? null })}
+                onChange={(i) => onChange({ [key]: steps[i] ?? null })}
               />
             </li>
           );
@@ -1073,77 +1101,4 @@ function TableThemeSection({
 
 // ───────────────────────────── краткая сводка для лобби ─────────────────────────────
 
-export function SettingsSummary({ room }: { room: RoomSnapshot }) {
-  const s = room.settings;
-  const enabled = ROLE_LIST.filter((r) => roleEnabled(s, r.id));
-  const timers = TIMER_KEYS.filter((k) => s.timers[k] !== null && s.timers[k] !== undefined);
-  const killerLabel =
-    s.composition.maxKillers === 'auto'
-      ? 'авто'
-      : s.composition.maxKillers === 1
-        ? 'до 1 убийцы'
-        : s.composition.maxKillers === 2
-          ? 'до 2 убийц'
-          : 'без лимита';
-  return (
-    <div className="space-y-2.5 text-sm" data-testid="settings-summary">
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
-        <span>
-          <span className="text-paper">{t.displayModes[s.display].name}</span> · показ
-        </span>
-        <span>
-          <span className="text-paper">{t.hostModes[s.hostMode].name}</span>
-        </span>
-        <span>
-          <span className="text-paper">{t.votingModes[s.rules.votingMode].name}</span> голосование
-        </span>
-        {!s.composition.preset ? (
-          <span>
-            Темп: <span className="text-paper">{killerLabel}</span>
-          </span>
-        ) : null}
-        <span>
-          События:{' '}
-          <span className="text-paper">
-            {(s.rules.cityEventsChance ?? 0) === 0 ? 'выкл' : `${s.rules.cityEventsChance}%`}
-          </span>
-        </span>
-        <span>
-          Стол: <span className="text-paper">{tableThemeLabel(s.tableTheme)}</span>
-        </span>
-      </div>
-      {room.presetHidden ? (
-        <p className="text-muted">{t.settings.presetHidden}</p>
-      ) : s.composition.preset ? (
-        <p className="text-muted">
-          {t.settings.manual}: {s.composition.preset.map((r) => t.roles[r].name).join(', ')}
-        </p>
-      ) : (
-        <div className="flex flex-wrap gap-1.5">
-          {enabled.map((r) => {
-            const required = roleMin(s, r.id) > 0;
-            return (
-              <span
-                key={r.id}
-                className={cx(
-                  'rounded-full border px-2 py-0.5 text-xs',
-                  TEAM_CLASS[teamOf(r.id, s.rules)],
-                  required && 'ring-1 ring-gold-400/50',
-                )}
-              >
-                {required ? '★ ' : ''}
-                {t.roles[r.id].name}
-              </span>
-            );
-          })}
-        </div>
-      )}
-      <p className="text-xs text-muted">
-        {t.settings.timers}:{' '}
-        {timers.length === 0
-          ? t.common.off.toLowerCase()
-          : timers.map((k) => `${t.settings.timerNames[k].toLowerCase()} ${t.common.seconds(s.timers[k] as number)}`).join(', ')}
-      </p>
-    </div>
-  );
-}
+export { SettingsSummary } from './SettingsSummary';

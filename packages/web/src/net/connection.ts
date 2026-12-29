@@ -48,6 +48,8 @@ export class RoomConnection {
   private lastError: { code: ErrorCode; message: string } | null = null;
   private stopped = false;
   private welcomed = false;
+  private awaitingPong = false;
+  private listenersAttached = false;
   status: ConnectionStatus = 'connecting';
 
   constructor(
@@ -64,16 +66,14 @@ export class RoomConnection {
 
   start(): void {
     this.stopped = false;
+    this.attachListeners();
     this.open();
-    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisible);
-    if (typeof window !== 'undefined') window.addEventListener('online', this.onVisible);
   }
 
   /** Закрыть насовсем (уход со страницы комнаты). */
   stop(): void {
     this.stopped = true;
-    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible);
-    if (typeof window !== 'undefined') window.removeEventListener('online', this.onVisible);
+    this.detachListeners();
     this.clearTimers();
     const ws = this.ws;
     this.ws = null;
@@ -83,11 +83,28 @@ export class RoomConnection {
 
   /** Немедленно переподключиться (кнопка «Повторить», возврат на вкладку). */
   reconnectNow(): void {
-    if (this.stopped) this.stopped = false;
+    if (this.stopped) {
+      this.stopped = false;
+      this.attachListeners();
+    }
     if (this.ws && this.ws.readyState <= 1) return;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.open();
+  }
+
+  private attachListeners(): void {
+    if (this.listenersAttached) return;
+    this.listenersAttached = true;
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisible);
+    if (typeof window !== 'undefined') window.addEventListener('online', this.onVisible);
+  }
+
+  private detachListeners(): void {
+    if (!this.listenersAttached) return;
+    this.listenersAttached = false;
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible);
+    if (typeof window !== 'undefined') window.removeEventListener('online', this.onVisible);
   }
 
   /** Отправить сообщение и дождаться `ack` или `error`. */
@@ -103,7 +120,13 @@ export class RoomConnection {
         resolve({ ok: false, code: 'NETWORK', message: 'Сервер не ответил' });
       }, REQUEST_TIMEOUT_MS);
       this.pending.set(id, { resolve, timer });
-      ws.send(JSON.stringify({ ...message, id }));
+      try {
+        ws.send(JSON.stringify({ ...message, id }));
+      } catch {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        resolve({ ok: false, code: 'NETWORK', message: 'Нет связи с сервером' });
+      }
     });
   }
 
@@ -133,17 +156,36 @@ export class RoomConnection {
     this.ws = ws;
     ws.onopen = () => {
       if (this.ws !== ws) return;
+      this.awaitingPong = false;
       const hello: ClientMessage =
         'token' in this.auth
           ? { t: 'hello', v: PROTOCOL_VERSION, token: this.auth.token }
           : { t: 'hello', v: PROTOCOL_VERSION, name: this.auth.name, password: this.auth.password };
-      ws.send(JSON.stringify(hello));
+      try {
+        ws.send(JSON.stringify(hello));
+      } catch {
+        ws.close();
+        return;
+      }
       this.pingTimer = setInterval(() => {
-        if (ws.readyState === 1) ws.send('ping');
+        if (this.ws !== ws || ws.readyState !== 1) return;
+        if (this.awaitingPong) {
+          // сервер не ответил на предыдущий ping — «полуоткрытый» сокет (смена Wi-Fi/LTE)
+          ws.close();
+          return;
+        }
+        this.awaitingPong = true;
+        try {
+          ws.send('ping');
+        } catch {
+          ws.close();
+        }
       }, PING_MS);
     };
     ws.onmessage = (event: MessageEvent) => {
-      if (this.ws !== ws || typeof event.data !== 'string' || event.data === 'pong') return;
+      if (this.ws !== ws || typeof event.data !== 'string') return;
+      this.awaitingPong = false;
+      if (event.data === 'pong') return;
       let message: ServerMessage;
       try {
         message = JSON.parse(event.data) as ServerMessage;

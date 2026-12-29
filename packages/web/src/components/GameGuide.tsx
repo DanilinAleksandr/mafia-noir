@@ -7,7 +7,7 @@
 import { ROLE_LIST, type RoleId, type Rules, teamOf } from '@mafia/engine';
 import { DEFAULT_ROOM_RULES } from '@mafia/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   GUIDE_MODE_LABELS,
   type GuideMode,
@@ -138,7 +138,7 @@ function TourVisual({ id }: { id: TourStep['id'] }) {
           </div>
           <div className="rounded-xl border border-gold-400/40 bg-gold-400/10 p-2">
             <p className="font-semibold text-gold-200">Голос</p>
-            <p className="mt-0.5 text-[10px] text-muted">Или «Воздержусь»</p>
+            <p className="mt-0.5 text-[10px] text-muted">Или «Воздержаться»</p>
           </div>
           <div className="rounded-xl border border-wine-300/45 bg-wine-950/45 p-2">
             <p className="font-semibold text-[#f7a8ac]">Итог</p>
@@ -435,6 +435,7 @@ function RolesGuideTab({ rules }: { rules?: Rules }) {
   const effective: Rules = rules ?? DEFAULT_ROOM_RULES;
   const [filter, setFilter] = useState<RoleFilter>('classic');
   const [selectedRole, setSelectedRole] = useState<RoleId>('don');
+  const detailRef = useRef<HTMLElement | null>(null);
 
   const visibleRoles = ROLE_LIST.filter((r) => filter === 'all' || ROLE_GUIDES[r.id].modes.includes(filter));
   const activeRole = visibleRoles.find((r) => r.id === selectedRole) ?? visibleRoles[0]!;
@@ -478,7 +479,12 @@ function RolesGuideTab({ rules }: { rules?: Rules }) {
                 key={r.id}
                 type="button"
                 aria-pressed={on}
-                onClick={() => setSelectedRole(r.id)}
+                onClick={() => {
+                  setSelectedRole(r.id);
+                  if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                    detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                  }
+                }}
                 data-testid={`guide-role-${r.id}`}
                 className={cx(
                   'flex items-center gap-2 rounded-2xl border p-2 text-left transition',
@@ -499,7 +505,7 @@ function RolesGuideTab({ rules }: { rules?: Rules }) {
           })}
         </div>
 
-        <section className="panel space-y-4 p-4 lg:sticky lg:top-4 lg:col-span-7 lg:p-5" data-testid="role-guide-detail">
+        <section ref={detailRef} className="panel space-y-4 p-4 lg:sticky lg:top-4 lg:col-span-7 lg:p-5" data-testid="role-guide-detail">
           <div className="flex items-start gap-4">
             <div className="shrink-0">
               <RoleCard role={activeRole.id} team={activeTeam} faceUp width={88} />

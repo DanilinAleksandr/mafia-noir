@@ -27,10 +27,13 @@ export function PresenterHost({ holdNightReport = false }: { holdNightReport?: b
     (game.stage === 'morning' || game.stage === 'evening');
 
   // игра ушла дальше (хост пропустил или вышло время) — анимацию досматривать незачем
-  const wasLive = useRef(false);
+  const prevLiveRef = useRef<{ id: number | null; live: boolean }>({ id: null, live: false });
   useEffect(() => {
-    if (wasLive.current && !live) sceneClock.skip();
-    wasLive.current = live;
+    const curId = presentation?.id ?? null;
+    if (prevLiveRef.current.id === curId && prevLiveRef.current.live && !live) {
+      sceneClock.skip();
+    }
+    prevLiveRef.current = { id: curId, live };
   }, [live, presentation?.id]);
 
   if (!game) return null;

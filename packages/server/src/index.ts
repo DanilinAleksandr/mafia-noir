@@ -10,7 +10,7 @@
  * Worker вызывается только для `/api/*` (`assets.run_worker_first` в wrangler.jsonc).
  * Клиент и API на одном источнике — CORS не нужен и не включён.
  */
-import { ERROR_MESSAGES, checkCreateRoom, generateRoomCode, normalizeRoomCode } from '@mafia/protocol';
+import { checkCreateRoom, generateRoomCode, normalizeRoomCode } from '@mafia/protocol';
 import type { CreateRoomResponse, ErrorCode } from '@mafia/protocol';
 import { randomBytes } from './crypto';
 import { Gate } from './gate';
@@ -60,14 +60,50 @@ export function originAllowed(request: Request): boolean {
     return false;
   }
   const to = new URL(request.url);
-  if (from.host === to.host) return true;
+  if (from.origin === to.origin) return true;
   return isLocalHost(from.hostname) && isLocalHost(to.hostname);
 }
 
+const API_SECURITY_HEADERS: Record<string, string> = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+};
+
+function jsonResponse(data: unknown, status = 200, extra: Record<string, string> = {}): Response {
+  return Response.json(data, { status, headers: { ...API_SECURITY_HEADERS, ...extra } });
+}
+
 async function readBody(request: Request): Promise<string | null> {
-  const declared = Number(request.headers.get('Content-Length') ?? '0');
-  if (declared > MAX_BODY_CHARS * 4) return null;
-  const text = await request.text();
+  const rawLen = request.headers.get('Content-Length');
+  if (rawLen !== null) {
+    const declared = Number(rawLen);
+    if (!Number.isFinite(declared) || declared < 0 || declared > MAX_BODY_CHARS * 4) return null;
+  }
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_CHARS * 4) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const text = new TextDecoder().decode(merged);
   return text.length > MAX_BODY_CHARS ? null : text;
 }
 
@@ -94,7 +130,7 @@ async function createRoom(request: Request, env: Env): Promise<Response> {
     const created = await roomStub(env, code).createRoom({ code, ...checked.value });
     if (created) {
       const response: CreateRoomResponse = { code, memberId: created.memberId, token: created.token };
-      return Response.json(response, { status: 201 });
+      return jsonResponse(response, 201);
     }
   }
   return fail('INTERNAL', 500);
@@ -102,34 +138,49 @@ async function createRoom(request: Request, env: Env): Promise<Response> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-    const path = url.pathname;
+    try {
+      const url = new URL(request.url);
+      const path = url.pathname;
 
-    if (path === '/api/rooms') {
-      if (request.method !== 'POST') return new Response('Метод не поддерживается', { status: 405 });
-      return createRoom(request, env);
-    }
-
-    const match = /^\/api\/rooms\/([^/]+)(\/ws)?$/.exec(path);
-    if (match) {
-      if (request.method !== 'GET') return new Response('Метод не поддерживается', { status: 405 });
-      const code = normalizeRoomCode(decodeURIComponent(match[1] as string));
-      if (!code) return fail('ROOM_NOT_FOUND', 404);
-      const stub = roomStub(env, code);
-      if (match[2]) {
-        if (!originAllowed(request)) return fail('BAD_ORIGIN', 403);
-        return stub.fetch(request);
+      if (path === '/api/rooms') {
+        if (request.method !== 'POST') {
+          return new Response('Метод не поддерживается', { status: 405, headers: { Allow: 'POST', ...API_SECURITY_HEADERS } });
+        }
+        return await createRoom(request, env);
       }
-      const info = await stub.info();
-      return info ? Response.json(info) : fail('ROOM_NOT_FOUND', 404);
-    }
 
-    if (__DEV__ && request.method === 'GET' && path === '/api/debug') {
-      const { DEBUG_PAGE } = await import('./debug-page');
-      return new Response(DEBUG_PAGE, {
-        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
-      });
+      const match = /^\/api\/rooms\/([^/]+)(\/ws)?$/.exec(path);
+      if (match) {
+        if (request.method !== 'GET') {
+          return new Response('Метод не поддерживается', { status: 405, headers: { Allow: 'GET', ...API_SECURITY_HEADERS } });
+        }
+        let decoded: string;
+        try {
+          decoded = decodeURIComponent(match[1] as string);
+        } catch {
+          return fail('ROOM_NOT_FOUND', 404);
+        }
+        const code = normalizeRoomCode(decoded);
+        if (!code) return fail('ROOM_NOT_FOUND', 404);
+        const stub = roomStub(env, code);
+        if (match[2]) {
+          if (!originAllowed(request)) return fail('BAD_ORIGIN', 403);
+          return await stub.fetch(request);
+        }
+        const info = await stub.info();
+        return info ? jsonResponse(info) : fail('ROOM_NOT_FOUND', 404);
+      }
+
+      if (__DEV__ && request.method === 'GET' && path === '/api/debug') {
+        const { DEBUG_PAGE } = await import('./debug-page');
+        return new Response(DEBUG_PAGE, {
+          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+        });
+      }
+      return fail('ROOM_NOT_FOUND', 404);
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'worker_error', error: String(error) }));
+      return fail('INTERNAL', 500);
     }
-    return new Response(ERROR_MESSAGES.ROOM_NOT_FOUND, { status: 404 });
   },
 } satisfies ExportedHandler<Env>;

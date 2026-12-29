@@ -3,7 +3,7 @@
  */
 import type { PlayerId, RoleId, Team, ViewPlayer } from '@mafia/engine';
 import { motion } from 'framer-motion';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { roleName, t } from '../i18n';
 import { TEAM_CLASS } from '../theme/tokens';
 import { IconCheck, IconCrown, IconHeart, IconMute, IconSkull } from './icons';
@@ -144,11 +144,11 @@ export function PlayerRow({
           <span className={cx('truncate text-[15px] font-semibold', !player.alive && 'line-through decoration-white/30')}>
             {player.name}
           </span>
-          {me ? <span className="text-xs text-gold-300">({t.common.you})</span> : null}
-          {host ? <IconCrown size={14} className="text-gold-300" /> : null}
-          {player.lover ? <IconHeart size={14} className="text-team-red" aria-label={t.game.lover} /> : null}
+          {me ? <span className="shrink-0 whitespace-nowrap text-xs text-gold-300">({t.common.you})</span> : null}
+          {host ? <IconCrown size={14} className="shrink-0 text-gold-300" /> : null}
+          {player.lover ? <IconHeart size={14} className="shrink-0 text-team-red" aria-label={t.game.lover} /> : null}
           {player.silenced && player.alive ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/8 px-1.5 text-[11px] text-muted">
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/8 px-1.5 text-[11px] text-muted">
               <IconMute size={12} /> {t.game.silenced}
             </span>
           ) : null}
@@ -222,12 +222,20 @@ export function PlayerPicker({
   uniform?: boolean;
 }) {
   const [shake, setShake] = useState<PlayerId | null>(null);
+  const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+  }, []);
   const toggle = (id: PlayerId) => {
     if (disabled) return;
     if (!candidates.includes(id)) {
       if (uniform) {
         setShake(id);
-        setTimeout(() => setShake((s) => (s === id ? null : s)), 400);
+        if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+        shakeTimerRef.current = setTimeout(() => {
+          shakeTimerRef.current = null;
+          setShake((s) => (s === id ? null : s));
+        }, 400);
       }
       return;
     }

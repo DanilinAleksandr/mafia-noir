@@ -34,6 +34,9 @@ export function roomCodeFromBytes(bytes: Uint8Array, length: number = ROOM_CODE_
 
 /** Сгенерировать код комнаты, используя переданный источник случайных байтов. */
 export function generateRoomCode(randomBytes: (count: number) => Uint8Array, length: number = ROOM_CODE_LENGTH): string {
+  if (!Number.isInteger(length) || length < 1) {
+    throw new Error('Room code length must be a positive integer');
+  }
   for (;;) {
     const code = roomCodeFromBytes(randomBytes(length * 3), length);
     if (code) return code;

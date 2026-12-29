@@ -16,16 +16,14 @@ import { describeBeat, describeCityEvent, formatCityEventKicker } from '../../li
 import type { Beat } from '../../presenter/digest';
 import type { SceneOf } from '../types';
 import { useSceneTimeline } from '../useSceneTimeline';
-import { morningPlan } from './plan';
 
-export default function TableMorningScene({ presentation, view, events = [], name, display, quality, live, onComplete }: SceneOf<'nightReport'>) {
+export default function TableMorningScene({ presentation, view, events = [], name, quality, live, onComplete }: SceneOf<'nightReport'>) {
   const backdropOwned = useContext(TableBackdropOwnedContext);
   const root = useRef<HTMLDivElement>(null);
   const me = view.you?.id ?? null;
   const reduced = quality === 'reduced';
   const report = presentation.report;
-
-  const plan = useMemo(() => morningPlan(report, presentation.round, me, display), [report, presentation.round, me, display]);
+  const round = presentation.round;
 
   const deaths = useMemo(
     () => report.public.filter((b): b is Extract<Beat, { kind: 'death' }> => b.kind === 'death'),
@@ -41,17 +39,17 @@ export default function TableMorningScene({ presentation, view, events = [], nam
   );
   const newspaperIssues = useMemo<NewspaperIssue[]>(() => {
     if (cityEvents.length === 0) return [];
-    const today = cityEvents.map((ev, i) => ({
-      id: `morning-${plan.round}-${ev.eventId}-${i}`,
+    const today = [...cityEvents].reverse().map((ev, i) => ({
+      id: `morning-${round}-${ev.eventId}-${i}`,
       kicker: formatCityEventKicker(ev.eventId, ev.bonus),
       headline: CITY_EVENTS[ev.eventId].name,
       body: describeCityEvent(ev.eventId, ev.targets, ev, name),
-      dayLabel: `День ${plan.round}`,
+      dayLabel: `День ${round}`,
     }));
     const past = events
       .filter(
         (e): e is Extract<ViewEvent, { type: 'cityEvent' }> =>
-          e.type === 'cityEvent' && e.round < plan.round && Boolean(e.data.eventId),
+          e.type === 'cityEvent' && e.round < round && Boolean(e.data.eventId),
       )
       .reverse()
       .map((e) => ({
@@ -62,7 +60,7 @@ export default function TableMorningScene({ presentation, view, events = [], nam
         dayLabel: `День ${e.round}`,
       }));
     return [...today, ...past];
-  }, [cityEvents, events, plan.round, name]);
+  }, [cityEvents, events, round, name]);
   const swapped = useMemo(
     () => report.public.filter((b): b is Extract<Beat, { kind: 'addressesSwapped' }> => b.kind === 'addressesSwapped'),
     [report.public],
@@ -121,9 +119,11 @@ export default function TableMorningScene({ presentation, view, events = [], nam
       <div className="safe-top safe-bottom relative z-10 mx-auto flex min-h-dvh w-full max-w-md flex-col justify-between px-4 pt-14 pb-6">
         <header className="tm-head text-center">
           <p className="text-[11px] font-bold tracking-[0.32em] text-gold-300/85 uppercase">
-            Итоги ночи · {t.log.night(plan.round)}
+            Итоги ночи · {t.log.night(round)}
           </p>
-          <h2 className="gold-text mt-1 font-display text-4xl font-bold">День {plan.round}</h2>
+          <h2 className="gold-text mt-1 font-display text-4xl font-bold">
+            {view.phase === 'ended' ? 'Финал' : `День ${round}`}
+          </h2>
           <Ornament className="mt-3" />
         </header>
 

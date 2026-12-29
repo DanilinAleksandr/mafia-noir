@@ -158,7 +158,7 @@ class Bot {
           event.code === CLOSE_CODES.REMOVED ||
           event.code === CLOSE_CODES.REPLACED ||
           event.code === CLOSE_CODES.ROOM_CLOSED;
-        if (!fatal && this.autoReconnect && this.token && settled) {
+        if (!fatal && this.autoReconnect && this.token) {
           void this.reconnect();
           return;
         }
@@ -338,13 +338,15 @@ async function playGame(base: string, options: Options, gameIndex: number): Prom
   const random = seededRandom(options.seed + gameIndex);
 
   // комната и игроки
-  const created = (await (
-    await fetch(`${base}/api/rooms`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Бот 1', password: 'боты' }),
-    })
-  ).json()) as CreateRoomResponse;
+  const createRes = await fetch(`${base}/api/rooms`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Бот 1', password: 'боты' }),
+  });
+  if (!createRes.ok) {
+    throw new Error(`Не удалось создать комнату: HTTP ${createRes.status} ${await createRes.text()}`);
+  }
+  const created = (await createRes.json()) as CreateRoomResponse;
   console.log(`\n=== Партия ${gameIndex + 1}: комната ${created.code}, ссылка ${base}/r/${created.code}, игроков ${options.players}, seed ${options.seed + gameIndex}, режим ${options.display} ===`);
 
   const bots: Bot[] = [];
@@ -362,13 +364,20 @@ async function playGame(base: string, options: Options, gameIndex: number): Prom
     await Promise.all(bots.map((b) => b.untilRev(rev)));
   };
   const send = async (bot: Bot, message: ClientMessage): Promise<boolean> => {
-    const reply = await bot.request(message);
-    if (reply.t === 'error') {
-      if (reply.code === 'STALE' || reply.code === 'WRONG_STAGE') return false;
-      throw new Error(`${bot.name}: сервер отклонил ${message.t} — ${reply.code} ${reply.message}`);
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const reply = await bot.request(message);
+      if (reply.t === 'error') {
+        if (reply.code === 'STALE' || reply.code === 'WRONG_STAGE') return false;
+        if (reply.code === 'RATE_LIMITED' && attempt < 3) {
+          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+          continue;
+        }
+        throw new Error(`${bot.name}: сервер отклонил ${message.t} — ${reply.code} ${reply.message}`);
+      }
+      if (reply.t === 'ack') await settle(reply.rev);
+      return true;
     }
-    if (reply.t === 'ack') await settle(reply.rev);
-    return true;
+    return false;
   };
 
   await send(host, { t: 'settings', patch: { display: options.display } });

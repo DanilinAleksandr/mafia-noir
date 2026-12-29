@@ -23,7 +23,13 @@ export type Route =
 export function parseRoute(pathname: string, search = ''): Route {
   const room = /^\/r\/([^/]+)\/?$/.exec(pathname);
   if (room) {
-    const code = normalizeRoomCode(decodeURIComponent(room[1] as string));
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(room[1] as string);
+    } catch {
+      return { name: 'join', code: null };
+    }
+    const code = normalizeRoomCode(decoded);
     return code ? { name: 'room', code } : { name: 'join', code: null };
   }
   if (pathname === '/create') return { name: 'create' };
@@ -49,10 +55,20 @@ function snapshot(): string {
   return window.location.pathname + window.location.search;
 }
 
+let internalDepth = 0;
+
+export function canGoBackInApp(): boolean {
+  return internalDepth > 0;
+}
+
 export function navigate(path: string, options: { replace?: boolean } = {}): void {
   if (snapshot() === path) return;
-  if (options.replace) window.history.replaceState(null, '', path);
-  else window.history.pushState(null, '', path);
+  if (options.replace) {
+    window.history.replaceState(null, '', path);
+  } else {
+    window.history.pushState(null, '', path);
+    internalDepth += 1;
+  }
   for (const listener of listeners) listener();
 }
 

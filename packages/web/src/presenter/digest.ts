@@ -39,6 +39,7 @@ export type Beat =
   | { kind: 'lovers'; targets: PlayerId[] }
   | { kind: 'mafiaTarget'; target: PlayerId | null; decidedBy: 'votes' | 'don' | 'random' | null }
   | { kind: 'covered'; target: PlayerId }
+  | { kind: 'poisoned'; target: PlayerId }
   | { kind: 'blessedBy'; target: PlayerId }
   | { kind: 'scene'; scene: Scene }
   // день
@@ -231,6 +232,10 @@ export function digest(
         if (me !== null && myTeam !== undefined && !isBlack) break;
         if (event.targets[0]) priv.push({ kind: 'covered', target: event.targets[0] });
         break;
+      case 'poisoned':
+        if (me !== null && myTeam !== undefined && !isBlack) break;
+        if (event.targets[0]) priv.push({ kind: 'poisoned', target: event.targets[0] });
+        break;
       case 'blessed':
         if (me !== null && !event.actors.includes(me)) break;
         if (event.targets[0]) priv.push({ kind: 'blessedBy', target: event.targets[0] });
@@ -304,10 +309,12 @@ export function digest(
   }
 
   if (night && !pub.some((b) => b.kind === 'death')) pub.unshift({ kind: 'quietNight' });
+  // погибший этой ночью не должен отображаться мафии как «сегодня молчит»
+  const filteredPub = pub.filter((b) => b.kind !== 'silenced' || !deaths.has(b.player));
 
   // сцены «Кино» — их отбирает вызывающий (scenesOfRound): событие abilityUsed цели не видно
   for (const scene of scenes) priv.push({ kind: 'scene', scene });
-  return { public: pub, private: priv };
+  return { public: filteredPub, private: priv };
 }
 
 /** Сцены, относящиеся к ночи `round`. */

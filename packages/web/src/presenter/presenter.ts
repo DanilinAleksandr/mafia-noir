@@ -95,10 +95,13 @@ export class Presenter {
     if (!input.narrator) {
       if (game.stage === 'morning' && !this.presentedSteps.has(game.step) && input.readyStep !== game.step) {
         this.presentedSteps.add(game.step);
+        // если хост успел пропустить старую фазу — убираем устаревшие отчёты из очереди перед свежим
+        this.queue = this.queue.filter((p) => p.kind !== 'nightReport' && p.kind !== 'verdict');
         this.push(this.nightReport(input, me, game.step));
         changed = true;
       } else if (game.stage === 'evening' && !this.presentedSteps.has(game.step) && input.readyStep !== game.step) {
         this.presentedSteps.add(game.step);
+        this.queue = this.queue.filter((p) => p.kind !== 'nightReport' && p.kind !== 'verdict');
         this.push(this.verdict(input, me, game.step));
         changed = true;
       }

@@ -126,10 +126,9 @@ describe('Сцена «Колода»', () => {
     const tweenSpy = vi.spyOn(gsap, 'to');
     fireEvent.pointerDown(deck);
     expect(prompt).toHaveAttribute('data-hidden', 'true');
-    expect(prompt.className).toContain('opacity-0');
     expect(tweenSpy).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ autoAlpha: 0, duration: 0.2, ease: 'power2.out', overwrite: 'auto' }),
+      expect.objectContaining({ autoAlpha: 0, duration: 0.2, ease: 'power2.out', overwrite: true }),
     );
     tweenSpy.mockRestore();
     expect(tl.paused()).toBe(false);

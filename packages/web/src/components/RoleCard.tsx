@@ -8,7 +8,7 @@
  */
 import type { RoleId, Team } from '@mafia/engine';
 import { motion } from 'framer-motion';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { t } from '../i18n';
 import { MOTION, TEAM_PALETTE, type TeamPalette } from '../theme/tokens';
 import { RoleEmblem } from './RoleEmblem';
@@ -42,12 +42,12 @@ interface RoleCardProps {
   faceUp: boolean;
   /** Ширина в пикселях; высота — ×1.5. */
   width?: number;
-  /** Показывать краткое описание на табличке. */
-  detailed?: boolean;
+  /** Ленивая загрузка иллюстрации (для списков и миниатюр вне первого экрана). */
+  lazy?: boolean;
   className?: string;
 }
 
-export function RoleCard({ role, team, faceUp, width = 220, detailed = false, className }: RoleCardProps) {
+export function RoleCard({ role, team, faceUp, width = 220, lazy = false, className }: RoleCardProps) {
   const height = Math.round(width * 1.5);
   return (
     <div className={cx('relative select-none', className)} style={{ width, height, perspective: 1200 }}>
@@ -59,10 +59,10 @@ export function RoleCard({ role, team, faceUp, width = 220, detailed = false, cl
         transition={MOTION.flip}
       >
         <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden' }}>
-          <CardBack width={width} />
+          <CardBack width={width} lazy={lazy} />
         </div>
         <div className="absolute inset-0" style={{ transform: 'rotateY(180deg)', backfaceVisibility: 'hidden' }}>
-          {role && team ? <CardFace role={role} team={team} width={width} detailed={detailed} /> : <CardBack width={width} />}
+          {role && team ? <CardFace role={role} team={team} width={width} lazy={lazy} /> : <CardBack width={width} lazy={lazy} />}
         </div>
       </motion.div>
     </div>
@@ -71,9 +71,11 @@ export function RoleCard({ role, team, faceUp, width = 220, detailed = false, cl
 
 // ───────────────────────────── рубашка ─────────────────────────────
 
-export function CardBack({ width }: { width: number }) {
+export function CardBack({ width, lazy = false }: { width: number; lazy?: boolean }) {
   const id = useId().replace(/:/g, '');
   const art = backArt();
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const showArt = art !== null && failedSrc !== art;
   const radius = Math.max(8, width * 0.08);
   return (
     <div
@@ -81,8 +83,16 @@ export function CardBack({ width }: { width: number }) {
       className="absolute inset-0 overflow-hidden border border-gold-500/60 bg-[#120d10]"
       style={{ borderRadius: radius, boxShadow: 'var(--shadow-card)' }}
     >
-      {art ? (
-        <img src={art} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
+      {showArt ? (
+        <img
+          src={art}
+          alt=""
+          loading={lazy ? 'lazy' : undefined}
+          decoding={lazy ? 'async' : undefined}
+          onError={() => setFailedSrc(art)}
+          className="absolute inset-0 h-full w-full object-cover"
+          draggable={false}
+        />
       ) : (
         <svg viewBox="0 0 200 300" className="absolute inset-0 h-full w-full" aria-hidden>
           <defs>
@@ -196,18 +206,24 @@ export function CardFace({
   team,
   width,
   holo = false,
+  lazy = false,
 }: {
   role: RoleId;
   team: Team;
   width: number;
-  detailed?: boolean;
   /** Включает вырез персонажа, контровой свет и блик (использовать внутри HoloCard). */
   holo?: boolean;
+  /** Ленивая загрузка иллюстрации (для списков и миниатюр вне первого экрана). */
+  lazy?: boolean;
 }) {
   const id = useId().replace(/:/g, '');
   const palette = TEAM_PALETTE[team];
   const art = roleArt(role);
-  const cutout = holo ? roleCutout(role) : null;
+  const [failedArt, setFailedArt] = useState<string | null>(null);
+  const [failedCutout, setFailedCutout] = useState<string | null>(null);
+  const showArt = art !== null && failedArt !== art;
+  const rawCutout = holo ? roleCutout(role) : null;
+  const cutout = rawCutout !== null && failedCutout !== rawCutout ? rawCutout : null;
   const text = t.roles[role];
   const radius = Math.max(8, width * 0.08);
 
@@ -222,11 +238,23 @@ export function CardFace({
         style={{
           borderRadius: radius,
           borderColor: palette.trim,
-          background: art ? undefined : `radial-gradient(120% 80% at 50% 30%, ${palette.primary}66 0%, ${palette.deep} 70%)`,
+          background: showArt ? undefined : `radial-gradient(120% 80% at 50% 30%, ${palette.primary}66 0%, ${palette.deep} 70%)`,
           color: palette.ink,
         }}
       >
-        {art ? <img src={art} alt="" className="h-full w-full object-cover" draggable={false} /> : <RoleEmblem role={role} size={Math.round(width * 0.55)} />}
+        {showArt ? (
+          <img
+            src={art}
+            alt=""
+            loading={lazy ? 'lazy' : undefined}
+            decoding={lazy ? 'async' : undefined}
+            onError={() => setFailedArt(art)}
+            className="h-full w-full object-cover"
+            draggable={false}
+          />
+        ) : (
+          <RoleEmblem role={role} size={Math.round(width * 0.55)} />
+        )}
       </div>
     );
   }
@@ -245,8 +273,23 @@ export function CardFace({
       }}
     >
       {/* слой дымчатого фона (остаётся матовым; выровнен по глубине с силуэтом без двоения контура) */}
-      <div className="holo-layer absolute -inset-[4%]" style={{ ['--depth' as string]: '-2px' }}>
-        {art ? <img src={art} alt="" className="h-full w-full object-cover" draggable={false} /> : <ProceduralArt palette={palette} id={id} />}
+      <div
+        className={cx(holo && 'holo-layer', 'absolute -inset-[4%]')}
+        style={holo ? { ['--depth' as string]: '-2px' } : undefined}
+      >
+        {showArt ? (
+          <img
+            src={art}
+            alt=""
+            loading={lazy ? 'lazy' : undefined}
+            decoding={lazy ? 'async' : undefined}
+            onError={() => setFailedArt(art)}
+            className="h-full w-full object-cover"
+            draggable={false}
+          />
+        ) : (
+          <ProceduralArt palette={palette} id={id} />
+        )}
       </div>
       {/* вырезанный силуэт персонажа: деликатный контровой свет по контуру и блик строго по персонажу */}
       {cutout ? (
@@ -255,6 +298,7 @@ export function CardFace({
             <img
               src={cutout}
               alt=""
+              onError={() => setFailedCutout(cutout)}
               className="h-full w-full object-cover"
               draggable={false}
               style={{
@@ -283,10 +327,10 @@ export function CardFace({
           </div>
         </>
       ) : null}
-      {!art ? (
+      {!showArt ? (
         <div
-          className="holo-layer absolute inset-x-0 flex justify-center"
-          style={{ top: width * 0.72, ['--depth' as string]: '10px', color: palette.ink }}
+          className={cx(holo && 'holo-layer', 'absolute inset-x-0 flex justify-center')}
+          style={{ top: width * 0.72, ...(holo ? { ['--depth' as string]: '10px' } : undefined), color: palette.ink }}
         >
           <RoleEmblem role={role} size={Math.round(width * 0.32)} className="drop-shadow-[0_0_10px_rgba(255,255,255,0.25)]" />
         </div>

@@ -296,7 +296,10 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
           max={1}
           onChange={(next) => {
             const target = next[0];
-            if (target !== undefined) void propose(target);
+            if (target === undefined) return;
+            // не снимаем подтверждение «Принять» случайным повторным нажатием по согласованной цели
+            if (target === submitted.mafiaVote && (myConfirmed || submitted.mafiaDraft)) return;
+            void propose(target);
           }}
           disabled={busy}
           marks={buildNightMarks({ players: view.players, tags, poisoned: poisonedSet, extra: marks })}
@@ -508,6 +511,8 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
   const activeId = nightChoice ?? view.night?.submitted.ability?.id ?? null;
   const option = options.find((o) => o.id === activeId) ?? options[0]!;
   const [igniteBusy, setIgniteBusy] = useState(false);
+  const [abilityResetSeq, setAbilityResetSeq] = useState(0);
+  const truceNight = Boolean(view.night?.cityEvents?.includes('truceNight'));
 
   // Поджигатель: живые облитые игроки из личных событий
   let aliveDoused: PlayerId[] = [];
@@ -524,6 +529,7 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
   return (
     <AbilityCard
       option={option}
+      resetSeq={abilityResetSeq}
       switcher={
         options.length > 1 ? (
           <div className="mb-3">
@@ -537,22 +543,34 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
         ) : null
       }
       extra={
-        you.role === 'arsonist' ? (
-          <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/35 px-3 py-2 text-xs text-muted">
-            <span>{t.game.notebook.dousedList(aliveDoused.map((id) => view.players.find((p) => p.id === id)?.name ?? id).join(', '))}</span>
-            {hasIgnite ? (
-              <Button
-                size="sm"
-                tone="wine"
-                disabled={igniteBusy}
-                onClick={() => {
-                  setIgniteBusy(true);
-                  store.setNightChoice('ignite');
-                  void store.night({ kind: 'ability', ability: 'ignite', targets: [you.id] }).finally(() => setIgniteBusy(false));
-                }}
-              >
-                {t.game.notebook.igniteNow}
-              </Button>
+        you.role === 'arsonist' && option.id !== 'ignite' ? (
+          <div className="mb-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/35 px-3 py-2 text-xs text-muted">
+              <span>{t.game.notebook.dousedList(aliveDoused.map((id) => view.players.find((p) => p.id === id)?.name ?? id).join(', '))}</span>
+              {hasIgnite ? (
+                <Button
+                  size="sm"
+                  tone="wine"
+                  disabled={igniteBusy}
+                  onClick={() => {
+                    setIgniteBusy(true);
+                    store.setNightChoice('ignite');
+                    void store
+                      .night({ kind: 'ability', ability: 'ignite', targets: [you.id] })
+                      .then((reply) => {
+                        if (reply.ok) setAbilityResetSeq((n) => n + 1);
+                      })
+                      .finally(() => setIgniteBusy(false));
+                  }}
+                >
+                  {t.game.notebook.igniteNow}
+                </Button>
+              ) : null}
+            </div>
+            {hasIgnite && truceNight ? (
+              <p className="rounded-xl border border-gold-400/35 bg-gold-400/10 px-3 py-2 text-xs text-gold-100">
+                Сегодня «Ночь перемирия»: поджог не сработает и бензин сохранится.
+              </p>
             ) : null}
           </div>
         ) : null
@@ -565,11 +583,13 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
 function AbilityCard({
   option,
   side = false,
+  resetSeq = 0,
   switcher,
   extra,
 }: {
   option: AbilityOption;
   side?: boolean;
+  resetSeq?: number;
   switcher?: React.ReactNode;
   extra?: React.ReactNode;
 }) {
@@ -581,6 +601,12 @@ function AbilityCard({
   const name = useNames();
   const [selected, setSelected] = useState<PlayerId[]>([]);
   const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (resetSeq > 0) {
+      setEditing(false);
+      setSelected([]);
+    }
+  }, [resetSeq]);
   const poisonedSet = you.team === 'black' ? new Set(night.poisonedTargets ?? []) : undefined;
   const [busy, setBusy] = useState(false);
   const prevOptionId = useRef(option.id);
@@ -729,7 +755,7 @@ function PassiveCard() {
       <div data-testid="night-passive" className="space-y-3 text-center">
         <CenteredTitle>{passive.title}</CenteredTitle>
         <p className="text-[14px] leading-snug text-paper/85">
-          Ваш выбор этой ночью ни на что не повлияет. Нажмите кнопку ниже, чтобы перейти к утру.
+          Этой ночью у вас нет активного действия. Нажмите кнопку ниже, чтобы перейти к утру.
         </p>
         <Button block disabled={busy} onClick={() => void finishNight()}>
           {passive.button}

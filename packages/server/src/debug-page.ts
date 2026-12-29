@@ -4,6 +4,8 @@
  *
  * Скрипт страницы написан без шаблонных строк: весь файл — одна сырая строка TypeScript.
  */
+import { PROTOCOL_VERSION } from '@mafia/protocol';
+
 export const DEBUG_PAGE = String.raw`<!doctype html>
 <html lang="ru">
 <head>
@@ -44,7 +46,8 @@ export const DEBUG_PAGE = String.raw`<!doctype html>
 </div>
 
 <script>
-var PROTOCOL = 1;
+var PROTOCOL = ${PROTOCOL_VERSION};
+var pingTimer = null;
 var S = { code: null, ws: null, me: null, room: null, game: null, events: [], scenes: [], chat: [], nextId: 1, raw: [] };
 
 function $(id) { return document.getElementById(id); }
@@ -68,11 +71,13 @@ function connect(code, hello) {
   ws.onopen = function () { ws.send(JSON.stringify(Object.assign({ t: 'hello', v: PROTOCOL }, hello))); };
   ws.onmessage = function (e) { if (e.data !== 'pong') onMessage(JSON.parse(e.data), e.data); };
   ws.onclose = function (e) {
+    if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
     status('Соединение закрыто (' + e.code + (e.reason ? ', ' + e.reason : '') + '). Обновите страницу, чтобы переподключиться.');
     if (e.code === 4000 || e.code === 4001 || e.code === 4003) sessionStorage.removeItem(tokenKey(code));
   };
+  if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
   // раз в 25 секунд — «ping»: сервер отвечает, не просыпаясь
-  setInterval(function () { if (ws.readyState === 1) ws.send('ping'); }, 25000);
+  pingTimer = setInterval(function () { if (ws.readyState === 1) ws.send('ping'); }, 25000);
 }
 
 function send(message) {

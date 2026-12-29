@@ -64,6 +64,22 @@ export class Gate extends DurableObject {
   }
 
   override async alarm(): Promise<void> {
-    await this.ctx.storage.deleteAll();
+    const now = Date.now() + this.skewMs;
+    const entries = await this.ctx.storage.list<Window>();
+    const toDelete: string[] = [];
+    let nextExpiry: number | null = null;
+    for (const [key, win] of entries) {
+      const length =
+        key === 'all:hour'
+          ? 60 * 60_000
+          : key.endsWith(':10m')
+            ? 10 * 60_000
+            : 24 * 60 * 60_000;
+      const expiresAt = win.start + length;
+      if (now >= expiresAt) toDelete.push(key);
+      else if (nextExpiry === null || expiresAt < nextExpiry) nextExpiry = expiresAt;
+    }
+    if (toDelete.length > 0) await this.ctx.storage.delete(toDelete);
+    if (nextExpiry !== null) await this.ctx.storage.setAlarm(Math.max(Date.now() + 60_000, nextExpiry - this.skewMs));
   }
 }

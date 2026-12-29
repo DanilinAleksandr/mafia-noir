@@ -43,6 +43,8 @@ export function RoomScreen({ code }: { code: string }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [formErrorCode, setFormErrorCode] = useState<string | null>(null);
   const [lastName, setLastName] = useState('');
+  const [lastPassword, setLastPassword] = useState<string | null>(null);
+  const [passwordEdited, setPasswordEdited] = useState(false);
   const [invitePassword] = useState<string | null>(() => peekInvitePasswordFromHash());
 
   useEffect(() => {
@@ -69,11 +71,15 @@ export function RoomScreen({ code }: { code: string }) {
             <JoinForm
               fixedCode={code}
               initialName={lastName}
-              initialPassword={invitePassword}
+              initialPassword={lastPassword ?? invitePassword}
               initialError={formError}
-              revealPasswordOnError={formErrorCode === 'WRONG_PASSWORD' || formErrorCode === 'BAD_PASSWORD'}
+              revealPasswordOnError={
+                passwordEdited || formErrorCode === 'WRONG_PASSWORD' || formErrorCode === 'BAD_PASSWORD'
+              }
               onJoin={(join) => {
                 setLastName(join.name);
+                setLastPassword(join.password);
+                if (invitePassword && join.password !== invitePassword) setPasswordEdited(true);
                 setFormError(null);
                 setFormErrorCode(null);
                 store.connect({ name: join.name, password: join.password });
@@ -113,14 +119,18 @@ function RoomBody({ onJoinError }: { onJoinError: (message: string, code: string
   // сокет не открывается — возможно, комнаты уже нет
   useEffect(() => {
     if (status !== 'reconnecting' && !(status === 'connecting' && !room)) return;
+    let cancelled = false;
     const timer = setTimeout(async () => {
       try {
         await roomInfo(state.code);
       } catch (e) {
-        if (e instanceof ApiError && e.code === 'ROOM_NOT_FOUND') store.markGone();
+        if (!cancelled && e instanceof ApiError && e.code === 'ROOM_NOT_FOUND') store.markGone();
       }
     }, 4000);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [status, room, state.code, store]);
 
   if (status === 'closed' && close && !JOIN_ERRORS.has(close.code)) return <Closed />;
@@ -181,6 +191,7 @@ function Closed() {
               onClick={() => {
                 const session = sessionFor(code);
                 if (session) store.connect({ token: session.token });
+                else window.location.reload();
               }}
             >
               {t.connection.playHere}

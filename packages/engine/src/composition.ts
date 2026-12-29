@@ -369,16 +369,20 @@ export function generateComposition(
   const soloEnabled = SOLO_KILLER_ROLES.filter((id) => limit[id] !== undefined);
   const blackQuotaNorm = normalizeQuota('black', quotas.black, errors);
   const neutralQuotaNorm = normalizeQuota('neutral', quotas.neutral, errors);
+  const reqSoloNeutral = SOLO_KILLER_ROLES.reduce((sum, id) => sum + (requiredByRole[id] ?? 0), 0);
+  const reqNonSoloNeutral = requiredByCat.neutral - reqSoloNeutral;
+  const neededNeutralForSolo = reqNonSoloNeutral + Math.max(1, reqSoloNeutral);
+  const neutralMaxForSolo = neutralQuotaNorm.max ?? Math.max(defaultNeutralMax(n), reqSoloNeutral, 1);
   const canPickSoloInstead =
     allowSolo &&
     soloEnabled.length > 0 &&
     requiredByCat.black === 0 &&
     (blackQuotaNorm.min ?? 0) === 0 &&
-    (neutralQuotaNorm.max ?? Math.max(defaultNeutralMax(n), requiredByCat.neutral)) >= 1;
-  const soloRequired = SOLO_KILLER_ROLES.some((id) => (requiredByRole[id] ?? 0) > 0);
+    neutralMaxForSolo >= neededNeutralForSolo;
+  const soloRequired = reqSoloNeutral > 0;
   let soloOnlyMode = false;
   if (canPickSoloInstead && errors.length === 0) {
-    if (quotas.black?.exact === 0 || capacity('black') === 0) {
+    if (blackQuotaNorm.max === 0 || capacity('black') === 0) {
       soloOnlyMode = true;
     } else if (budget !== null && budget.permanent === 1) {
       if (soloRequired) soloOnlyMode = true;
@@ -408,7 +412,7 @@ export function generateComposition(
           lo = Math.max(Math.min(def, cap), reqCat);
           max = lo;
         } else {
-          lo = Math.max(q.min ?? Math.min(1, q.max ?? 1), reqCat);
+          lo = Math.max(1, q.min ?? 1, reqCat);
           max = q.max ?? Math.max(lo, def);
         }
         if (lo > balanceCap) {
@@ -423,8 +427,8 @@ export function generateComposition(
         }
       }
     } else if (cat === 'neutral') {
-      lo = Math.max(q.min ?? 0, reqCat, soloOnlyMode ? 1 : 0);
-      max = q.max ?? Math.max(lo, defaultNeutralMax(n));
+      lo = Math.max(q.min ?? 0, soloOnlyMode ? neededNeutralForSolo : reqCat);
+      max = q.max ?? Math.max(lo, soloOnlyMode ? neededNeutralForSolo : defaultNeutralMax(n));
     } else {
       lo = Math.max(q.min ?? 0, reqCat);
       max = q.max ?? Infinity;
@@ -432,7 +436,7 @@ export function generateComposition(
     const hi = Math.min(max, cap);
     if (lo > hi) {
       errors.push({
-        code: cat === 'black' && cap === 0 ? 'NO_BLACK' : 'QUOTA_UNSATISFIABLE',
+        code: cat === 'black' && (cap === 0 || hi === 0) ? 'NO_BLACK' : 'QUOTA_UNSATISFIABLE',
         key: cat,
         message:
           cap === 0
@@ -512,8 +516,11 @@ export function generateComposition(
       // не берём двух разных одиночных убийц одновременно при лимите <= 2
       if (budget.permanent <= 2 && soloNow >= 1) return false;
       if (permNow + 1 > budget.permanent) return false;
+      // при переходе к 2 постоянным убийцам на 8–11 игроках extraCap падает до 0
+      if (budget.permanent === 2 && permNow + 1 >= 2 && n <= 11 && extraNow > 0) return false;
     } else if (isBlack && counts.black === 0) {
       if (permNow + 1 > budget.permanent) return false;
+      if (budget.permanent === 2 && permNow + 1 >= 2 && n <= 11 && extraNow > 0) return false;
     }
     if (isExtra) {
       // при 2 постоянных убийцах на 8–11 игроках не добавляем ещё и разовые/ответные убийства
@@ -547,7 +554,7 @@ export function generateComposition(
   // если игра идёт в режиме «только одиночный убийца без мафии» — гарантируем 1 соло-убийцу
   if (soloOnlyMode && SOLO_KILLER_ROLES.every((id) => (taken[id] ?? 0) === 0)) {
     const soloPool = soloEnabled.filter(free);
-    if (soloPool.length > 0) add(pickWeighted(soloPool));
+    if (soloPool.length > 0 && roles.length < n) add(pickWeighted(soloPool));
   }
 
   // 1. минимумы категорий
@@ -653,6 +660,17 @@ export function generateComposition(
   }
 
   const check = validateComposition(roles, rules, { allowSoloKillerWithoutMafia: allowSolo });
+  if (roles.length !== n) {
+    return {
+      ok: false,
+      errors: [
+        {
+          code: 'NOT_ENOUGH_ROLES',
+          message: `Внутренняя ошибка состава: ожидалось ${n} ролей, получено ${roles.length}`,
+        },
+      ],
+    };
+  }
   if (check.errors.length > 0) return { ok: false, errors: check.errors };
   const wanted = civiliansTarget(redCount());
   if (counts.redPlain < wanted) {

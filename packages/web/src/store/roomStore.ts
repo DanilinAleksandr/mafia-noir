@@ -74,6 +74,7 @@ export class RoomStore {
   private connection: RoomConnection | null = null;
   readonly presenter: Presenter;
   private chatOpen = false;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
   /** Имя и пароль для сохранения сессии при первом входе. */
   private joinName: string | null = null;
   private joinPassword: string | null = null;
@@ -141,6 +142,10 @@ export class RoomStore {
   disconnect(): void {
     this.connection?.stop();
     this.connection = null;
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
   }
 
   retry(): void {
@@ -175,8 +180,10 @@ export class RoomStore {
           rememberRoomPassword(this.state.code, this.joinPassword);
           this.joinPassword = null;
         }
-        this.presenter.reset();
         const game = message.room.stage === 'lobby' ? null : message.game;
+        const incomingMatch = game?.matchId ?? null;
+        const sameMatch = game !== null && this.matchId !== null && incomingMatch === this.matchId;
+        if (!sameMatch) this.presenter.reset();
         let nextNotes = this.state.notes;
         let nextTags = this.state.tags;
         if (!game) {
@@ -186,7 +193,6 @@ export class RoomStore {
           saveNotes(this.state.code, null, []);
           saveTags(this.state.code, null, {});
         } else {
-          const incomingMatch = game.matchId ?? null;
           this.matchId = incomingMatch;
           const savedNotes = loadNotes(this.state.code);
           const savedTags = loadTags(this.state.code);
@@ -198,6 +204,11 @@ export class RoomStore {
           if (mismatch(savedNotes.matchId)) saveNotes(this.state.code, incomingMatch, []);
           if (mismatch(savedTags.matchId)) saveTags(this.state.code, incomingMatch, {});
         }
+        const keepNightChoice =
+          sameMatch &&
+          game.stage === 'night' &&
+          this.state.game?.stage === 'night' &&
+          game.view.round === this.state.game.view.round;
         this.set({
           memberId: message.memberId,
           room: message.room,
@@ -209,9 +220,14 @@ export class RoomStore {
           unreadChat: 0,
           notes: nextNotes,
           tags: nextTags,
-          nightChoice: game ? this.state.nightChoice : null,
+          nightChoice: keepNightChoice ? this.state.nightChoice : null,
         });
-        if (game) this.feedPresenter(game, [], true);
+        if (game) {
+          this.feedPresenter(game, [], !sameMatch);
+          if ((game.stage === 'morning' || game.stage === 'evening') && readyStep(this.state.code) === game.step) {
+            void this.send({ t: 'ready', step: game.step }, { quiet: true });
+          }
+        }
         return;
       }
       case 'room': {
@@ -344,11 +360,22 @@ export class RoomStore {
     return this.send({ t: 'transferHost', memberId });
   }
   async leave(): Promise<Reply> {
+    if (this.state.status !== 'online') {
+      forgetSession(this.state.code);
+      this.disconnect();
+      return { ok: true };
+    }
     const reply = await this.send({ t: 'leave' }, { quiet: true });
     if (reply.ok || this.state.close?.code === 'LEFT') {
       forgetSession(this.state.code);
       return { ok: true };
     }
+    if (reply.code === 'NETWORK') {
+      forgetSession(this.state.code);
+      this.disconnect();
+      return { ok: true };
+    }
+    this.toast(reply.message, 'error');
     return reply;
   }
   toLobby(): Promise<Reply> {
@@ -364,8 +391,9 @@ export class RoomStore {
     return this.send({ t: 'decision', decision });
   }
   async ready(step: number): Promise<Reply> {
-    rememberReady(this.state.code, step);
-    return this.send({ t: 'ready', step }, { quiet: true });
+    const reply = await this.send({ t: 'ready', step }, { quiet: true });
+    if (reply.ok) rememberReady(this.state.code, step);
+    return reply;
   }
   advance(): Promise<Reply> {
     const step = this.state.game?.step ?? -1;
@@ -409,7 +437,9 @@ export class RoomStore {
   toast(text: string, tone: Toast['tone'] = 'info'): void {
     const toast = { id: toastSeq++, text, tone };
     this.set({ toast });
-    setTimeout(() => {
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.toastTimer = null;
       if (this.state.toast?.id === toast.id) this.set({ toast: null });
     }, 3500);
   }

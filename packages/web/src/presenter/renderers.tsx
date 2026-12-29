@@ -3,7 +3,7 @@
  * кинематографичные сцены (колода, ночь, круглый стол). Каждый рендерер получает представление
  * и вызывает onDone, когда игрок досмотрел.
  */
-import { CITY_EVENTS } from '@mafia/engine';
+import { CITY_EVENTS, teamOf } from '@mafia/engine';
 import type { ClientView } from '@mafia/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
 import { type ComponentType, useContext, useState } from 'react';
@@ -336,7 +336,6 @@ function ExecutionCard({
   index: number;
   reduced: boolean;
 }) {
-  const player = view.players.find((p) => p.id === beat.player);
   const isExecution = beat.cause === 'execution' || beat.cause === null;
   const heading = isExecution ? `${name(beat.player)} приговорили` : name(beat.player);
   const subtitle = isExecution ? 'Город вынес решение' : t.deathCauses[beat.cause!];
@@ -357,7 +356,7 @@ function ExecutionCard({
         />
         <div className="relative" style={{ width: 86, height: 129 }}>
           {beat.role ? (
-            <RoleCard role={beat.role} team={player?.team ?? null} faceUp width={86} />
+            <RoleCard role={beat.role} team={teamOf(beat.role, view.rules)} faceUp width={86} />
           ) : (
             <CardBack width={86} />
           )}

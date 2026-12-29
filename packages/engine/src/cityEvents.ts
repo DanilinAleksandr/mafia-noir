@@ -271,8 +271,24 @@ export function emitBonusPressLeak(ctx: Ctx): void {
   });
 }
 
+function isRoleEnabledInConfig(ctx: Ctx, role: RoleId): boolean {
+  const comp = ctx.state.config.composition;
+  if (comp.preset) return comp.preset.includes(role);
+  const s = comp.roles[role];
+  if (s?.enabled === false) return false;
+  return s?.max === undefined || s.max === null || s.max > 0;
+}
+
+function twoVersionsAbsentPool(ctx: Ctx): RoleId[] {
+  const aliveRoles = new Set(alivePlayers(ctx.state).map((p) => p.role));
+  const comp = ctx.state.config.composition;
+  const source: readonly RoleId[] = comp.preset ? [...new Set(comp.preset)] : ROLE_IDS;
+  return source.filter((r) => !aliveRoles.has(r) && isRoleEnabledInConfig(ctx, r));
+}
+
 function isEligible(ctx: Ctx, id: CityEventId, _lastNightVisitors: readonly PlayerId[]): boolean {
   const s = ctx.state;
+  const rules = s.config.rules;
   const alive = alivePlayers(s);
   const dead = s.players.filter((p) => !p.alive);
 
@@ -289,16 +305,26 @@ function isEligible(ctx: Ctx, id: CityEventId, _lastNightVisitors: readonly Play
       return Boolean(s.lastExecution);
     case 'twoVersions': {
       const aliveRoles = new Set(alive.map((p) => p.role));
-      return aliveRoles.size > 0 && ROLE_IDS.some((r) => !aliveRoles.has(r));
+      return aliveRoles.size > 0 && twoVersionsAbsentPool(ctx).length > 0;
     }
     case 'morgueRumors':
       return dead.some((p) => !p.revealed);
+    case 'lastNote':
+      return !rules.revealRoleOnDeath;
+    case 'openCourt':
+      return rules.votingMode !== 'open';
+    case 'thickFog':
+      return rules.revealDeathCause || rules.announceSaves;
+    case 'fullMoon':
+      return s.config.composition.preset !== null || isRoleEnabledInConfig(ctx, 'mistress') || isRoleEnabledInConfig(ctx, 'lawyer');
+    case 'mercyNight':
+      return s.config.composition.preset !== null || isRoleEnabledInConfig(ctx, 'doctor') || isRoleEnabledInConfig(ctx, 'bodyguard');
     case 'dayImmunity':
       return alive.length >= 3;
     case 'jury':
       return alive.length >= 5;
     case 'ghostVote':
-      return dead.length >= 1;
+      return dead.length >= 1 && !rules.deadSeeAllRoles;
     case 'swappedAddresses':
       return alive.length >= 2;
     case 'volunteer':
@@ -399,7 +425,8 @@ function applyCityEvent(ctx: Ctx, id: CityEventId, lastNightVisitors: readonly P
     }
     case 'twoVersions': {
       const aliveRoles = [...new Set(alive.map((p) => p.role))];
-      const absentRoles = ROLE_IDS.filter((r) => !aliveRoles.includes(r));
+      const absentRoles = twoVersionsAbsentPool(ctx);
+      if (absentRoles.length === 0) return;
       const nonCiv = aliveRoles.filter((r) => r !== 'civilian');
       const present = ctx.rng.pick(nonCiv.length > 0 ? nonCiv : aliveRoles);
       const absent = ctx.rng.pick(absentRoles);

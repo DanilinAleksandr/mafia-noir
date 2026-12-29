@@ -19,6 +19,7 @@ export function CreateRoom() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (busy) return;
     const cleanName = name.trim();
     if (!cleanName) return setError('Введите имя');
     if (!password) return setError('Придумайте пароль');

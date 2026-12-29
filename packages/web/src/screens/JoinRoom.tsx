@@ -37,6 +37,7 @@ export function JoinForm({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (busy) return;
     const normalized = normalizeRoomCode(code);
     if (!normalized) return setError(t.entry.badCode);
     if (!name.trim()) return setError('Введите имя');

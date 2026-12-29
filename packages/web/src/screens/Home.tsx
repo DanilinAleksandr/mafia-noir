@@ -1,4 +1,5 @@
-import { DEFAULT_RULES, ROLE_LIST, teamOf } from '@mafia/engine';
+import { ROLE_LIST, teamOf } from '@mafia/engine';
+import { DEFAULT_ROOM_RULES } from '@mafia/protocol';
 import { motion } from 'framer-motion';
 import { useMemo } from 'react';
 import { Screen } from '../App';
@@ -16,9 +17,9 @@ function pickTwoRandomRoles() {
   const first = ROLE_LIST[firstIdx]!;
   const second = ROLE_LIST[secondIdx]!;
   return [
-    { slot: 'left', role: first.id, team: teamOf(first.id, DEFAULT_RULES), rotate: -16, x: -70, faceUp: true },
+    { slot: 'left', role: first.id, team: teamOf(first.id, DEFAULT_ROOM_RULES), rotate: -16, x: -70, faceUp: true },
     { slot: 'center', role: 'mafia' as const, team: 'black' as const, rotate: 0, x: 0, faceUp: false },
-    { slot: 'right', role: second.id, team: teamOf(second.id, DEFAULT_RULES), rotate: 16, x: 70, faceUp: true },
+    { slot: 'right', role: second.id, team: teamOf(second.id, DEFAULT_ROOM_RULES), rotate: 16, x: 70, faceUp: true },
   ] as const;
 }
 
@@ -43,7 +44,7 @@ export function Home() {
             <p className="mt-3 font-display text-lg text-paper/75 italic lg:text-xl">{t.tagline}</p>
           </header>
 
-          <div className="relative mx-auto my-6 h-[230px] w-full lg:mt-10 lg:mb-0 lg:h-[250px]" aria-hidden>
+          <div className="relative mx-auto my-6 h-[230px] w-full overflow-x-clip lg:mt-10 lg:mb-0 lg:h-[250px]" aria-hidden>
             <div
               className="pointer-events-none absolute top-1/2 left-1/2 h-56 w-72 -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
               style={{ background: 'radial-gradient(circle, rgba(212,173,79,0.22) 0%, rgba(122,22,40,0.16) 45%, transparent 72%)' }}

@@ -99,6 +99,7 @@ export function applyDeaths(ctx: Ctx, kills: Kill[]): void {
             data: rules.revealDeathCause && !hideNightCause ? ['cause'] : [],
           }),
     });
+    p.death.eventId = s.log.length;
     if (rules.revealRoleOnDeath) revealRole(ctx, p.id);
 
     if (hasPassive(p.role, 'lastShot')) {

@@ -2,9 +2,10 @@
  * Service worker «Мафии»: оболочка приложения работает из кэша, игра — только по сети.
  *  - /api/* никогда не кэшируется (комнаты, WebSocket);
  *  - навигация: сначала сеть, без сети — сохранённый index.html;
- *  - статика с хешем в имени (/assets/*) и иконки: из кэша, иначе из сети с сохранением.
+ *  - статика с хешем в имени (/assets/*): cache-first;
+ *  - /manifest.webmanifest и /icons/*: stale-while-revalidate.
  */
-const CACHE = 'mafia-shell-v4';
+const CACHE = 'mafia-shell-v5';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 function isSpaRoute(pathname) {
@@ -54,7 +55,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
+  if (url.pathname === '/manifest.webmanifest' || url.pathname.startsWith('/icons/')) {
+    event.respondWith(
+      caches.open(CACHE).then((cache) =>
+        cache.match(request).then((cached) => {
+          const network = fetch(request)
+            .then((response) => {
+              if (response.ok) cache.put(request, response.clone());
+              return response;
+            })
+            .catch(() => cached || Response.error());
+          return cached || network;
+        }),
+      ),
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.match(request).then(
         (cached) =>

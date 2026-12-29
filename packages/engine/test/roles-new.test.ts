@@ -35,9 +35,9 @@ describe('Новые роли: Фокусник, Снайпер, Отравит�
     expect(players(state).find((p) => p.id === 'c2')?.alive).toBe(false);
     expect(players(state).find((p) => p.id === 'c1')?.alive).toBe(true);
 
-    // Комиссар проверял c1, но после подмены проверил c2
+    // Комиссар проверял c1: результат снят с c2, но в отчёте остаётся исходная цель c1 (тайна Фокусника)
     const checked = resolved.events.find((e) => e.type === 'checked');
-    expect(checked?.targets).toEqual(['c2']);
+    expect(checked?.targets).toEqual(['c1']);
 
     // В личном журнале Доктора записана исходная цель (c2), чтобы не раскрывать подмену Фокусника
     const docUsed = resolved.events.find((e) => e.type === 'abilityUsed' && e.actors.includes('doc'));

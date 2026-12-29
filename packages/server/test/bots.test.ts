@@ -305,10 +305,16 @@ describe('Прослушка действительно ловит утечки'
     expect(sceneProblems.some((p) => p.includes('в скрытном режиме сцена называет роль'))).toBe(true);
     expect(sceneProblems.some((p) => p.includes('не положена получателю'))).toBe(true);
 
-    // настройки с ручным составом, показанные не хосту
-    const hostRoom = [...ctx.table.host.inbox].reverse().find((m) => m.t === 'room') as ServerMessage;
+    // в «Скрытном» режиме играющий хост сам не получает ручной состав во время партии
+    const hostRoom = [...ctx.table.host.inbox].reverse().find((m) => m.t === 'room') as Extract<ServerMessage, { t: 'room' }>;
     expect(problemsIn(ctx, ctx.table.host, hostRoom)).toEqual([]);
-    expect(problemsIn(ctx, ctx.spy, hostRoom).some((p) => p.includes('скрытая роль'))).toBe(true);
+    expect(hostRoom.room.presetHidden).toBe(true);
+    expect(hostRoom.room.settings.composition.preset).toBeNull();
+    // прослушка по-прежнему ловит подделанный снимок с раскрытым ручным составом
+    const leakedRoom = copy(hostRoom);
+    leakedRoom.room.presetHidden = false;
+    leakedRoom.room.settings.composition.preset = ['don', 'commissioner', 'doctor', 'civilian', 'civilian'];
+    expect(problemsIn(ctx, ctx.spy, leakedRoom).some((p) => p.includes('скрытая роль'))).toBe(true);
     await ctx.table.closeAll();
   });
 

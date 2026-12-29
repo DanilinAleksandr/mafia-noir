@@ -1,24 +1,24 @@
 /**
  * Экран ведущего-наблюдателя: все роли, чужие ходы и голоса в реальном времени («закулисье»),
- * журнал целиком, чат мафии (только чтение) и кнопки ведения партии.
+ * журнал целиком и кнопки ведения партии.
  */
 import type { NightEntry, PlayerId } from '@mafia/engine';
 import { useEffect, useState } from 'react';
 import { Countdown } from '../../components/Countdown';
 import { Journal } from '../../components/Journal';
+import { PrefsSheet } from '../../components/PrefsSheet';
+import { RoleReference } from '../../components/RoleReference';
 import { PlayerRow } from '../../components/players';
-import { IconCrown } from '../../components/icons';
-import { Button, Panel, Progress, SectionTitle, Segmented, useConfirm } from '../../components/ui';
+import { IconBook, IconCog, IconCrown } from '../../components/icons';
+import { Button, IconButton, Panel, Progress, SectionTitle, Segmented, Sheet, useConfirm } from '../../components/ui';
 import { t } from '../../i18n';
 import { PresenterHost } from '../../presenter/PresenterHost';
 import { useRoomState, useStore } from '../../store/context';
 import { FinalPanel } from './FinalPanel';
 import { phaseOf } from './GameScreen';
-import { MafiaChat } from './MafiaChat';
 import { useNames } from './useNames';
 
-type Tab = 'table' | 'log' | 'chat';
-type SideTab = 'log' | 'chat';
+type Tab = 'table' | 'log';
 
 function useDesktopLayout(): boolean {
   const query = '(min-width: 1024px)';
@@ -44,7 +44,7 @@ export function NarratorScreen() {
   const name = useNames();
   const desktop = useDesktopLayout();
   const [tab, setTab] = useState<Tab>('table');
-  const [sideTab, setSideTab] = useState<SideTab>('log');
+  const [sheet, setSheet] = useState<'roles' | 'prefs' | null>(null);
   const [confirmNode, confirm] = useConfirm();
   const isHost = state.room?.hostId === state.memberId;
   const advance = t.game.advance[game.stage];
@@ -108,13 +108,8 @@ export function NarratorScreen() {
 
   const logBlock = (
     <Panel>
+      <SectionTitle>{t.game.journal}</SectionTitle>
       <Journal events={state.events} name={name} />
-    </Panel>
-  );
-
-  const chatBlock = (
-    <Panel>
-      <MafiaChat readOnly />
     </Panel>
   );
 
@@ -122,31 +117,26 @@ export function NarratorScreen() {
     <div data-phase={phaseOf(game.stage, view.phase)} className="scene-bg min-h-dvh" data-testid="narrator">
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-28 lg:max-w-5xl">
         <header className="safe-top flex items-center gap-2 pb-2">
-          <IconCrown className="text-gold-300" />
-          <div className="flex-1">
-            <div className="font-display text-xl leading-tight">
+          <IconCrown className="shrink-0 text-gold-300" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-display text-xl leading-tight">
               {t.game.narratorTitle} · {t.stages[game.stage]}
             </div>
             <div className="text-[11px] tracking-[0.16em] text-muted uppercase">{t.game.round(view.round)}</div>
           </div>
           <Countdown deadline={game.deadline} clockOffset={state.clockOffset} />
+          <IconButton label={t.game.reference} onClick={() => setSheet('roles')}>
+            <IconBook />
+          </IconButton>
+          <IconButton label="Эффекты и звук" onClick={() => setSheet('prefs')}>
+            <IconCog />
+          </IconButton>
         </header>
 
         {desktop ? (
           <div className="mt-4 grid grid-cols-12 items-start gap-6">
             <div className="col-span-6">{tableBlock}</div>
-            <div className="col-span-6 space-y-4">
-              <Segmented<SideTab>
-                label="Разделы"
-                value={sideTab}
-                onChange={setSideTab}
-                options={[
-                  { value: 'log', label: t.game.journal },
-                  { value: 'chat', label: t.game.night.chat },
-                ]}
-              />
-              {sideTab === 'log' ? logBlock : chatBlock}
-            </div>
+            <div className="col-span-6">{logBlock}</div>
           </div>
         ) : (
           <>
@@ -157,13 +147,10 @@ export function NarratorScreen() {
               options={[
                 { value: 'table', label: t.game.players },
                 { value: 'log', label: t.game.journal },
-                { value: 'chat', label: t.game.night.chat },
               ]}
             />
             <div className="mt-4 space-y-4">
-              {tab === 'table' ? tableBlock : null}
-              {tab === 'log' ? logBlock : null}
-              {tab === 'chat' ? chatBlock : null}
+              {tab === 'table' ? tableBlock : logBlock}
             </div>
           </>
         )}
@@ -183,6 +170,10 @@ export function NarratorScreen() {
           </div>
         </footer>
       ) : null}
+      <Sheet open={sheet === 'roles'} onClose={() => setSheet(null)} title={t.game.reference} size="lg">
+        <RoleReference rules={view.rules} composition={game.composition} />
+      </Sheet>
+      <PrefsSheet open={sheet === 'prefs'} onClose={() => setSheet(null)} />
       <PresenterHost />
       {confirmNode}
     </div>

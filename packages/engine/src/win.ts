@@ -16,7 +16,7 @@ function buildResult(state: GameState, outcome: Outcome, reason: WinReason): Gam
     // «выжить» засчитывается при любом исходе
     if (win === 'survive' && p.alive) winners.add(p.id);
   }
-  // личные победы (казнённые Шут и Подрывник) засчитываются при любом исходе
+  // личные победы (казнённый Шут) засчитываются при любом исходе
   for (const id of state.personalWinners) winners.add(id);
   // порядок — по местам за столом
   return { outcome, reason, winners: state.players.filter((p) => winners.has(p.id)).map((p) => p.id) };

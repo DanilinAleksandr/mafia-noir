@@ -11,6 +11,7 @@
 import type { CityEventId } from './cityEvents';
 import { currentDecision } from './flow';
 import { entryComplete, nightOptions } from './night';
+import { teamOf } from './roles';
 import { findPlayer } from './state';
 import type {
   GameEvent,
@@ -18,16 +19,23 @@ import type {
   PlayerId,
   PlayerState,
   PlayerView,
+  RoleId,
   ViewEvent,
   ViewOptions,
   ViewPlayer,
   Visibility,
 } from './types';
 
-function matches(visibility: Visibility, viewer: PlayerState | null): boolean {
+function matches(visibility: Visibility, viewer: PlayerState | null, eventId?: number): boolean {
   if (visibility.all) return true;
   if (!viewer) return false;
-  return visibility.players.includes(viewer.id) || visibility.teams.includes(viewer.team);
+  if (visibility.players.includes(viewer.id)) return true;
+  if (!visibility.teams.includes(viewer.team)) return false;
+  // мёртвый член команды (при deadSeeAllRoles: false) не получает командные события после своей смерти
+  if (!viewer.alive && eventId !== undefined && viewer.death?.eventId !== undefined && eventId > viewer.death.eventId) {
+    return false;
+  }
+  return true;
 }
 
 /** Видит ли зритель вообще всё: он ведущий, игра окончена или он мёртв при включённом правиле. */
@@ -37,19 +45,26 @@ function seesEverything(state: GameState, viewer: PlayerState | null, options?: 
   return viewer !== null && !viewer.alive && state.config.rules.deadSeeAllRoles;
 }
 
-function project(event: GameEvent, viewer: PlayerState | null, everything: boolean): ViewEvent | null {
+function project(state: GameState, event: GameEvent, viewer: PlayerState | null, everything: boolean): ViewEvent | null {
   const base = { id: event.id, round: event.round, phase: event.phase, type: event.type };
-  if (everything || matches(event.visibility, viewer)) {
+  if (everything || matches(event.visibility, viewer, event.id)) {
+    const data = JSON.parse(JSON.stringify(event.data)) as Record<string, unknown>;
+    if (!everything && event.type === 'saved') {
+      if (!state.config.rules.revealDeathCause || data.causeHidden === true) {
+        delete data.attack;
+      }
+      delete data.causeHidden;
+    }
     return {
       ...base,
       actors: [...event.actors],
       targets: [...event.targets],
-      data: JSON.parse(JSON.stringify(event.data)),
+      data,
       redacted: false,
     } as ViewEvent;
   }
   const stealth = event.stealth;
-  if (stealth && matches(stealth.visibility, viewer)) {
+  if (stealth && matches(stealth.visibility, viewer, event.id)) {
     const source = event.data as Record<string, unknown>;
     const data: Record<string, unknown> = {};
     for (const key of stealth.data) {
@@ -77,7 +92,7 @@ export function projectEvent(
   options?: ViewOptions,
 ): ViewEvent | null {
   const viewer = viewerId === null ? null : (findPlayer(state, viewerId) ?? null);
-  return project(event, viewer, seesEverything(state, viewer, options));
+  return project(state, event, viewer, seesEverything(state, viewer, options));
 }
 
 /** Проекция списка событий (например, событий последнего шага) для зрителя. */
@@ -91,7 +106,7 @@ export function projectEvents(
   const everything = seesEverything(state, viewer, options);
   const out: ViewEvent[] = [];
   for (const event of events) {
-    const projected = project(event, viewer, everything);
+    const projected = project(state, event, viewer, everything);
     if (projected) out.push(projected);
   }
   return out;
@@ -112,15 +127,18 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
 
   const events = projectEvents(state, state.log, viewer ? viewer.id : null, options);
 
-  // чьи роли зритель вправе знать
+  // чьи роли зритель вправе знать (и результаты проверок, включая подмену Фокусника)
   const known = new Set<PlayerId>();
+  const learnedRoles = new Map<PlayerId, RoleId>();
   for (const p of state.players) {
     if (everything || p.revealed) known.add(p.id);
     if (viewer && (p.id === viewer.id || (viewer.team === 'black' && p.team === 'black'))) known.add(p.id);
   }
   for (const e of events) {
     // роли, которые зритель узнал сам (Следователь) или получил от команды (Консильери)
-    if (e.type === 'roleLearned' && !e.redacted) for (const id of e.targets) known.add(id);
+    if (e.type === 'roleLearned' && !e.redacted && e.data.role) {
+      for (const id of e.targets) learnedRoles.set(id, e.data.role);
+    }
   }
 
   const lovers = viewer
@@ -130,20 +148,24 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
     : [];
   const silencedToday = state.phase === 'day' && state.day ? state.day.silenced : [];
 
-  const players: ViewPlayer[] = state.players.map((p) => ({
-    id: p.id,
-    name: p.name,
-    seat: p.seat,
-    alive: p.alive,
-    role: known.has(p.id) ? p.role : null,
-    team: known.has(p.id) ? p.team : null,
-    deathCause:
-      p.death && (p.death.cause === 'execution' || (rules.revealDeathCause && !p.death.causeHidden) || everything)
-        ? p.death.cause
-        : null,
-    silenced: silencedToday.includes(p.id),
-    lover: lovers.includes(p.id),
-  }));
+  const players: ViewPlayer[] = state.players.map((p) => {
+    const realKnown = known.has(p.id);
+    const learnedRole = realKnown ? null : (learnedRoles.get(p.id) ?? null);
+    return {
+      id: p.id,
+      name: p.name,
+      seat: p.seat,
+      alive: p.alive,
+      role: realKnown ? p.role : learnedRole,
+      team: realKnown ? p.team : learnedRole ? teamOf(learnedRole, rules) : null,
+      deathCause:
+        p.death && (p.death.cause === 'execution' || (rules.revealDeathCause && !p.death.causeHidden) || everything)
+          ? p.death.cause
+          : null,
+      silenced: silencedToday.includes(p.id),
+      lover: lovers.includes(p.id),
+    };
+  });
 
   let night: PlayerView['night'] = null;
   if (state.phase === 'night' && state.night) {
@@ -152,12 +174,13 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
     let teamVotes: Record<PlayerId, PlayerId | null> | null = null;
     let teamConfirmed: PlayerId[] | null = null;
     const poisonedTargets: PlayerId[] = [];
-    if (viewer && viewer.team === 'black') {
+    if (viewer && viewer.alive && viewer.team === 'black') {
       teamVotes = {};
       teamConfirmed = [];
       const poisonedSet = new Set<PlayerId>();
       for (const pe of state.poisoned ?? []) {
-        if (findPlayer(state, pe.target)?.alive) poisonedSet.add(pe.target);
+        const displayId = pe.shownTarget ?? pe.target;
+        if (findPlayer(state, displayId)?.alive) poisonedSet.add(displayId);
       }
       for (const p of state.players) {
         const entry = state.night.actions[p.id];

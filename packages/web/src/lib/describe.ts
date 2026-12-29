@@ -53,7 +53,7 @@ export function describeCityEvent(
     }
     case 'precinctReport': {
       const n = data.count ?? 0;
-      return `В городе осталось ${n} ${plural(n, ['угроза', 'угрозы', 'угроз'])} (чёрные и одиночки).`;
+      return `В городе осталось ${n} ${plural(n, ['угроза', 'угрозы', 'угроз'])} (чёрные, маньяк и поджигатель).`;
     }
     case 'threeSuspects':
       return `Среди ${list(targets, name)} точно есть хотя бы один не-красный.`;
@@ -93,14 +93,19 @@ export function describeCityEvent(
 }
 
 /** Строка журнала для события; null — событие служебное и в журнал не идёт. */
-export function describeEvent(event: ViewEvent, name: NameOf): Line | null {
+export function describeEvent(event: ViewEvent, name: NameOf, me?: PlayerId | null): Line | null {
   const target = event.targets[0];
   const who = target ? name(target) : '';
+  const actor = event.actors[0] ? name(event.actors[0]) : '';
+  const isMe = (id: PlayerId | undefined) => Boolean(me && id === me);
   switch (event.type) {
     case 'gameStarted':
       return { text: `Партия началась: ${t.common.players(event.data.playerCount ?? 0)}.`, tone: 'plain' };
     case 'roleAssigned':
-      return event.data.role ? { text: `Ваша роль — ${roleName(event.data.role)}.`, tone: 'private' } : null;
+      if (!event.data.role) return null;
+      return isMe(target)
+        ? { text: `Ваша роль — ${roleName(event.data.role)}.`, tone: 'private' }
+        : { text: `${who}: роль — ${roleName(event.data.role)}.`, tone: 'private' };
     case 'teamRevealed': {
       const roles = event.data.roles ?? {};
       const members = Object.entries(roles).map(([id, role]) => `${name(id)} (${roleName(role as RoleId)})`);
@@ -112,23 +117,32 @@ export function describeEvent(event: ViewEvent, name: NameOf): Line | null {
     case 'abilityUsed': {
       const ability = event.data.ability;
       if (!ability || event.redacted) return null;
-      const actor = event.actors[0] ? name(event.actors[0]) : '';
+      if (ability === 'ignite') return { text: `${actor}: поджечь всех.`, tone: 'private' };
       return { text: `${actor}: ${t.abilities[ability].label.toLowerCase()} → ${list(event.targets, name)}.`, tone: 'private' };
     }
     case 'loversLinked':
-      return event.redacted
+      return event.redacted || !isMe(event.actors[0])
         ? { text: `Купидон связал судьбы: ${list(event.targets, name)}.`, tone: 'private' }
         : { text: `Вы связали судьбы: ${list(event.targets, name)}.`, tone: 'private' };
     case 'blocked':
-      return event.redacted
-        ? { text: 'Этой ночью вашу способность заблокировали.', tone: 'private' }
-        : { text: `Вы провели ночь с игроком ${who}.`, tone: 'private' };
+      if (event.redacted) {
+        return isMe(target)
+          ? { text: 'Этой ночью вашу способность заблокировали.', tone: 'private' }
+          : { text: `${who}: способность заблокирована.`, tone: 'private' };
+      }
+      return isMe(event.actors[0])
+        ? { text: `Вы провели ночь с игроком ${who}.`, tone: 'private' }
+        : { text: `${actor} заблокировал(а) игрока ${who}.`, tone: 'private' };
     case 'swapped':
-      return { text: `Вы поменяли цели: ${list(event.targets, name)}.`, tone: 'private' };
+      return isMe(event.actors[0])
+        ? { text: `Вы поменяли цели: ${list(event.targets, name)}.`, tone: 'private' }
+        : { text: `${actor} поменял(а) цели: ${list(event.targets, name)}.`, tone: 'private' };
     case 'poisoned':
       return { text: `Отравитель подсыпал яд игроку ${who}.`, tone: 'private' };
     case 'doused':
-      return { text: `Вы облили бензином игрока ${who}.`, tone: 'private' };
+      return isMe(event.actors[0])
+        ? { text: `Вы облили бензином игрока ${who}.`, tone: 'private' }
+        : { text: `${actor} облил(а) бензином игрока ${who}.`, tone: 'private' };
     case 'ignited':
       return { text: `Пожар унёс цели: ${list(event.targets, name) || 'никого'}.`, tone: 'private' };
     case 'blessed':
@@ -136,7 +150,12 @@ export function describeEvent(event: ViewEvent, name: NameOf): Line | null {
     case 'mafiaTargetChosen':
       return { text: `Мафия выбрала жертву: ${who || 'никого'}.`, tone: 'private' };
     case 'saved':
-      if (event.redacted) return { text: 'Кого-то этой ночью спасли.', tone: 'save' };
+      if (event.redacted) {
+        return {
+          text: event.phase === 'day' ? 'Кого-то спасли от гибели.' : 'Кого-то этой ночью спасли.',
+          tone: 'save',
+        };
+      }
       return {
         text: `Спасение: ${who}${event.data.by ? ` (${t.saveKinds[event.data.by]})` : ''}.`,
         tone: 'save',
@@ -294,6 +313,8 @@ export function describeBeat(beat: Beat, name: NameOf): Line | null {
       return { text: `Мафия выбрала: ${beat.target ? name(beat.target) : 'никого'}.`, tone: 'private' };
     case 'covered':
       return { text: `Адвокат прикрыл игрока ${name(beat.target)}.`, tone: 'private' };
+    case 'poisoned':
+      return { text: `Отравитель подсыпал яд игроку ${name(beat.target)}.`, tone: 'private' };
     case 'blessedBy':
       return { text: `${name(beat.target)} под вашим благословением на завтра.`, tone: 'private' };
     case 'scene': {

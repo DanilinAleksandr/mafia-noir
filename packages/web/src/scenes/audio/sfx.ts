@@ -1,12 +1,10 @@
 /**
  * Звуки сцен. Своих аудиофайлов нет: каждый звук синтезируется один раз через Web Audio
- * (OfflineAudioContext), кодируется в WAV и проигрывается через Howler. Так нет лицензионных
- * вопросов и лишних загрузок. Модуль грузится вместе со сценами (лениво).
- *
- * TODO(этап 5): заменить синтез записанными звуками (свои записи или CC0) — тот же интерфейс.
+ * (OfflineAudioContext) в AudioBuffer и проигрывается напрямую через общий AudioContext
+ * (AudioBufferSourceNode + GainNode) — без Howler и без утечек blob: URL.
+ * Модуль грузится вместе со сценами (лениво).
  */
-import { Howl, Howler } from 'howler';
-import { getPrefs } from '../../settings/prefs';
+import { getPrefs, subscribePrefs } from '../../settings/prefs';
 
 const RATE = 22050;
 
@@ -29,7 +27,16 @@ function envelope(param: AudioParam, at: number, attack: number, peak: number, r
   param.exponentialRampToValueAtTime(0.0001, at + attack + release);
 }
 
-function tone(ctx: OfflineAudioContext, type: OscillatorType, freq: number, at: number, attack: number, peak: number, release: number, endFreq?: number): void {
+function tone(
+  ctx: OfflineAudioContext,
+  type: OscillatorType,
+  freq: number,
+  at: number,
+  attack: number,
+  peak: number,
+  release: number,
+  endFreq?: number,
+): void {
   const osc = ctx.createOscillator();
   osc.type = type;
   osc.frequency.setValueAtTime(freq, at);
@@ -67,8 +74,6 @@ function noise(
 }
 
 const SYNTHS = {
-  /** Короткий щелчок интерфейса. */
-  tap: { seconds: 0.08, synth: (c) => tone(c, 'sine', 1400, 0, 0.002, 0.25, 0.05, 900) },
   /** Карта срывается с колоды. */
   deal: { seconds: 0.3, synth: (c) => noise(c, 0, 0.22, 'lowpass', 2600, 700, 0.5, 0.005) },
   /** Полёт по дуге. */
@@ -103,45 +108,6 @@ const SYNTHS = {
       noise(c, 0, 0.22, 'lowpass', 7200, 750, 1, 0.001);
       tone(c, 'sine', 135, 0, 0.002, 0.95, 0.45, 36);
       tone(c, 'triangle', 320, 0.01, 0.002, 0.45, 0.14, 90);
-    },
-  },
-  /** Удар ножа с хрустом плотного картона. */
-  stab: {
-    seconds: 0.55,
-    synth: (c) => {
-      noise(c, 0, 0.09, 'bandpass', 4800, 1400, 0.85, 0.002, 1.4);
-      noise(c, 0.03, 0.12, 'bandpass', 2400, 850, 0.95, 0.005, 2.2);
-      tone(c, 'sine', 145, 0.01, 0.002, 0.8, 0.2, 48);
-    },
-  },
-  /** Резкий металлический росчерк лезвия. */
-  slash: {
-    seconds: 0.55,
-    synth: (c) => {
-      noise(c, 0, 0.22, 'bandpass', 5200, 1200, 0.85, 0.004, 1.8);
-      tone(c, 'triangle', 1950, 0.01, 0.003, 0.35, 0.28, 720);
-      tone(c, 'sine', 110, 0.05, 0.004, 0.5, 0.18, 48);
-    },
-  },
-  /** Шипение кислоты и тлеющей бумаги. */
-  sizzle: {
-    seconds: 1.9,
-    synth: (c) => {
-      noise(c, 0, 1.8, 'bandpass', 3800, 2200, 0.42, 0.15, 2.4);
-      [0.15, 0.4, 0.72, 1.05, 1.38].forEach((at) =>
-        noise(c, at, 0.06, 'highpass', 4500, 2600, 0.32, 0.003),
-      );
-    },
-  },
-  /** Вспышка и треск пламени. */
-  fire: {
-    seconds: 1.9,
-    synth: (c) => {
-      noise(c, 0, 0.35, 'bandpass', 1800, 650, 0.75, 0.02, 1.1);
-      noise(c, 0.15, 1.6, 'lowpass', 1400, 260, 0.65, 0.25);
-      [0.12, 0.35, 0.62, 0.9, 1.18, 1.45].forEach((at) =>
-        noise(c, at, 0.045, 'highpass', 3200, 1900, 0.45, 0.002),
-      );
     },
   },
   /** Глухой удар: карта на стол, нож в дерево. */
@@ -200,36 +166,52 @@ const SYNTHS = {
 
 export type SoundId = keyof typeof SYNTHS;
 
-const cache = new Map<SoundId, Promise<Howl | null>>();
+const cache = new Map<SoundId, Promise<AudioBuffer | null>>();
 
-function encodeWav(buffer: AudioBuffer): Blob {
-  const data = buffer.getChannelData(0);
-  const bytes = new ArrayBuffer(44 + data.length * 2);
-  const view = new DataView(bytes);
-  const write = (offset: number, text: string) => {
-    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
-  };
-  write(0, 'RIFF');
-  view.setUint32(4, 36 + data.length * 2, true);
-  write(8, 'WAVE');
-  write(12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, buffer.sampleRate, true);
-  view.setUint32(28, buffer.sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  write(36, 'data');
-  view.setUint32(40, data.length * 2, true);
-  for (let i = 0; i < data.length; i++) {
-    const s = Math.max(-1, Math.min(1, data[i] as number));
-    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+let audioCtx: AudioContext | null = null;
+let masterGain: GainNode | null = null;
+let mutedState = !getPrefs().sound;
+let unlockBound = false;
+
+function getAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (!audioCtx) {
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    try {
+      audioCtx = new Ctor();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = mutedState ? 0 : 1;
+      masterGain.connect(audioCtx.destination);
+    } catch {
+      return null;
+    }
   }
-  return new Blob([bytes], { type: 'audio/wav' });
+  if (audioCtx.state === 'suspended') {
+    void audioCtx.resume().catch(() => undefined);
+  }
+  return audioCtx;
 }
 
-function load(id: SoundId): Promise<Howl | null> {
+function bindUnlock(): void {
+  if (unlockBound || typeof window === 'undefined') return;
+  unlockBound = true;
+  const unlock = () => {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => undefined);
+    }
+    if (ctx.state === 'running') {
+      window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('touchstart', unlock, true);
+    }
+  };
+  window.addEventListener('pointerdown', unlock, { passive: true, capture: true });
+  window.addEventListener('touchstart', unlock, { passive: true, capture: true });
+}
+
+function load(id: SoundId): Promise<AudioBuffer | null> {
   let promise = cache.get(id);
   if (promise) return promise;
   promise = (async () => {
@@ -237,13 +219,21 @@ function load(id: SoundId): Promise<Howl | null> {
     const def = SYNTHS[id];
     const ctx = new OfflineAudioContext(1, Math.ceil(def.seconds * RATE), RATE);
     def.synth(ctx);
-    const rendered = await ctx.startRendering();
-    const url = URL.createObjectURL(encodeWav(rendered));
-    return new Howl({ src: [url], format: ['wav'], volume: 0.8 });
+    return await ctx.startRendering();
   })().catch(() => null);
   cache.set(id, promise);
   return promise;
 }
+
+function applyMute(muted: boolean): void {
+  mutedState = muted;
+  if (masterGain && audioCtx) {
+    masterGain.gain.setValueAtTime(muted ? 0 : 1, audioCtx.currentTime);
+  }
+}
+
+bindUnlock();
+subscribePrefs(() => applyMute(!getPrefs().sound));
 
 export const sfx = {
   /** Подготовить звуки заранее (при появлении сцены), чтобы первый звук не запаздывал. */
@@ -253,14 +243,25 @@ export const sfx = {
   },
   play(id: SoundId, options: { rate?: number; volume?: number } = {}): void {
     if (!getPrefs().sound) return;
-    void load(id).then((howl) => {
-      if (!howl) return;
-      const sound = howl.play();
-      if (options.rate) howl.rate(options.rate, sound);
-      if (options.volume !== undefined) howl.volume(options.volume, sound);
+    bindUnlock();
+    void load(id).then((buffer) => {
+      if (!buffer || !getPrefs().sound || mutedState) return;
+      const ctx = getAudioContext();
+      if (!ctx || !masterGain) return;
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        if (options.rate) src.playbackRate.value = options.rate;
+        const gain = ctx.createGain();
+        gain.gain.value = (options.volume ?? 0.8);
+        src.connect(gain).connect(masterGain);
+        src.start();
+      } catch {
+        // игнорируем ошибку воспроизведения в ограниченных окружениях
+      }
     });
   },
   mute(muted: boolean): void {
-    Howler.mute(muted);
+    applyMute(muted);
   },
 };

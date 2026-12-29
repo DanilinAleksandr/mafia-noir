@@ -109,6 +109,9 @@ export class Room extends DurableObject<Env> {
   private welcome: { ws: WebSocket; member: Member; token: string | null } | null = null;
   private creating = false;
   private rate = new Map<MemberId, { count: number; start: number }>();
+  private badFrames = new WeakMap<WebSocket, number>();
+  private handshaking = new WeakSet<WebSocket>();
+  private authInFlight = new Map<string, number>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -117,7 +120,10 @@ export class Room extends DurableObject<Env> {
     void ctx.blockConcurrencyWhile(async () => {
       const stored = await ctx.storage.get<RoomState>('room');
       if (stored && stored.v !== ROOM_STATE_VERSION) {
-        // комната сохранена старой версией сервера: формат другой, продолжать её нельзя
+        // комната сохранена старой версией сервера: формат другой, закрываем зависшие сокеты и чистим
+        for (const ws of ctx.getWebSockets()) {
+          if (ws.readyState === OPEN) this.bye(ws, 'ROOM_CLOSED', CLOSE_CODES.ROOM_CLOSED);
+        }
         await ctx.storage.deleteAlarm();
         await ctx.storage.deleteAll();
         return;
@@ -159,8 +165,8 @@ export class Room extends DurableObject<Env> {
       lastActivityAt: now,
       password,
       hostId: host.id,
-      // хост ещё не подключился по WebSocket; отсчёт до передачи прав начнётся, когда он уйдёт
-      hostOfflineSince: null,
+      // если создатель закроет вкладку, не успев открыть WebSocket, автопередача прав всё равно сработает
+      hostOfflineSince: now,
       members: [host],
       nextMemberSeq: 2,
       settings: defaultRoomSettings(input.hostMode),
@@ -199,15 +205,40 @@ export class Room extends DurableObject<Env> {
   override async fetch(request: Request): Promise<Response> {
     if (!this.room) return errorResponse('ROOM_NOT_FOUND', 404);
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
-      return new Response('Ожидается WebSocket', { status: 426 });
+      return new Response('Ожидается WebSocket', { status: 426, headers: { Upgrade: 'websocket' } });
     }
-    if (this.ctx.getWebSockets().length >= LIMITS_SERVER.maxSockets) return errorResponse('ROOM_BUSY', 503);
+    const now = this.now();
+    const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
+    // чистим зависшие неавторизованные сокеты старше helloTimeoutMs
+    const allSockets = this.ctx.getWebSockets();
+    let unauthFromIp = 0;
+    let oldestUnauth: { ws: WebSocket; openedAt: number } | null = null;
+    for (const existing of allSockets) {
+      if (existing.readyState !== OPEN) continue;
+      const a = existing.deserializeAttachment() as SocketAttachment | null;
+      if (!a || a.m !== null) continue;
+      const openedAt = a.openedAt ?? now;
+      if (now - openedAt > LIMITS_SERVER.helloTimeoutMs) {
+        this.close(existing, CLOSE_CODES.REJECTED, 'HELLO_TIMEOUT');
+        continue;
+      }
+      if (a.ip === ip) unauthFromIp += 1;
+      if (!oldestUnauth || openedAt < oldestUnauth.openedAt) oldestUnauth = { ws: existing, openedAt };
+    }
+    if (ip !== 'local' && unauthFromIp >= LIMITS_SERVER.maxUnauthSocketsPerIp) {
+      return errorResponse('ROOM_BUSY', 503);
+    }
+    if (this.ctx.getWebSockets().length >= LIMITS_SERVER.maxSockets) {
+      // даём приоритет живым игрокам: если есть висячий неавторизованный сокет — вытесняем самый старый
+      if (oldestUnauth) this.close(oldestUnauth.ws, CLOSE_CODES.REJECTED, 'ROOM_BUSY');
+      else return errorResponse('ROOM_BUSY', 503);
+    }
 
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
-    const attachment: SocketAttachment = { m: null, ip: request.headers.get('CF-Connecting-IP') ?? 'local' };
+    const attachment: SocketAttachment = { m: null, ip, openedAt: now };
     server.serializeAttachment(attachment);
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -220,12 +251,31 @@ export class Room extends DurableObject<Env> {
       this.bye(ws, 'ROOM_CLOSED', CLOSE_CODES.ROOM_CLOSED);
       return;
     }
-    const att = ws.deserializeAttachment() as SocketAttachment;
+    const att = ws.deserializeAttachment() as SocketAttachment | null;
+    if (!att) {
+      this.close(ws, CLOSE_CODES.REJECTED, 'BAD_MESSAGE');
+      return;
+    }
+    // лимит частоты проверяется сразу для всех сообщений авторизованного участника (включая бинарные/кривые JSON)
+    if (att.m !== null) {
+      try {
+        this.checkRate(att.m);
+      } catch (error) {
+        await this.fail(ws, error, null);
+        return;
+      }
+    }
     const parsed = parseClientMessage(typeof raw === 'string' ? raw : null);
     if (!parsed.ok) {
       this.send(ws, { t: 'error', code: parsed.code, message: parsed.message, re: parsed.re });
       // до входа любое непонятное сообщение — повод закрыть соединение
-      if (!att.m) this.close(ws, CLOSE_CODES.REJECTED, parsed.code);
+      if (!att.m) {
+        this.close(ws, CLOSE_CODES.REJECTED, parsed.code);
+      } else {
+        const count = (this.badFrames.get(ws) ?? 0) + 1;
+        this.badFrames.set(ws, count);
+        if (count >= 10) this.close(ws, CLOSE_CODES.REJECTED, 'RATE_LIMITED');
+      }
       return;
     }
     const msg = parsed.value;
@@ -238,7 +288,6 @@ export class Room extends DurableObject<Env> {
         if (!att.m) throw new ProtocolError('NOT_AUTHENTICATED', undefined, true);
         const member = room.members.find((m) => m.id === att.m);
         if (!member) throw new ProtocolError('BAD_TOKEN', undefined, true);
-        this.checkRate(member.id);
         room.lastActivityAt = this.now();
         this.dispatch(member, msg);
       }
@@ -279,14 +328,15 @@ export class Room extends DurableObject<Env> {
     }
     try {
       this.maybeTransferHost(now);
-      if (room.stage === 'game' && room.game) {
+      if (room.stage === 'game' && room.game && this.onlineIds().size > 0) {
         if (room.sync && now >= room.sync.deadline) this.openGate();
         else if (room.stageDeadline !== null && now >= room.stageDeadline) this.forceAdvance();
       }
     } catch (error) {
-      // ошибка в таймере не должна зацикливать будильник: сбрасываем срок и идём дальше
-      console.error('Комната: ошибка в будильнике', error);
+      // ошибка в таймере не должна зацикливать будильник: сбрасываем сроки и идём дальше
+      console.error(JSON.stringify({ event: 'alarm_error', code: room.code, error: String(error) }));
       room.stageDeadline = null;
+      room.sync = null;
     }
     await this.commit();
   }
@@ -295,74 +345,116 @@ export class Room extends DurableObject<Env> {
 
   private async onHello(ws: WebSocket, att: SocketAttachment, msg: Extract<ClientMessage, { t: 'hello' }>): Promise<void> {
     if (att.m) throw new ProtocolError('ALREADY_AUTHENTICATED');
+    if (this.handshaking.has(ws)) throw new ProtocolError('ALREADY_AUTHENTICATED');
     if (msg.v !== PROTOCOL_VERSION) throw new ProtocolError('PROTOCOL_VERSION', undefined, true);
 
-    // Криптография асинхронна, и пока она считается, объект может обработать чужое сообщение.
-    // Поэтому сначала считаем всё, что нужно, а состояние комнаты читаем и меняем уже после — без пауз.
-    let name: string | null = null;
-    let tokenHash: string;
-    let token: string | null = null;
-    let passwordOk = false;
+    this.handshaking.add(ws);
+    const ipKey = `ip:${att.ip}`;
+    let reservedAuthSlot = false;
+    try {
+      // Криптография асинхронна, и пока она считается, объект может обработать чужое сообщение.
+      // Поэтому сначала считаем всё, что нужно, а состояние комнаты читаем и меняем уже после — без пауз.
+      let name: string | null = null;
+      let tokenHash: string | null = null;
+      let token: string | null = null;
+      let passwordOk = false;
 
-    if (msg.token !== undefined) {
-      tokenHash = await hashToken(msg.token);
-    } else {
-      name = normalizeName(msg.name);
-      if (name === null) throw new ProtocolError('BAD_NAME', undefined, true);
-      if (!isValidPassword(msg.password)) throw new ProtocolError('BAD_PASSWORD', undefined, true);
-      // дешёвые отказы — до дорогой проверки пароля
-      this.assertJoinable(att.ip);
-      passwordOk = await verifyPassword(msg.password, (this.room as RoomState).password);
-      token = newToken();
-      tokenHash = await hashToken(token);
-    }
-
-    const room = this.room;
-    if (!room) throw new ProtocolError('ROOM_NOT_FOUND', undefined, true);
-    const now = this.now();
-    let member: Member | undefined;
-
-    if (name === null) {
-      // переподключение по токену
-      member = room.members.find((m) => m.tokenHash === tokenHash);
-      if (!member) throw new ProtocolError('BAD_TOKEN', undefined, true);
-      token = null;
-    } else {
-      // первый вход: имя и пароль
-      this.assertJoinable(att.ip);
-      if (!passwordOk) {
-        const left = this.registerFailure(att.ip, now);
-        this.dirty = true;
-        await this.commit();
-        throw new ProtocolError(
-          left > 0 ? 'WRONG_PASSWORD' : 'TOO_MANY_ATTEMPTS',
-          left > 0 ? `Неверный пароль. Осталось попыток: ${left}` : undefined,
-          true,
-        );
+      if (msg.token !== undefined) {
+        tokenHash = await hashToken(msg.token);
+      } else {
+        name = normalizeName(msg.name);
+        if (name === null) throw new ProtocolError('BAD_NAME', undefined, true);
+        if (!isValidPassword(msg.password)) throw new ProtocolError('BAD_PASSWORD', undefined, true);
+        // дешёвые отказы и защита от параллельного PBKDF2-флуда — до дорогой проверки пароля
+        this.assertJoinable(att.ip);
+        const roomInFlight = this.authInFlight.get('room') ?? 0;
+        const ipInFlight = this.authInFlight.get(ipKey) ?? 0;
+        if (roomInFlight >= 4 || (att.ip !== 'local' && ipInFlight >= 2)) {
+          throw new ProtocolError('ROOM_BUSY', undefined, true);
+        }
+        this.authInFlight.set('room', roomInFlight + 1);
+        this.authInFlight.set(ipKey, ipInFlight + 1);
+        reservedAuthSlot = true;
+        passwordOk = await verifyPassword(msg.password, (this.room as RoomState).password);
       }
-      const lower = name.toLocaleLowerCase('ru');
-      if (room.members.some((m) => m.name.toLocaleLowerCase('ru') === lower)) {
-        throw new ProtocolError('NAME_TAKEN', undefined, true);
-      }
-      delete room.attempts[`ip:${att.ip}`];
-      member = { id: `m${room.nextMemberSeq++}`, name, tokenHash, joinedAt: now };
-      room.members.push(member);
-    }
 
-    // одно соединение на участника: старое закрывается
-    for (const other of this.sockets()) {
-      if (other.att.m === member.id && other.ws !== ws) {
-        this.bye(other.ws, 'REPLACED', CLOSE_CODES.REPLACED);
+      // если пока шла криптография, сокет закрылся или уже вошёл — ничего не мутируем
+      const freshAtt = ws.deserializeAttachment() as SocketAttachment | null;
+      if (ws.readyState !== OPEN || !freshAtt || freshAtt.m !== null) return;
+
+      const room = this.room;
+      if (!room) throw new ProtocolError('ROOM_NOT_FOUND', undefined, true);
+      const now = this.now();
+      let member: Member | undefined;
+
+      if (name === null) {
+        // переподключение по токену
+        member = room.members.find((m) => m.tokenHash === tokenHash);
+        if (!member) throw new ProtocolError('BAD_TOKEN', undefined, true);
+        token = null;
+      } else {
+        // первый вход: имя и пароль
+        this.assertJoinable(att.ip);
+        if (!passwordOk) {
+          const left = this.registerFailure(att.ip, now);
+          this.dirty = true;
+          await this.commit();
+          throw new ProtocolError(
+            left > 0 ? 'WRONG_PASSWORD' : 'TOO_MANY_ATTEMPTS',
+            left > 0 ? `Неверный пароль. Осталось попыток: ${left}` : undefined,
+            true,
+          );
+        }
+        const lower = name.toLocaleLowerCase('ru');
+        if (room.members.some((m) => m.name.toLocaleLowerCase('ru') === lower)) {
+          throw new ProtocolError('NAME_TAKEN', undefined, true);
+        }
+        // токен генерируем и хешируем только после успешной проверки пароля
+        token = newToken();
+        tokenHash = await hashToken(token);
+        const postTokenAtt = ws.deserializeAttachment() as SocketAttachment | null;
+        if (ws.readyState !== OPEN || !postTokenAtt || postTokenAtt.m !== null || !this.room) return;
+        this.assertJoinable(att.ip);
+        if (this.room.members.some((m) => m.name.toLocaleLowerCase('ru') === lower)) {
+          throw new ProtocolError('NAME_TAKEN', undefined, true);
+        }
+        delete this.room.attempts[`ip:${att.ip}`];
+        member = { id: `m${this.room.nextMemberSeq++}`, name, tokenHash, joinedAt: this.now() };
+        this.room.members.push(member);
+      }
+
+      const activeRoom = this.room as RoomState;
+      // одно соединение на участника: старое закрывается
+      for (const other of this.sockets()) {
+        if (other.att.m === member.id && other.ws !== ws) {
+          this.bye(other.ws, 'REPLACED', CLOSE_CODES.REPLACED);
+        }
+      }
+      ws.serializeAttachment({ ...freshAtt, m: member.id } satisfies SocketAttachment);
+      if (member.id === activeRoom.hostId) activeRoom.hostOfflineSince = null;
+      this.maybeTransferHost(this.now());
+
+      activeRoom.lastActivityAt = this.now();
+      this.dirty = true;
+      this.roomTouched = true;
+      if (activeRoom.stage === 'game' && activeRoom.sync) {
+        this.gameTouched = true;
+        this.maybeOpenGate();
+      } else if (activeRoom.stage === 'game' && activeRoom.game && stageOf(activeRoom) === 'day' && activeRoom.game.day?.ghostVote) {
+        this.gameTouched = true;
+      }
+      this.welcome = { ws, member, token };
+    } finally {
+      this.handshaking.delete(ws);
+      if (reservedAuthSlot) {
+        const nextRoom = (this.authInFlight.get('room') ?? 1) - 1;
+        if (nextRoom <= 0) this.authInFlight.delete('room');
+        else this.authInFlight.set('room', nextRoom);
+        const nextIp = (this.authInFlight.get(ipKey) ?? 1) - 1;
+        if (nextIp <= 0) this.authInFlight.delete(ipKey);
+        else this.authInFlight.set(ipKey, nextIp);
       }
     }
-    ws.serializeAttachment({ ...att, m: member.id } satisfies SocketAttachment);
-    if (member.id === room.hostId) room.hostOfflineSince = null;
-    this.maybeTransferHost(now);
-
-    room.lastActivityAt = now;
-    this.dirty = true;
-    this.roomTouched = true;
-    this.welcome = { ws, member, token };
   }
 
   /** Можно ли сейчас войти новому игроку с этого адреса. */
@@ -577,6 +669,8 @@ export class Room extends DurableObject<Env> {
     const att = ws.deserializeAttachment() as SocketAttachment | null;
     if (!att?.m) return;
     const memberId = att.m;
+    // помечаем сокет отключённым, чтобы webSocketError → webSocketClose не рассылал повторно
+    ws.serializeAttachment({ ...att, m: null } satisfies SocketAttachment);
     if (!room.members.some((m) => m.id === memberId)) return;
     // у участника могло остаться другое соединение (переподключился раньше, чем закрылось старое)
     if (this.sockets(ws).some((s) => s.att.m === memberId)) return;
@@ -819,7 +913,10 @@ export class Room extends DurableObject<Env> {
    */
   private roomSnapshot(online: Set<MemberId>, forHost: boolean): RoomSnapshot {
     const room = this.room as RoomState;
-    const presetHidden = !forHost && room.settings.display === 'stealth' && room.settings.composition.preset !== null;
+    const stealthPreset = room.settings.display === 'stealth' && room.settings.composition.preset !== null;
+    // в «Скрытном» режиме во время партии играющий хост (например, после автопередачи прав) не видит ручной состав
+    const isPlayingHost = room.stage === 'game' && room.players.includes(room.hostId);
+    const presetHidden = stealthPreset && (!forHost || isPlayingHost);
     const playingNow = new Set(
       room.stage === 'lobby' ? this.playingMembers().map((m) => m.id) : room.players,
     );
@@ -991,7 +1088,8 @@ export class Room extends DurableObject<Env> {
       const forHost = JSON.stringify({ t: 'room', room: this.roomSnapshot(online, true) } satisfies ServerMessage);
       const forOthers = JSON.stringify({ t: 'room', room: this.roomSnapshot(online, false) } satisfies ServerMessage);
       for (const socket of sockets) {
-        if (socket.att.m) this.sendRaw(socket.ws, socket.att.m === room.hostId ? forHost : forOthers);
+        if (!socket.att.m || socket.ws === this.welcome?.ws) continue;
+        this.sendRaw(socket.ws, socket.att.m === room.hostId ? forHost : forOthers);
       }
     }
 
@@ -1027,7 +1125,7 @@ export class Room extends DurableObject<Env> {
     const room = this.room as RoomState;
     const now = this.now();
     const times = [room.idleCheckAt];
-    if (room.stage === 'game') {
+    if (room.stage === 'game' && this.onlineIds().size > 0) {
       if (room.sync) times.push(room.sync.deadline);
       else if (room.stageDeadline !== null) times.push(room.stageDeadline);
     }
@@ -1036,7 +1134,7 @@ export class Room extends DurableObject<Env> {
       // срок уже прошёл, а передать права некому — ждём, пока кто-нибудь войдёт
       if (at > now) times.push(at);
     }
-    const next = Math.min(...times);
+    const next = Math.max(now + 1000, Math.min(...times));
     if (next === room.alarmAt) return;
     await this.ctx.storage.setAlarm(next - this.skewMs);
     room.alarmAt = next;
@@ -1094,6 +1192,12 @@ export class Room extends DurableObject<Env> {
   }
 
   private bye(ws: WebSocket, code: ErrorCode, closeCode: number): void {
+    try {
+      const att = ws.deserializeAttachment() as SocketAttachment | null;
+      if (att && att.m !== null) ws.serializeAttachment({ ...att, m: null } satisfies SocketAttachment);
+    } catch {
+      // уже закрыто
+    }
     this.send(ws, { t: 'bye', code, message: ERROR_MESSAGES[code] });
     this.close(ws, closeCode, code);
   }

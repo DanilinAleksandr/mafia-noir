@@ -4,13 +4,10 @@
  */
 import type { GameStage } from '@mafia/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Countdown } from '../../components/Countdown';
-import { GameGuide } from '../../components/GameGuide';
 import { Journal } from '../../components/Journal';
 import { MyCardDock } from '../../components/MyCardDock';
-import { PrefsSheet } from '../../components/PrefsSheet';
-import { RoleReference } from '../../components/RoleReference';
 import { TableBackdrop, TableBackdropOwnedContext } from '../../components/TableStage';
 import { TableThemeContext, resolveTableTheme } from '../../components/tableThemes';
 import { IconBook, IconCog, IconCrown, IconMoon, IconScroll, IconSun } from '../../components/icons';
@@ -22,10 +19,14 @@ import { useRoomState, useStore } from '../../store/context';
 import { DecisionPanel } from './DecisionPanel';
 import { DiscussionPanel, VotePanel } from './DayPanels';
 import { FinalPanel } from './FinalPanel';
-import { NarratorScreen } from './NarratorScreen';
 import { NightPanel } from './NightPanel';
 import { SyncPanel } from './SyncPanel';
 import { useNames } from './useNames';
+
+const GameGuide = lazy(() => import('../../components/GameGuide').then((m) => ({ default: m.GameGuide })));
+const RoleReference = lazy(() => import('../../components/RoleReference').then((m) => ({ default: m.RoleReference })));
+const PrefsSheet = lazy(() => import('../../components/PrefsSheet').then((m) => ({ default: m.PrefsSheet })));
+const NarratorScreen = lazy(() => import('./NarratorScreen').then((m) => ({ default: m.NarratorScreen })));
 
 export function phaseOf(stage: GameStage, viewPhase: string): 'night' | 'day' | 'ended' {
   if (stage === 'ended') return 'ended';
@@ -44,7 +45,13 @@ export function GameScreen() {
       </div>
     );
   }
-  if (!game.view.you && game.view.backstage) return <NarratorScreen />;
+  if (!game.view.you && game.view.backstage) {
+    return (
+      <Suspense fallback={<div className="flex min-h-dvh items-center justify-center"><Spinner className="h-8 w-8" /></div>}>
+        <NarratorScreen />
+      </Suspense>
+    );
+  }
   return <PlayerGame />;
 }
 
@@ -170,21 +177,19 @@ function PlayerGame() {
         <main
           className={`flex flex-1 flex-col pt-2 pb-28 transition-opacity duration-200 ${
             cardOpen || hideForLamp || sceneOpen
-              ? 'pointer-events-none opacity-0'
-              : 'pointer-events-auto opacity-100'
+              ? 'pointer-events-none invisible opacity-0'
+              : 'pointer-events-auto visible opacity-100'
           }`}
         >
-          <AnimatePresence>
-            <motion.div
-              key={game.stage}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.18 }}
-              className="flex flex-1 flex-col"
-            >
-              <StagePanel isHost={isHost} />
-            </motion.div>
-          </AnimatePresence>
+          <motion.div
+            key={`${game.stage}-${view.round}`}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.18 }}
+            className="flex flex-1 flex-col"
+          >
+            <StagePanel isHost={isHost} />
+          </motion.div>
         </main>
       </div>
 
@@ -220,16 +225,18 @@ function PlayerGame() {
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto pr-1">
             {sideTab === 'journal' ? (
-              <Journal events={state.events} name={name} />
+              <Journal events={state.events} name={name} me={you?.id ?? null} />
             ) : (
-              <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} compact />
+              <Suspense fallback={null}>
+                <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} compact />
+              </Suspense>
             )}
           </div>
         </aside>
       ) : null}
 
       <Sheet open={sheet === 'journal'} onClose={() => setSheet(null)} title={t.game.journal}>
-        <Journal events={state.events} name={name} />
+        <Journal events={state.events} name={name} me={you?.id ?? null} />
       </Sheet>
       <Sheet open={sheet === 'roles'} onClose={() => setSheet(null)} title={refTab === 'roles' ? t.game.reference : t.home.guide} size="lg">
         <div className="mb-4">
@@ -243,13 +250,21 @@ function PlayerGame() {
             ]}
           />
         </div>
-        {refTab === 'roles' ? (
-          <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} />
-        ) : (
-          <GameGuide rules={view.rules} />
-        )}
+        {sheet === 'roles' ? (
+          <Suspense fallback={null}>
+            {refTab === 'roles' ? (
+              <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} />
+            ) : (
+              <GameGuide rules={view.rules} />
+            )}
+          </Suspense>
+        ) : null}
       </Sheet>
-      <PrefsSheet open={sheet === 'prefs'} onClose={() => setSheet(null)} />
+      {sheet === 'prefs' ? (
+        <Suspense fallback={null}>
+          <PrefsSheet open onClose={() => setSheet(null)} />
+        </Suspense>
+      ) : null}
       <Sheet open={sheet === 'host'} onClose={() => setSheet(null)} title={t.game.hostMenu}>
         <HostMenu
           onAdvance={() => {

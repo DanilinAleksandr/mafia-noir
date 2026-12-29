@@ -204,7 +204,7 @@ export interface CompositionConfig {
    * Это ориентир, а не жёсткая квота: минимумы квот важнее.
    */
   minCiviliansShare: number | null;
-  /** Лимит источников ночных убийств: 'auto' (под число игроков, цель ~4 ночи), 1..3, или null (без лимита). */
+  /** Лимит источников ночных убийств: 'auto' (под число игроков, цель ~4 ночи), 1..5, или null (без лимита). */
   maxKillers?: 'auto' | number | null;
   /** Разрешить партию без мафии, если в составе есть одиночный убийца (Маньяк/Поджигатель). */
   allowSoloKillerWithoutMafia?: boolean;
@@ -262,7 +262,7 @@ export interface PlayerState {
   role: RoleId;
   team: Team;
   alive: boolean;
-  death: { round: number; phase: Phase; cause: DeathCause; causeHidden?: boolean } | null;
+  death: { round: number; phase: Phase; cause: DeathCause; causeHidden?: boolean; eventId?: number } | null;
   /** Роль объявлена всем (после смерти или личной победы). */
   revealed: boolean;
   /** Сколько раз применена каждая способность. */
@@ -368,7 +368,7 @@ export type WinReason =
 export interface GameResult {
   outcome: Outcome;
   reason: WinReason;
-  /** Все победители: команда + личные победы (Шут, Подрывник) + выжившие нейтралы. */
+  /** Все победители: команда + личные победы (Шут) + выжившие нейтралы (включая Подрывника). */
   winners: PlayerId[];
 }
 
@@ -389,12 +389,12 @@ export interface GameState {
   transition: 'toDay' | 'toNight' | null;
   /** Пары, связанные Купидоном. */
   lovers: [PlayerId, PlayerId][];
-  /** Личные победы (казнённые Шут и Подрывник). */
+  /** Личные победы (казнённый Шут). */
   personalWinners: PlayerId[];
   /** Игроки, облитые Поджигателем. */
   doused?: PlayerId[];
-  /** Цели отложенного яда Отравителя. */
-  poisoned?: { target: PlayerId; by: PlayerId; round: number }[];
+  /** Цели отложенного яда Отравителя (`shownTarget` — цель, показанная команде при подмене Фокусника). */
+  poisoned?: { target: PlayerId; shownTarget?: PlayerId; by: PlayerId; round: number }[];
   /** Модификаторы «Событий города», переносимые на следующую ночь. */
   nextNightEffects?: {
     thickFog?: boolean;
@@ -508,7 +508,7 @@ export interface EventDataMap {
     decidedBy: 'votes' | 'don' | 'random';
   };
   /** actors: [спаситель], targets: [спасённый]. */
-  saved: { by: SaveKind; attack: DeathCause };
+  saved: { by: SaveKind; attack: DeathCause; causeHidden?: boolean };
   /** actors: [убийца] (если есть), targets: [погибший]. */
   death: { cause: DeathCause };
   /** targets: [игрок]. */
@@ -545,7 +545,7 @@ export interface EventDataMap {
   executionPrevented: { reason: 'blessing' };
   /** actors: [Судья], targets: [приговорённый]. Все видят скрытный вид. */
   voteCancelled: NoData;
-  /** targets: [игрок]. Личная победа Шута или Подрывника. */
+  /** targets: [игрок]. Личная победа Шута. */
   personalWin: { role: RoleId };
   /** Утреннее событие города (видимость: всем). */
   cityEvent: {

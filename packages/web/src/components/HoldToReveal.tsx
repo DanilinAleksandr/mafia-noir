@@ -54,7 +54,7 @@ export function HoldToReveal({
         }}
         onKeyUp={() => setHeld(false)}
       >
-        <RoleCard role={role} team={team} faceUp={held} width={width} detailed />
+        <RoleCard role={role} team={team} faceUp={held} width={width} />
       </button>
       <div className="mt-4 min-h-24 w-full text-center" aria-live="polite">
         {held ? (

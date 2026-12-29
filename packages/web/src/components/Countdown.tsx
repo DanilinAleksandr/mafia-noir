@@ -5,12 +5,14 @@ import { useEffect, useState } from 'react';
 import { IconHourglass } from './icons';
 import { cx } from './ui';
 
-export function useNow(intervalMs = 500): number {
+export function useNow(intervalMs = 500, active = true): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), intervalMs);
     return () => clearInterval(id);
-  }, [intervalMs]);
+  }, [intervalMs, active]);
   return now;
 }
 
@@ -25,7 +27,7 @@ export function formatClock(seconds: number): string {
 }
 
 export function Countdown({ deadline, clockOffset, className }: { deadline: number | null; clockOffset: number; className?: string }) {
-  const now = useNow();
+  const now = useNow(500, deadline !== null);
   if (deadline === null) return null;
   const left = secondsLeft(deadline, clockOffset, now);
   return (

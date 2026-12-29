@@ -5,7 +5,7 @@
 import type { PlayerId } from '@mafia/engine';
 import { motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
-import { PlayerPicker } from '../../components/players';
+import { PlayerPicker, TagPill } from '../../components/players';
 import { Button, Panel } from '../../components/ui';
 import { t } from '../../i18n';
 import { usePrefs } from '../../settings/prefs';
@@ -88,7 +88,7 @@ export function Waiting() {
 
 function TargetDecision({ kind, options }: { kind: 'hunterShot' | 'bomberBlast'; options: PlayerId[] }) {
   const store = useStore();
-  const { game } = useRoomState();
+  const { game, tags } = useRoomState();
   const view = game!.view;
   const [selected, setSelected] = useState<PlayerId[]>([]);
   const [busy, setBusy] = useState(false);
@@ -105,12 +105,17 @@ function TargetDecision({ kind, options }: { kind: 'hunterShot' | 'bomberBlast';
     setBusy(false);
   };
 
+  const marks: Record<PlayerId, import('react').ReactNode> = {};
+  for (const [pid, tag] of Object.entries(tags)) {
+    marks[pid] = <TagPill tag={tag} compact />;
+  }
+
   return (
     <Panel className="mt-2 border-wine-300/55 bg-gradient-to-b from-[#2b1016]/92 to-[#120b0e]/95">
       <div data-testid="decision">
         <h2 className="gold-text font-display text-2xl font-bold">{hunter ? t.game.decision.hunterTitle : t.game.decision.bomberTitle}</h2>
         <p className="mt-1 mb-4 text-[15px] text-paper/85">{hunter ? t.game.decision.hunterText : t.game.decision.bomberText}</p>
-        <PlayerPicker players={view.players} candidates={options} selected={selected} max={1} onChange={setSelected} />
+        <PlayerPicker players={view.players} candidates={options} selected={selected} max={1} marks={marks} onChange={setSelected} />
         <div className="mt-4 flex gap-3">
           {hunter ? (
             <Button tone="quiet" block disabled={busy} onClick={() => void send(null)}>

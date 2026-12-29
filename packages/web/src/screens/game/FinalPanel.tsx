@@ -24,6 +24,7 @@ export function FinalPanel({ isHost }: { isHost: boolean }) {
   const result = view.result;
   const name = useNames();
   const [logOpen, setLogOpen] = useState(false);
+  const [busyAgain, setBusyAgain] = useState(false);
   if (!result) return null;
   const winners = new Set(result.winners);
   const winnerNames = result.winners.map((id) => name(id));
@@ -39,10 +40,12 @@ export function FinalPanel({ isHost }: { isHost: boolean }) {
       <Ornament />
       {winnerNames.length > 0 ? (
         <div className="flex justify-center">
-          <div className="inline-flex max-w-full items-center gap-2 rounded-xl border border-gold-400/50 bg-[#1a140e]/85 px-4 py-2 text-center text-xs shadow-[0_0_24px_-10px_rgba(212,173,79,0.55)]">
-            <IconCrown size={15} className="shrink-0 text-gold-300" />
-            <span className="font-bold tracking-[0.12em] text-gold-300 uppercase">{t.game.ended.winners}:</span>
-            <span className="truncate font-semibold text-paper">{winnerNames.join(', ')}</span>
+          <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-xl border border-gold-400/50 bg-[#1a140e]/85 px-4 py-2 text-center text-xs shadow-[0_0_24px_-10px_rgba(212,173,79,0.55)]">
+            <span className="inline-flex shrink-0 items-center gap-1.5">
+              <IconCrown size={15} className="shrink-0 text-gold-300" />
+              <span className="font-bold tracking-[0.12em] text-gold-300 uppercase">{t.game.ended.winners}:</span>
+            </span>
+            <span className="font-semibold text-paper">{winnerNames.join(', ')}</span>
           </div>
         </div>
       ) : null}
@@ -88,13 +91,23 @@ export function FinalPanel({ isHost }: { isHost: boolean }) {
         </button>
         {logOpen ? (
           <div className="border-t border-white/8 p-4">
-            <Journal events={state.events} name={name} />
+            <Journal events={state.events} name={name} me={view.you?.id ?? null} />
           </div>
         ) : null}
       </Panel>
       <div className="pb-4">
         {isHost ? (
-          <Button block size="lg" onClick={() => void store.toLobby()} data-testid="play-again">
+          <Button
+            block
+            size="lg"
+            disabled={busyAgain}
+            onClick={async () => {
+              setBusyAgain(true);
+              await store.toLobby();
+              setBusyAgain(false);
+            }}
+            data-testid="play-again"
+          >
             {t.game.ended.again}
           </Button>
         ) : (

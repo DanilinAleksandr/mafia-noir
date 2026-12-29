@@ -94,11 +94,14 @@ function SegmentedRow<T extends string | number>({
 
 export function PrefsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const prefs = usePrefs();
+  const hasVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
   return (
     <Sheet open={open} onClose={onClose} title="Эффекты и звук">
       <div className="divide-y divide-white/8 rounded-2xl border border-gold-400/28 bg-black/35 px-4 pb-1">
         <Toggle checked={prefs.sound} onChange={(sound) => setPrefs({ sound })} label="Звук" description="Звуки сцен: карты, выстрелы, печати." />
-        <Toggle checked={prefs.vibration} onChange={(vibration) => setPrefs({ vibration })} label="Вибрация" description="Отклик на ключевых моментах партии." />
+        {hasVibrate ? (
+          <Toggle checked={prefs.vibration} onChange={(vibration) => setPrefs({ vibration })} label="Вибрация" description="Отклик на ключевых моментах партии." />
+        ) : null}
         <SegmentedRow
           label="Скорость переходов"
           description="Длительность смены света и видео с картой."
@@ -123,12 +126,6 @@ export function PrefsSheet({ open, onClose }: { open: boolean; onClose: () => vo
           onChange={(reduceMotion) => setPrefs({ reduceMotion })}
           label="Уменьшить анимацию"
           description="Короткие простые переходы вместо полных сцен."
-        />
-        <Toggle
-          checked={prefs.softEffects}
-          onChange={(softEffects) => setPrefs({ softEffects })}
-          label="Мягкие эффекты"
-          description="Без крови: вместо неё чернила, дым и ткань."
         />
         <Toggle
           checked={prefs.quickPeek}

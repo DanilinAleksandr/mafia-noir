@@ -8,6 +8,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useRef,
   useState,
 } from 'react';
 import { t } from '../i18n';
@@ -338,6 +339,26 @@ export function Progress({ done, total, label }: { done: number; total: number; 
   );
 }
 
+// ───────────────────────────── блокировка скролла фона ─────────────────────────────
+
+let scrollLockCount = 0;
+let prevBodyOverflow = '';
+
+export function useBodyScrollLock(active: boolean): void {
+  useEffect(() => {
+    if (!active || typeof document === 'undefined') return;
+    if (scrollLockCount === 0) {
+      prevBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+    scrollLockCount += 1;
+    return () => {
+      scrollLockCount = Math.max(0, scrollLockCount - 1);
+      if (scrollLockCount === 0) document.body.style.overflow = prevBodyOverflow;
+    };
+  }, [active]);
+}
+
 // ───────────────────────────── листы и диалоги ─────────────────────────────
 
 /** Нижний лист на весь экран (мобильный паттерн). */
@@ -356,6 +377,7 @@ export function Sheet({
   footer?: ReactNode;
   size?: 'md' | 'lg';
 }) {
+  useBodyScrollLock(open);
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -409,6 +431,17 @@ export function Sheet({
 /** Подтверждение действия. */
 export function useConfirm(): [ReactNode, (text: string, action: () => void, tone?: 'danger' | 'gold') => void] {
   const [state, setState] = useState<{ text: string; action: () => void; tone: 'danger' | 'gold' } | null>(null);
+  const firedRef = useRef(false);
+  useBodyScrollLock(Boolean(state));
+  useEffect(() => {
+    if (!state) return;
+    firedRef.current = false;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setState(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [state]);
   const node = (
     <AnimatePresence>
       {state ? (
@@ -417,6 +450,7 @@ export function useConfirm(): [ReactNode, (text: string, action: () => void, ton
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          onClick={() => setState(null)}
         >
           <motion.div
             role="alertdialog"
@@ -425,6 +459,7 @@ export function useConfirm(): [ReactNode, (text: string, action: () => void, ton
             initial={{ y: 30, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 30, opacity: 0 }}
+            onClick={(e) => e.stopPropagation()}
           >
             <p className="mb-5 text-[17px] leading-snug">{state.text}</p>
             <div className="flex gap-3">
@@ -435,8 +470,11 @@ export function useConfirm(): [ReactNode, (text: string, action: () => void, ton
                 tone={state.tone === 'danger' ? 'wine' : 'gold'}
                 block
                 onClick={() => {
-                  state.action();
+                  if (firedRef.current) return;
+                  firedRef.current = true;
+                  const fn = state.action;
                   setState(null);
+                  fn();
                 }}
               >
                 {t.common.confirm}

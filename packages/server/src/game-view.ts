@@ -37,24 +37,26 @@ const NO_REDIRECT_ABILITIES: readonly AbilityId[] = ['link', 'block', 'swap', 'i
 
 /** Функция перенаправления целей в раунде `round` с учётом Фокусника и «Перепутанных адресов». */
 function redirectForRound(log: readonly GameEvent[], round: number): (id: PlayerId) => PlayerId {
-  const swapMap = new Map<PlayerId, PlayerId>();
+  const magicianSwaps: [PlayerId, PlayerId][] = [];
   const citySwapMap = new Map<PlayerId, PlayerId>();
   for (const e of log) {
     if (e.round !== round || e.phase !== 'night') continue;
     if (e.type === 'swapped' && e.targets.length >= 2) {
-      const [a, b] = e.targets as [PlayerId, PlayerId];
-      swapMap.set(a, b);
-      swapMap.set(b, a);
+      magicianSwaps.push([e.targets[0]!, e.targets[1]!]);
     } else if (e.type === 'addressesSwapped' && e.targets.length >= 2) {
       const [a, b] = e.targets as [PlayerId, PlayerId];
       citySwapMap.set(a, b);
       citySwapMap.set(b, a);
     }
   }
-  if (swapMap.size === 0 && citySwapMap.size === 0) return (id) => id;
+  if (magicianSwaps.length === 0 && citySwapMap.size === 0) return (id) => id;
   return (id) => {
-    const afterMagician = swapMap.get(id) ?? id;
-    return citySwapMap.get(afterMagician) ?? afterMagician;
+    let cur = id;
+    for (const [a, b] of magicianSwaps) {
+      if (cur === a) cur = b;
+      else if (cur === b) cur = a;
+    }
+    return citySwapMap.get(cur) ?? cur;
   };
 }
 
@@ -99,14 +101,12 @@ export function personalScenes(
       : event.targets.map(redirectOf(event.round));
     if (!effectiveTargets.includes(playerId)) continue;
     if (display === 'stealth' && STEALTH_HIDDEN_ABILITIES.includes(ability.id)) continue;
-    const saved = game.log.some(
-      (e) =>
-        e.type === 'saved' &&
-        e.round === event.round &&
-        e.phase === 'night' &&
-        e.actors[0] === actorId &&
-        e.targets[0] === playerId,
-    );
+    const saved = game.log.some((e) => {
+      if (e.type !== 'saved' || e.round !== event.round || e.phase !== 'night' || e.actors[0] !== actorId) return false;
+      const t0 = e.targets[0];
+      if (!t0) return false;
+      return e.data.by === 'guard' ? t0 === playerId : redirectOf(event.round)(t0) === playerId;
+    });
     if (display === 'stealth' && STEALTH_SAVE_ONLY_ABILITIES.includes(ability.id) && !saved) continue;
     scenes.push({
       id: event.id,

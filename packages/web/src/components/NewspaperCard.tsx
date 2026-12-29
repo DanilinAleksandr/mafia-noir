@@ -116,8 +116,11 @@ export function NewspaperStack({
   };
 
   const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    if (info.offset.x < -50 || info.velocity.x < -300) step(1);
-    else if (info.offset.x > 50 || info.velocity.x > 300) step(-1);
+    const absX = Math.abs(info.offset.x);
+    const absY = Math.abs(info.offset.y);
+    if (absX <= absY) return;
+    if (info.offset.x < -50 || (info.velocity.x < -300 && absX >= 24)) step(1);
+    else if (info.offset.x > 50 || (info.velocity.x > 300 && absX >= 24)) step(-1);
   };
 
   const variants = {
@@ -142,7 +145,7 @@ export function NewspaperStack({
         aria-hidden
         className="pointer-events-none absolute inset-x-1 inset-y-0.5 rotate-[1deg] rounded-[4px] border border-[#c6b083]/80 bg-[#e6d6b5] shadow-md"
       />
-      <div className="relative overflow-hidden rounded-[4px]">
+      <div className="relative -mx-2 overflow-x-clip px-2 py-1">
         <AnimatePresence mode="wait" initial={false} custom={direction}>
           <motion.article
             key={active.id}
@@ -153,6 +156,7 @@ export function NewspaperStack({
             animate="center"
             exit="exit"
             drag="x"
+            dragDirectionLock
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.4}
             onDragEnd={handleDragEnd}
@@ -185,7 +189,7 @@ export function NewspaperStack({
                   step(-1);
                 }}
                 aria-label="Предыдущий выпуск"
-                className="flex h-6 w-7 items-center justify-center rounded border border-[#9a7d4a]/40 bg-[#e8d8b6]/70 text-sm leading-none text-[#4a381d] hover:bg-[#dec89b]"
+                className="flex h-9 w-9 items-center justify-center rounded border border-[#9a7d4a]/40 bg-[#e8d8b6]/70 text-base leading-none text-[#4a381d] hover:bg-[#dec89b]"
               >
                 ‹
               </button>
@@ -201,7 +205,7 @@ export function NewspaperStack({
                   step(1);
                 }}
                 aria-label="Следующий выпуск"
-                className="flex h-6 w-7 items-center justify-center rounded border border-[#9a7d4a]/40 bg-[#e8d8b6]/70 text-sm leading-none text-[#4a381d] hover:bg-[#dec89b]"
+                className="flex h-9 w-9 items-center justify-center rounded border border-[#9a7d4a]/40 bg-[#e8d8b6]/70 text-base leading-none text-[#4a381d] hover:bg-[#dec89b]"
               >
                 ›
               </button>

@@ -43,8 +43,8 @@ import type {
   StepResult,
 } from './types';
 
-/** Способности, которые в «Ночь перемирия» не тратятся и не применяются (сохраняя заряды и бензин). */
-const TRUCE_INERT_ABILITIES = new Set<AbilityId>(['kill', 'snipe', 'potionKill', 'potionHeal', 'ignite']);
+/** Способности, которые в «Ночь перемирия» не тратятся и не применяются (сохраняя заряды, бензин и повтор). */
+const TRUCE_INERT_ABILITIES = new Set<AbilityId>(['kill', 'snipe', 'potionKill', 'potionHeal', 'ignite', 'heal', 'guard']);
 
 function nightOpen(state: GameState): boolean {
   return state.phase === 'night' && state.night !== null && state.transition === null && state.pending.length === 0;
@@ -169,15 +169,16 @@ export function submitNightAction(state: GameState, playerId: PlayerId, action: 
       }
       const isDraft = action.confirm === false;
       const aliveBlack = alivePlayers(ctx.state).filter((p) => p.team === 'black');
-      const changed = entry.mafiaVote !== action.target;
       entry.mafiaVote = action.target;
       if (isDraft) entry.mafiaDraft = true;
       else delete entry.mafiaDraft;
       if (soloConsigliere) {
-        if (action.target !== null || entry.ability === undefined) entry.ability = null;
-        delete entry.mafiaDraft;
-      } else if (aliveBlack.length >= 2 && (changed || isDraft)) {
-        // если один мафиози сменил или предложил другую цель, чужие подтверждения на иную цель сбрасываются в черновик
+        if (!isDraft && (action.target !== null || entry.ability === undefined)) {
+          entry.ability = null;
+        }
+      } else if (aliveBlack.length >= 2) {
+        // любое голосование чёрного сбрасывает в черновик чужие подтверждения на иную цель,
+        // чтобы двое не смогли остаться подтверждёнными на разных целях (дедлок ночи)
         for (const mate of aliveBlack) {
           if (mate.id === playerId) continue;
           const mateEntry = night.actions[mate.id];
@@ -278,11 +279,13 @@ interface Act {
   actor: PlayerState;
   def: AbilityDef;
   targets: PlayerId[];
+  originalTargets: PlayerId[];
 }
 
 interface Attack {
   attacker: PlayerId;
   target: PlayerId;
+  shownTarget: PlayerId;
   cause: DeathCause;
   bypassGuard?: boolean;
 }
@@ -306,7 +309,7 @@ export function resolveNight(state: GameState): StepResult {
     const def =
       ROLES[p.role].abilities.find((a) => a.id === chosen.id) ??
       (chosen.id === 'check' && night.volunteer === p.id ? ROLES.commissioner.abilities[0] : undefined);
-    if (def) acts.push({ actor: p, def, targets: chosen.targets });
+    if (def) acts.push({ actor: p, def, targets: chosen.targets, originalTargets: [...chosen.targets] });
   }
   const markUse = (act: Act, recordedTargets: PlayerId[] = act.targets): void => {
     act.actor.uses[act.def.id] = (act.actor.uses[act.def.id] ?? 0) + 1;
@@ -344,42 +347,7 @@ export function resolveNight(state: GameState): StepResult {
     });
   }
 
-  // ── 2. блокировки (все Любовницы действуют одновременно; в Полнолуние не действуют) ──
-  const blocked = new Set<PlayerId>();
-  for (const act of ofStep(acts, 'block')) {
-    if (night.fullMoon) continue;
-    const target = act.targets[0] as PlayerId;
-    markUse(act);
-    addVisits(act);
-    blocked.add(target);
-    emit(ctx, 'blocked', {
-      actors: [act.actor.id],
-      targets: [target],
-      data: {},
-      visibility: toPlayers(act.actor.id),
-      stealth: { visibility: toPlayers(target), actors: false, targets: true, data: [] },
-    });
-  }
-  night.blocked = [...blocked].sort(bySeat);
-
-  // дальше действуют только незаблокированные
-  const liveAll = acts.filter((a) => a.def.step !== 'link' && a.def.step !== 'block' && !blocked.has(a.actor.id));
-
-  // ── 2.5. Фокусник (подмена ночных целей) + событие «Перепутанные адреса» ──
-  const swapMap = new Map<PlayerId, PlayerId>();
-  for (const act of ofStep(liveAll, 'swap')) {
-    const [a, b] = act.targets as [PlayerId, PlayerId];
-    markUse(act);
-    addVisits(act);
-    swapMap.set(a, b);
-    swapMap.set(b, a);
-    emit(ctx, 'swapped', {
-      actors: [act.actor.id],
-      targets: [a, b],
-      data: {},
-      visibility: toPlayers(act.actor.id),
-    });
-  }
+  // ── 1.5. событие «Перепутанные адреса» (перенаправляет в том числе Любовницу) ──
   const citySwapMap = new Map<PlayerId, PlayerId>();
   if (night.swappedAddresses) {
     const aliveIds = alivePlayers(s).map((p) => p.id);
@@ -394,9 +362,53 @@ export function resolveNight(state: GameState): StepResult {
       });
     }
   }
+  const applyCitySwap = (id: PlayerId): PlayerId => citySwapMap.get(id) ?? id;
+
+  // ── 2. блокировки (все Любовницы действуют одновременно; в Полнолуние не действуют) ──
+  const blocked = new Set<PlayerId>();
+  for (const act of ofStep(acts, 'block')) {
+    if (night.fullMoon) continue;
+    const origTarget = act.originalTargets[0] as PlayerId;
+    const target = applyCitySwap(origTarget);
+    act.targets = [target];
+    markUse(act, act.originalTargets);
+    if (target !== act.actor.id) addVisits(act);
+    else if (origTarget !== act.actor.id && act.def.visit) extraVisitors.push(act.actor.id);
+    blocked.add(target);
+    emit(ctx, 'blocked', {
+      actors: [act.actor.id],
+      targets: [target],
+      data: {},
+      visibility: toPlayers(act.actor.id),
+      stealth: { visibility: toPlayers(target), actors: false, targets: true, data: [] },
+    });
+  }
+  night.blocked = [...blocked].sort(bySeat);
+
+  // дальше действуют только незаблокированные
+  const liveAll = acts.filter((a) => a.def.step !== 'link' && a.def.step !== 'block' && !blocked.has(a.actor.id));
+
+  // ── 2.5. Фокусник (последовательная композиция подмен — всегда биекция) ──
+  const magicianSwaps: [PlayerId, PlayerId][] = [];
+  for (const act of ofStep(liveAll, 'swap')) {
+    const [a, b] = act.targets as [PlayerId, PlayerId];
+    markUse(act, act.originalTargets);
+    addVisits(act);
+    magicianSwaps.push([a, b]);
+    emit(ctx, 'swapped', {
+      actors: [act.actor.id],
+      targets: [a, b],
+      data: {},
+      visibility: toPlayers(act.actor.id),
+    });
+  }
   const redirect = (id: PlayerId): PlayerId => {
-    const afterMagician = swapMap.get(id) ?? id;
-    return citySwapMap.get(afterMagician) ?? afterMagician;
+    let cur = id;
+    for (const [a, b] of magicianSwaps) {
+      if (cur === a) cur = b;
+      else if (cur === b) cur = a;
+    }
+    return applyCitySwap(cur);
   };
 
   const live = liveAll.filter((a) => {
@@ -406,24 +418,33 @@ export function resolveNight(state: GameState): StepResult {
     return true;
   });
   for (const act of live) {
-    const originalTargets = [...act.targets];
-    if (act.def.id !== 'ignite') act.targets = act.targets.map(redirect);
-    markUse(act, originalTargets);
+    if (act.def.id !== 'ignite') {
+      act.targets = act.originalTargets.map(redirect);
+      if (act.def.visit) {
+        for (let i = 0; i < act.targets.length; i++) {
+          if (act.originalTargets[i] !== act.actor.id && act.targets[i] === act.actor.id) {
+            extraVisitors.push(act.actor.id);
+          }
+        }
+      }
+    }
+    markUse(act, act.originalTargets);
     addVisits(act);
   }
 
   // ── 3. защиты ──
-  const healed = new Map<PlayerId, { by: SaveKind; actor: PlayerId }>();
+  const healed = new Map<PlayerId, { by: SaveKind; actor: PlayerId; shownTarget: PlayerId }>();
   const guards = new Map<PlayerId, PlayerId[]>();
   const blessed: PlayerId[] = [];
   const blessedBy: Record<PlayerId, PlayerId[]> = {};
   for (const act of ofStep(live, 'protect')) {
     const target = act.targets[0] as PlayerId;
+    const shownTarget = act.originalTargets[0] as PlayerId;
     if (act.def.id === 'heal') {
-      healed.set(target, { by: 'heal', actor: act.actor.id });
+      healed.set(target, { by: 'heal', actor: act.actor.id, shownTarget });
     } else if (act.def.id === 'potionHeal') {
       // лечение Доктора имеет приоритет в отчёте, зелье всё равно потрачено
-      if (!healed.has(target)) healed.set(target, { by: 'potion', actor: act.actor.id });
+      if (!healed.has(target)) healed.set(target, { by: 'potion', actor: act.actor.id, shownTarget });
     } else if (act.def.id === 'guard') {
       // после подмены целей Телохранитель не может охранять сам себя
       if (target !== act.actor.id) guards.set(target, [...(guards.get(target) ?? []), act.actor.id]);
@@ -432,7 +453,7 @@ export function resolveNight(state: GameState): StepResult {
       blessedBy[target] = [...(blessedBy[target] ?? []), act.actor.id];
       emit(ctx, 'blessed', {
         actors: [act.actor.id],
-        targets: [target],
+        targets: [shownTarget],
         data: {},
         visibility: toPlayers(act.actor.id),
       });
@@ -442,48 +463,50 @@ export function resolveNight(state: GameState): StepResult {
   // ── 4. атаки ──
   const attacks: Attack[] = [];
 
-  // мафия: голосование живых незаблокированных чёрных
-  const voters = alivePlayers(s).filter((p) => p.team === 'black' && !blocked.has(p.id));
-  const votes: Record<PlayerId, PlayerId | null> = {};
-  const tally = new Map<PlayerId, number>();
-  for (const v of voters) {
-    const vote = night.actions[v.id]?.mafiaVote ?? null;
-    votes[v.id] = vote;
-    if (vote !== null && findPlayer(s, vote)?.alive) tally.set(vote, (tally.get(vote) ?? 0) + 1);
-  }
-  if (tally.size > 0) {
-    const top = Math.max(...tally.values());
-    const tied = [...tally.entries()]
-      .filter(([, count]) => count === top)
-      .map(([id]) => id)
-      .sort(bySeat);
-    let victim: PlayerId;
-    let decidedBy: 'votes' | 'don' | 'random';
-    if (tied.length === 1) {
-      victim = tied[0] as PlayerId;
-      decidedBy = 'votes';
-    } else {
-      const don = voters.find((v) => hasPassive(v.role, 'donTiebreak') && tied.includes(votes[v.id] as PlayerId));
-      if (don) {
-        victim = votes[don.id] as PlayerId;
-        decidedBy = 'don';
-      } else {
-        victim = ctx.rng.pick(tied);
-        decidedBy = 'random';
-      }
+  // мафия: голосование живых незаблокированных чёрных (в Ночь перемирия мафия не выходит из дома)
+  if (!night.truceNight) {
+    const voters = alivePlayers(s).filter((p) => p.team === 'black' && !blocked.has(p.id));
+    const votes: Record<PlayerId, PlayerId | null> = {};
+    const tally = new Map<PlayerId, number>();
+    for (const v of voters) {
+      const vote = night.actions[v.id]?.mafiaVote ?? null;
+      votes[v.id] = vote;
+      if (vote !== null && findPlayer(s, vote)?.alive) tally.set(vote, (tally.get(vote) ?? 0) + 1);
     }
-    // исполнитель — случайный из голосовавших за выбранную жертву; он и «приходит» к фактической цели
-    const killer = ctx.rng.pick(voters.filter((v) => votes[v.id] === victim)).id;
-    const actualVictim = redirect(victim);
-    if (actualVictim !== killer) visits.push([killer, actualVictim]);
-    else extraVisitors.push(killer);
-    attacks.push({ attacker: killer, target: actualVictim, cause: 'mafiaKill' });
-    emit(ctx, 'mafiaTargetChosen', {
-      actors: [killer],
-      targets: [victim],
-      data: { votes, decidedBy },
-      visibility: toTeam('black'),
-    });
+    if (tally.size > 0) {
+      const top = Math.max(...tally.values());
+      const tied = [...tally.entries()]
+        .filter(([, count]) => count === top)
+        .map(([id]) => id)
+        .sort(bySeat);
+      let victim: PlayerId;
+      let decidedBy: 'votes' | 'don' | 'random';
+      if (tied.length === 1) {
+        victim = tied[0] as PlayerId;
+        decidedBy = 'votes';
+      } else {
+        const don = voters.find((v) => hasPassive(v.role, 'donTiebreak') && tied.includes(votes[v.id] as PlayerId));
+        if (don) {
+          victim = votes[don.id] as PlayerId;
+          decidedBy = 'don';
+        } else {
+          victim = ctx.rng.pick(tied);
+          decidedBy = 'random';
+        }
+      }
+      // исполнитель — случайный из голосовавших за выбранную жертву; он и «приходит» к фактической цели
+      const killer = ctx.rng.pick(voters.filter((v) => votes[v.id] === victim)).id;
+      const actualVictim = redirect(victim);
+      if (actualVictim !== killer) visits.push([killer, actualVictim]);
+      else extraVisitors.push(killer);
+      attacks.push({ attacker: killer, target: actualVictim, shownTarget: victim, cause: 'mafiaKill' });
+      emit(ctx, 'mafiaTargetChosen', {
+        actors: [killer],
+        targets: [victim],
+        data: { votes, decidedBy },
+        visibility: toTeam('black'),
+      });
+    }
   }
 
   // созревший отложенный яд Отравителя (действует на следующую ночь, если цель жива; в Ночь перемирия ждёт)
@@ -493,7 +516,13 @@ export function resolveNight(state: GameState): StepResult {
     s.poisoned = poisonedQueue.filter((entry) => entry.round >= s.round);
     for (const entry of duePoisons) {
       if (findPlayer(s, entry.target)?.alive) {
-        attacks.push({ attacker: entry.by, target: entry.target, cause: 'delayedPoison', bypassGuard: true });
+        attacks.push({
+          attacker: entry.by,
+          target: entry.target,
+          shownTarget: entry.shownTarget ?? entry.target,
+          cause: 'delayedPoison',
+          bypassGuard: true,
+        });
       }
     }
   }
@@ -504,7 +533,7 @@ export function resolveNight(state: GameState): StepResult {
         const burned = (s.doused ?? []).filter((id) => id !== act.actor.id && findPlayer(s, id)?.alive);
         s.doused = [];
         for (const id of burned) {
-          attacks.push({ attacker: act.actor.id, target: id, cause: 'arsonBurn', bypassGuard: true });
+          attacks.push({ attacker: act.actor.id, target: id, shownTarget: id, cause: 'arsonBurn', bypassGuard: true });
         }
         emit(ctx, 'ignited', {
           actors: [act.actor.id],
@@ -519,15 +548,20 @@ export function resolveNight(state: GameState): StepResult {
       attacks.push({
         attacker: act.actor.id,
         target: act.targets[0] as PlayerId,
+        shownTarget: act.originalTargets[0] as PlayerId,
         cause,
+        ...(cause === 'witchPoison' ? { bypassGuard: true } : {}),
       });
     }
   }
 
   const dying = new Map<PlayerId, Kill>();
+  const sniperHits: { attacker: PlayerId; victim: PlayerId }[] = [];
+  const saveCauseHidden = Boolean(night.thickFog) || undefined;
   if (!night.truceNight) {
     for (const attack of attacks) {
       let victim = attack.target;
+      let redirectedToGuard = false;
       // Телохранитель закрывает собой: удар переходит на него (не действует на яд и пожар)
       const guard = attack.bypassGuard
         ? undefined
@@ -536,19 +570,23 @@ export function resolveNight(state: GameState): StepResult {
         emit(ctx, 'saved', {
           actors: [guard],
           targets: [victim],
-          data: { by: 'guard', attack: attack.cause },
+          data: { by: 'guard', attack: attack.cause, ...(saveCauseHidden ? { causeHidden: true } : {}) },
           visibility: toPlayers(guard),
           stealth: saveStealth(s),
         });
         victim = guard;
+        redirectedToGuard = true;
       }
-      if (dying.has(victim)) continue;
+      if (dying.has(victim)) {
+        if (attack.cause === 'sniperShot') sniperHits.push({ attacker: attack.attacker, victim });
+        continue;
+      }
       const heal = healed.get(victim);
       if (heal) {
         emit(ctx, 'saved', {
           actors: [heal.actor],
-          targets: [victim],
-          data: { by: heal.by, attack: attack.cause },
+          targets: [redirectedToGuard ? victim : heal.shownTarget],
+          data: { by: heal.by, attack: attack.cause, ...(saveCauseHidden ? { causeHidden: true } : {}) },
           visibility: toPlayers(heal.actor),
           stealth: saveStealth(s),
         });
@@ -560,7 +598,7 @@ export function resolveNight(state: GameState): StepResult {
         emit(ctx, 'saved', {
           actors: [victim],
           targets: [victim],
-          data: { by: 'armor', attack: attack.cause },
+          data: { by: 'armor', attack: attack.cause, ...(saveCauseHidden ? { causeHidden: true } : {}) },
           visibility: toPlayers(victim),
           stealth: saveStealth(s),
         });
@@ -571,21 +609,23 @@ export function resolveNight(state: GameState): StepResult {
         emit(ctx, 'saved', {
           actors: [victim],
           targets: [victim],
-          data: { by: 'armor', attack: attack.cause },
+          data: { by: 'armor', attack: attack.cause, ...(saveCauseHidden ? { causeHidden: true } : {}) },
           visibility: toPlayers(victim),
           stealth: saveStealth(s),
         });
         continue;
       }
       dying.set(victim, { victim, cause: attack.cause, killer: attack.attacker });
+      if (attack.cause === 'sniperShot') sniperHits.push({ attacker: attack.attacker, victim });
     }
   }
 
-  // вина Снайпера: если его выстрел действительно убил красного игрока — Снайпер тоже погибает
-  for (const kill of [...dying.values()]) {
-    if (kill.cause !== 'sniperShot' || !kill.killer) continue;
-    if (getPlayer(s, kill.victim).team === 'red' && findPlayer(s, kill.killer)?.alive && !dying.has(kill.killer)) {
-      dying.set(kill.killer, { victim: kill.killer, cause: 'sniperGuilt', killer: kill.killer });
+  // вина Снайпера: не зависит от порядка мест/атак — если его выстрел не был заблокирован/вылечен/принят щитом
+  // и красный игрок погиб этой ночью, Снайпер тоже погибает
+  for (const hit of sniperHits) {
+    if (!dying.has(hit.victim)) continue;
+    if (getPlayer(s, hit.victim).team === 'red' && findPlayer(s, hit.attacker)?.alive && !dying.has(hit.attacker)) {
+      dying.set(hit.attacker, { victim: hit.attacker, cause: 'sniperGuilt', killer: hit.attacker });
     }
   }
 
@@ -604,12 +644,13 @@ export function resolveNight(state: GameState): StepResult {
   const silenced: PlayerId[] = [];
   for (const act of ofStep(live, 'effect')) {
     const target = act.targets[0] as PlayerId;
+    const shownTarget = act.originalTargets[0] as PlayerId;
     if (act.def.id === 'cover') {
       if (!night.fullMoon) {
         covered.add(target);
         emit(ctx, 'covered', {
           actors: [act.actor.id],
-          targets: [target],
+          targets: [shownTarget],
           data: {},
           visibility: toTeam('black'),
         });
@@ -625,13 +666,21 @@ export function resolveNight(state: GameState): StepResult {
         stealth: willDie.has(target) ? null : stealthAll({ targets: true }),
       });
     } else if (act.def.id === 'poison') {
-      if (!willDie.has(target)) {
+      // если Доктор/Ведьма лечили фактическую цель в ночь отравления — яд нейтрализован сразу
+      if (!willDie.has(target) && !healed.has(target)) {
         const list = (s.poisoned ??= []);
-        if (!list.some((p) => p.target === target)) list.push({ target, by: act.actor.id, round: s.round });
+        if (!list.some((p) => p.target === target)) {
+          list.push({
+            target,
+            ...(shownTarget !== target ? { shownTarget } : {}),
+            by: act.actor.id,
+            round: s.round,
+          });
+        }
       }
       emit(ctx, 'poisoned', {
         actors: [act.actor.id],
-        targets: [target],
+        targets: [shownTarget],
         data: {},
         visibility: toTeam('black'),
       });
@@ -640,14 +689,14 @@ export function resolveNight(state: GameState): StepResult {
       if (!list.includes(target)) list.push(target);
       emit(ctx, 'doused', {
         actors: [act.actor.id],
-        targets: [target],
+        targets: [shownTarget],
         data: {},
         visibility: toPlayers(act.actor.id),
       });
     }
   }
 
-  // ── 6. информационные роли ──
+  // ── 6. информационные роли (результат берётся с фактической цели, но показывается исходная — тайна Фокусника) ──
   const visitorsOf = (host: PlayerId, except: PlayerId): PlayerId[] =>
     [...new Set(visits.filter(([guest, h]) => h === host && guest !== except).map(([guest]) => guest))].sort(bySeat);
   const faction = (p: PlayerState): string => (p.team === 'neutral' ? `neutral:${p.id}` : p.team);
@@ -665,7 +714,7 @@ export function resolveNight(state: GameState): StepResult {
         if (covered.has(target.id)) isMafia = false;
         emit(ctx, 'checked', {
           actors: [actor],
-          targets: [target.id],
+          targets: [act.originalTargets[0] as PlayerId],
           data: { isMafia },
           visibility: toPlayers(actor),
         });
@@ -674,7 +723,7 @@ export function resolveNight(state: GameState): StepResult {
       case 'investigate':
         emit(ctx, 'roleLearned', {
           actors: [actor],
-          targets: [target.id],
+          targets: [act.originalTargets[0] as PlayerId],
           data: { role: target.role },
           visibility: toPlayers(actor),
         });
@@ -682,7 +731,7 @@ export function resolveNight(state: GameState): StepResult {
       case 'scout':
         emit(ctx, 'roleLearned', {
           actors: [actor],
-          targets: [target.id],
+          targets: [act.originalTargets[0] as PlayerId],
           data: { role: target.role },
           visibility: toTeam('black'),
         });
@@ -691,7 +740,7 @@ export function resolveNight(state: GameState): StepResult {
         const other = getPlayer(s, act.targets[1] as PlayerId);
         emit(ctx, 'teamsCompared', {
           actors: [actor],
-          targets: [target.id, other.id],
+          targets: [act.originalTargets[0] as PlayerId, act.originalTargets[1] as PlayerId],
           data: { sameTeam: faction(target) === faction(other) },
           visibility: toPlayers(actor),
         });
@@ -701,7 +750,7 @@ export function resolveNight(state: GameState): StepResult {
       case 'stay':
         emit(ctx, 'visitorsSeen', {
           actors: [actor],
-          targets: [target.id],
+          targets: [act.originalTargets[0] as PlayerId],
           data: { visitors: visitorsOf(target.id, actor) },
           visibility: toPlayers(actor),
         });
