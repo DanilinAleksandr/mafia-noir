@@ -44,11 +44,24 @@ function computeLiftedRect(viewW: number, viewH: number, lifted: { top: number; 
   const top = Math.round(offsetY + renderedH * lifted.top);
   const cardH = Math.round(renderedH * lifted.height);
   const cardW = Math.round(cardH / 1.5);
+  if (top >= 40 && viewH - (top + cardH + 6) >= 165) {
+    return {
+      top,
+      cardW,
+      cardH,
+      centerY: top + cardH / 2,
+    };
+  }
+  const safeTop = Math.min(40, Math.round(viewH * 0.08));
+  const minBottom = Math.min(180, Math.round(viewH * 0.48));
+  const maxCardH = Math.max(88, viewH - safeTop - minBottom - 6);
+  const nextCardH = Math.min(cardH, maxCardH);
+  const nextCardW = Math.round(nextCardH / 1.5);
   return {
-    top,
-    cardW,
-    cardH,
-    centerY: top + cardH / 2,
+    top: safeTop,
+    cardW: nextCardW,
+    cardH: nextCardH,
+    centerY: safeTop + nextCardH / 2,
   };
 }
 

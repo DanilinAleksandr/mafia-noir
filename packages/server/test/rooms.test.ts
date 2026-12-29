@@ -857,4 +857,73 @@ describe('Ручной состав и скрытный режим', () => {
     expect(table.host.lastError()).toMatchObject({ code: 'RATE_LIMITED', re: 777 });
     await table.closeAll();
   });
+
+  it('уход последнего онлайн-призрака при ghostVote сохраняет pausedAt после перехода в evening/decision', async () => {
+    const table = await Table.create(4);
+    await table.start();
+    const tokens = table.clients.map((c) => c.token as string);
+
+    // Выбираем красного игрока как мёртвого призрака (чтобы игра не завершилась после воздержаний живых)
+    const ghostId = await runInDurableObject(stubOf(table.code), async (instance: Room, state) => {
+      const r = instance.room!;
+      const g = r.game!;
+      const deadPlayer = g.players.find((p) => p.team === 'red')!;
+      deadPlayer.alive = false;
+      deadPlayer.death = { round: 1, phase: 'night', cause: 'mafiaKill' };
+      const livingVotes: Record<string, null> = {};
+      for (const p of g.players) {
+        if (p.alive) livingVotes[p.id] = null;
+      }
+      g.phase = 'day';
+      g.night = null;
+      g.pending = [];
+      g.transition = null;
+      g.day = {
+        stage: 'vote',
+        candidates: null,
+        votes: livingVotes,
+        silenced: [],
+        protected: [],
+        condemned: null,
+        ghostVote: true,
+        ghostVotes: {},
+      };
+      r.sync = null;
+      r.discussion = false;
+      r.stageDeadline = Date.now() + instance.skewMs + 30_000;
+      r.pausedAt = null;
+      await state.storage.put('room', r);
+      return deadPlayer.id;
+    });
+
+    // Сначала отключаются все живые, остаётся онлайн только призрак
+    const ghostClient = table.clients.find((c) => c.memberId === ghostId)!;
+    for (const c of table.clients) {
+      if (c.memberId !== ghostId) await c.close();
+    }
+    table.clients = [ghostClient];
+
+    // Отключается последний онлайн-призрак: день резолвится в evening (sync !== null),
+    // но pausedAt обязан остаться заданным (не сброшенным resolve() в null)
+    await ghostClient.close();
+    table.clients = [];
+    const afterGhostGone = await roomState(table.code);
+    expect(afterGhostGone?.sync?.kind).toBe('evening');
+    expect(afterGhostGone?.pausedAt).toBeTypeOf('number');
+    const syncDeadline = afterGhostGone?.sync?.deadline as number;
+
+    // Пока 0 онлайн, будильник через 30 с не должен открывать ворота
+    await advanceClock(table.code, 30_000);
+    const stillPaused = await roomState(table.code);
+    expect(stillPaused?.sync?.kind).toBe('evening');
+    expect(stillPaused?.pausedAt).toBeTypeOf('number');
+
+    // После возврата первого игрока пауза снимается и deadline сдвигается вперёд
+    const back = await Client.resume(table.code, tokens[0]!);
+    table.clients.push(back);
+    const resumed = await roomState(table.code);
+    expect(resumed?.pausedAt).toBeNull();
+    expect((resumed?.sync?.deadline as number) >= syncDeadline + 29_000).toBe(true);
+    await table.closeAll();
+  });
 });

@@ -451,6 +451,7 @@ export class Room extends DurableObject<Env> {
 
       await this.withLock(async () => {
         const tx = emptyTx();
+        let attachedAtt: SocketAttachment | null = null;
         try {
           // если пока шла криптография или ожидание очереди, сокет закрылся или уже вошёл — ничего не мутируем
           const freshAtt = ws.deserializeAttachment() as SocketAttachment | null;
@@ -495,6 +496,7 @@ export class Room extends DurableObject<Env> {
             }
           }
           ws.serializeAttachment({ ...freshAtt, m: member.id } satisfies SocketAttachment);
+          attachedAtt = freshAtt;
           if (member.id === room.hostId) room.hostOfflineSince = null;
           this.maybeTransferHost(now, tx);
 
@@ -522,7 +524,15 @@ export class Room extends DurableObject<Env> {
           await this.commit(tx);
           if (re !== null && ws.readyState === OPEN) this.send(ws, { t: 'ack', re, rev: this.room?.rev ?? 0 });
         } catch (error) {
+          if (attachedAtt) {
+            try {
+              ws.serializeAttachment({ ...attachedAtt, m: null } satisfies SocketAttachment);
+            } catch {
+              // сокет уже закрыт
+            }
+          }
           await this.fail(ws, error, re, tx);
+          if (attachedAtt && ws.readyState === OPEN) this.close(ws, 1013, 'INTERNAL');
         }
       });
     } finally {
@@ -765,10 +775,6 @@ export class Room extends DurableObject<Env> {
         room.hostOfflineSince = now;
         tx.dirty = true;
       }
-      if (room.stage === 'game' && this.onlineIds(ws).size === 0 && room.pausedAt == null) {
-        room.pausedAt = now;
-        tx.dirty = true;
-      }
       tx.roomTouched = true;
       if (room.stage === 'game' && room.sync) {
         tx.gameTouched = true;
@@ -776,6 +782,10 @@ export class Room extends DurableObject<Env> {
       } else if (room.stage === 'game' && room.game && stageOf(room) === 'day' && room.game.day?.ghostVote) {
         tx.gameTouched = true;
         if (this.allDayVotesIn(ws)) this.resolve(resolveVote(room.game), tx);
+      }
+      if (room.stage === 'game' && this.onlineIds(ws).size === 0 && room.pausedAt == null) {
+        room.pausedAt = now;
+        tx.dirty = true;
       }
       await this.commit(tx, ws);
     });

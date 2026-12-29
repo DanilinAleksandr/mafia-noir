@@ -393,6 +393,8 @@ export interface GameState {
   personalWinners: PlayerId[];
   /** Игроки, облитые Поджигателем. */
   doused?: PlayerId[];
+  /** Кого Поджигатель считает облитым (с учётом скрытой подмены Фокусника / перепутанных адресов). */
+  dousedShown?: PlayerId[];
   /** Цели отложенного яда Отравителя (`shownTarget` — цель, показанная команде при подмене Фокусника; `neutralized` — яд снят лечением в ночь отравления, но метка скрыта от мафии до утра). */
   poisoned?: { target: PlayerId; shownTarget?: PlayerId; by: PlayerId; round: number; neutralized?: boolean }[];
   /** Модификаторы «Событий города», переносимые на следующую ночь. */

@@ -282,7 +282,7 @@ describe('RoomStore', () => {
     store2.disconnect();
   });
 
-  it('visibilitychange шлёт ping и закрывает полуоткрытый сокет по pong-таймауту (5 с)', () => {
+  it('visibilitychange шлёт ping и закрывает полуоткрытый сокет по pong-таймауту (5 с) с немедленным reconnecting', () => {
     const store = setup();
     store.connect({ token: 'tok' });
     const ws = FakeSocket.all[0]!;
@@ -296,6 +296,47 @@ describe('RoomStore', () => {
 
     vi.advanceTimersByTime(5_000);
     expect(closeSpy).toHaveBeenCalledTimes(1);
+    // даже без прихода onclose от зависшего сокета статус сразу reconnecting и стартует ретрай
+    expect(store.getState().status).toBe('reconnecting');
+    vi.advanceTimersByTime(600);
+    expect(FakeSocket.all).toHaveLength(2);
+    // поздний onclose старого сокета игнорируется и не ломает новое подключение
+    const ws2 = FakeSocket.all[1]!;
+    ws2.open();
+    ws2.receive({ t: 'welcome', v: PROTOCOL_VERSION, memberId: 'm1', token: null, room: room(2), game: null, history: [], scenes: [], chat: [] });
+    ws.drop(1006);
+    expect(store.getState().status).toBe('online');
+    store.disconnect();
+  });
+
+  it('visibilitychange при уже активном awaitingPong шлёт свежий ping и даёт полные 5 с до разрыва', () => {
+    const store = setup();
+    store.connect({ token: 'tok' });
+    const ws = FakeSocket.all[0]!;
+    ws.open();
+    ws.receive({ t: 'welcome', v: PROTOCOL_VERSION, memberId: 'm1', token: null, room: room(2), game: null, history: [], scenes: [], chat: [] });
+    const closeSpy = vi.spyOn(ws, 'close');
+
+    // Регулярный pingTimer шлёт ping через 25 с и запускает 5-секундный pongTimer
+    vi.advanceTimersByTime(25_000);
+    expect(ws.sent.filter((s) => s === 'ping')).toHaveLength(1);
+    vi.advanceTimersByTime(4_000);
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    // Возврат на вкладку с force=true сбрасывает просроченный таймер и шлёт свежий ping
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(ws.sent.filter((s) => s === 'ping')).toHaveLength(2);
+
+    // Через ещё 4 с (5 с от первого ping, но 4 с от второго) сокет ещё не закрыт
+    vi.advanceTimersByTime(4_000);
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(store.getState().status).toBe('online');
+
+    // И только на 5-й секунде после свежего ping сокет отвязывается и начинается реконнект
+    vi.advanceTimersByTime(1_000);
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(store.getState().status).toBe('reconnecting');
     store.disconnect();
   });
 

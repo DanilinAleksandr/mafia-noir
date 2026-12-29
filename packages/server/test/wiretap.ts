@@ -254,6 +254,10 @@ export class Wiretap {
       const text = scrub(message, display !== 'stealth' || client.memberId === state.hostId);
       const allowed = allowedToKnow(game, viewer);
       const knownRoles = new Set(game.players.filter((p) => allowed.has(p.id)).map((p) => p.role));
+      // при подмене Фокусника зритель может законно видеть роль из собственного/командного roleLearned
+      for (const e of projectEvents(game, game.log, viewer)) {
+        if (e.type === 'roleLearned' && !e.redacted && e.data.role) knownRoles.add(e.data.role);
+      }
       for (const role of ROLE_IDS) {
         const hidden = game.players.some((p) => p.role === role && !allowed.has(p.id));
         if (hidden && !knownRoles.has(role) && text.includes(`"${role}"`)) {

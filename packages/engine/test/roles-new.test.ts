@@ -344,6 +344,105 @@ describe('Новые роли: Фокусник, Снайпер, Отравит�
     expect(night2.state.poisoned ?? []).toEqual([]);
   });
 
+  it('Поджигатель + Фокусник: подмена цели douse не раскрывается через notDoused / ignite, горит фактическая цель', () => {
+    // 1. Подмена c1 ↔ c2: Поджигатель думает, что облит c1, а фактически облит c2
+    let s1 = createGame(
+      {},
+      [
+        { id: 'a', name: 'Поджигатель', role: 'arsonist' },
+        { id: 'f', name: 'Фокусник', role: 'magician' },
+        { id: 'c1', name: 'Мирный 1', role: 'civilian' },
+        { id: 'c2', name: 'Мирный 2', role: 'civilian' },
+        { id: 'c3', name: 'Мирный 3', role: 'civilian' },
+      ],
+      14,
+    ).state;
+    s1 = submitNightAction(s1, 'a', { kind: 'ability', ability: 'douse', targets: ['c1'] }).state;
+    s1 = submitNightAction(s1, 'f', { kind: 'ability', ability: 'swap', targets: ['c1', 'c2'] }).state;
+    s1 = submitNightAction(s1, 'c1', { kind: 'pass' }).state;
+    s1 = submitNightAction(s1, 'c2', { kind: 'pass' }).state;
+    s1 = submitNightAction(s1, 'c3', { kind: 'pass' }).state;
+    s1 = resolveNight(s1).state;
+    for (const id of aliveIds(s1)) s1 = castVote(s1, id, null).state;
+    s1 = resolveVote(s1).state;
+
+    const opts1 = nightOptions(s1, 'a')!;
+    expect(opts1.abilities.find((ab) => ab.id === 'douse')?.candidates).not.toContain('c1');
+    expect(opts1.abilities.find((ab) => ab.id === 'douse')?.candidates).toContain('c2');
+    expect(opts1.abilities.map((ab) => ab.id)).toContain('ignite');
+
+    // Поджигает — сгорает фактическая цель c2, c1 выживает, оба списка очищены
+    s1 = submitNightAction(s1, 'a', { kind: 'ability', ability: 'ignite', targets: ['a'] }).state;
+    s1 = resolveNight(s1).state;
+    expect(players(s1).find((p) => p.id === 'c2')?.death?.cause).toBe('arsonBurn');
+    expect(players(s1).find((p) => p.id === 'c1')?.alive).toBe(true);
+    expect(s1.doused ?? []).toEqual([]);
+    expect(s1.dousedShown ?? []).toEqual([]);
+
+    // 2. Подмена c1 ↔ сам Поджигатель: на Ночь 2 кнопка ignite всё равно доступна
+    let s2 = createGame(
+      {},
+      [
+        { id: 'a', name: 'Поджигатель', role: 'arsonist' },
+        { id: 'f', name: 'Фокусник', role: 'magician' },
+        { id: 'c1', name: 'Мирный 1', role: 'civilian' },
+        { id: 'c2', name: 'Мирный 2', role: 'civilian' },
+      ],
+      15,
+    ).state;
+    s2 = submitNightAction(s2, 'a', { kind: 'ability', ability: 'douse', targets: ['c1'] }).state;
+    s2 = submitNightAction(s2, 'f', { kind: 'ability', ability: 'swap', targets: ['c1', 'a'] }).state;
+    s2 = submitNightAction(s2, 'c1', { kind: 'pass' }).state;
+    s2 = submitNightAction(s2, 'c2', { kind: 'pass' }).state;
+    s2 = resolveNight(s2).state;
+    for (const id of aliveIds(s2)) s2 = castVote(s2, id, null).state;
+    s2 = resolveVote(s2).state;
+
+    const opts2 = nightOptions(s2, 'a')!;
+    expect(opts2.abilities.find((ab) => ab.id === 'douse')?.candidates).not.toContain('c1');
+    expect(opts2.abilities.map((ab) => ab.id)).toContain('ignite');
+
+    s2 = submitNightAction(s2, 'a', { kind: 'ability', ability: 'ignite', targets: ['a'] }).state;
+    s2 = resolveNight(s2).state;
+    expect(players(s2).every((p) => p.alive)).toBe(true);
+    expect(s2.doused ?? []).toEqual([]);
+    expect(s2.dousedShown ?? []).toEqual([]);
+  });
+
+  it('Шантажист + Фокусник при смерти реальной цели: мафия видит в журнале shownTarget', () => {
+    let state = createGame(
+      {},
+      [
+        { id: 'b', name: 'Шантажист', role: 'blackmailer' },
+        { id: 'm', name: 'Мафия', role: 'mafia' },
+        { id: 'f', name: 'Фокусник', role: 'magician' },
+        { id: 'c1', name: 'Мирный 1', role: 'civilian' },
+        { id: 'c2', name: 'Мирный 2', role: 'civilian' },
+        { id: 'c3', name: 'Мирный 3', role: 'civilian' },
+      ],
+      16,
+    ).state;
+
+    state = submitNightAction(state, 'b', { kind: 'mafiaVote', target: 'c1' }).state;
+    state = submitNightAction(state, 'm', { kind: 'mafiaVote', target: 'c1' }).state;
+    state = submitNightAction(state, 'b', { kind: 'ability', ability: 'silence', targets: ['c1'] }).state;
+    state = submitNightAction(state, 'f', { kind: 'ability', ability: 'swap', targets: ['c1', 'c2'] }).state;
+    state = submitNightAction(state, 'c1', { kind: 'pass' }).state;
+    state = submitNightAction(state, 'c2', { kind: 'pass' }).state;
+    state = submitNightAction(state, 'c3', { kind: 'pass' }).state;
+    state = resolveNight(state).state;
+
+    expect(players(state).find((p) => p.id === 'c2')?.alive).toBe(false);
+    expect(players(state).find((p) => p.id === 'c1')?.alive).toBe(true);
+
+    const mafiaSilenced = viewFor(state, 'm').events.find((e) => e.type === 'silenced');
+    expect(mafiaSilenced?.targets).toEqual(['c1']);
+    const bmSilenced = viewFor(state, 'b').events.find((e) => e.type === 'silenced');
+    expect(bmSilenced?.targets).toEqual(['c1']);
+    expect(viewFor(state, 'c1').events.some((e) => e.type === 'silenced')).toBe(false);
+    expect(viewFor(state, null).events.some((e) => e.type === 'silenced')).toBe(false);
+  });
+
   it('Всего 29 ролей в каталоге', () => {
     expect(ROLE_IDS).toHaveLength(29);
   });

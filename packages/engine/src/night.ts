@@ -75,10 +75,10 @@ export function nightOptions(state: GameState, playerId: PlayerId): NightOptions
     const mercySkipNoRepeat = Boolean(state.night?.mercyNight) && (a.id === 'heal' || a.id === 'guard');
     const banned =
       a.noRepeat && !mercySkipNoRepeat && last && last.round === state.round - 1 ? last.targets : [];
-    const doused = state.doused ?? [];
+    const shownDoused = state.dousedShown ?? state.doused ?? [];
     let candidates: PlayerId[];
     if (a.filter === 'selfOnly') {
-      const hasAliveDoused = doused.some((id) => id !== p.id && findPlayer(state, id)?.alive);
+      const hasAliveDoused = shownDoused.some((id) => id !== p.id && findPlayer(state, id)?.alive);
       candidates = hasAliveDoused ? [p.id] : [];
     } else {
       candidates = alive
@@ -87,7 +87,7 @@ export function nightOptions(state: GameState, playerId: PlayerId): NightOptions
             (allowSelf || t.id !== p.id) &&
             (a.filter !== 'blackOnly' || t.team === 'black') &&
             (a.filter !== 'notBlack' || t.team !== 'black') &&
-            (a.filter !== 'notDoused' || !doused.includes(t.id)) &&
+            (a.filter !== 'notDoused' || !shownDoused.includes(t.id)) &&
             !banned.includes(t.id),
         )
         .map((t) => t.id);
@@ -534,6 +534,7 @@ export function resolveNight(state: GameState): StepResult {
       if (act.def.id === 'ignite') {
         const burned = (s.doused ?? []).filter((id) => id !== act.actor.id && findPlayer(s, id)?.alive);
         s.doused = [];
+        s.dousedShown = [];
         for (const id of burned) {
           attacks.push({ attacker: act.actor.id, target: id, shownTarget: id, cause: 'arsonBurn', bypassGuard: true });
         }
@@ -669,7 +670,7 @@ export function resolveNight(state: GameState): StepResult {
       silenced.push(target);
       emit(ctx, 'silenced', {
         actors: [act.actor.id],
-        targets: [target],
+        targets: [willDie.has(target) ? shownTarget : target],
         data: {},
         visibility: toTeam('black'),
         // погибшему этой ночью молчать уже незачем — объявление не нужно
@@ -706,7 +707,9 @@ export function resolveNight(state: GameState): StepResult {
       });
     } else if (act.def.id === 'douse') {
       const list = (s.doused ??= []);
+      const shownList = (s.dousedShown ??= [...list]);
       if (!list.includes(target)) list.push(target);
+      if (!shownList.includes(shownTarget)) shownList.push(shownTarget);
       emit(ctx, 'doused', {
         actors: [act.actor.id],
         targets: [shownTarget],

@@ -140,26 +140,41 @@ export class RoomConnection {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     if (this.stopped || this.status === 'closed') return;
     if (this.ws && this.ws.readyState === 1) {
-      this.sendPing();
+      this.sendPing(true);
       return;
     }
     if (!this.ws || this.ws.readyState > 1) this.reconnectNow();
   };
 
-  private sendPing(): void {
+  private dropDeadSocket(ws: WebSocket): void {
+    if (this.ws !== ws) return;
+    this.ws = null;
+    this.welcomed = false;
+    this.awaitingPong = false;
+    this.clearTimers();
+    this.failPending('NETWORK', 'Соединение потеряно');
+    try {
+      ws.close();
+    } catch {
+      // сокет уже закрыт
+    }
+    if (!this.stopped) this.scheduleRetry();
+  }
+
+  private sendPing(force = false): void {
     const ws = this.ws;
-    if (!ws || ws.readyState !== 1 || this.awaitingPong) return;
+    if (!ws || ws.readyState !== 1) return;
+    if (this.awaitingPong && !force) return;
     this.awaitingPong = true;
     this.clearPongTimer();
     this.pongTimer = setTimeout(() => {
       this.pongTimer = null;
-      if (this.ws === ws && this.awaitingPong) ws.close();
+      if (this.ws === ws && this.awaitingPong) this.dropDeadSocket(ws);
     }, PONG_TIMEOUT_MS);
     try {
       ws.send('ping');
     } catch {
-      this.clearPongTimer();
-      ws.close();
+      this.dropDeadSocket(ws);
     }
   }
 
@@ -191,15 +206,14 @@ export class RoomConnection {
       try {
         ws.send(JSON.stringify(hello));
       } catch {
-        ws.close();
+        this.dropDeadSocket(ws);
         return;
       }
       this.pingTimer = setInterval(() => {
         if (this.ws !== ws || ws.readyState !== 1) return;
         if (this.awaitingPong) {
           // сервер не ответил на предыдущий ping — «полуоткрытый» сокет (смена Wi-Fi/LTE)
-          this.clearPongTimer();
-          ws.close();
+          this.dropDeadSocket(ws);
           return;
         }
         this.sendPing();
