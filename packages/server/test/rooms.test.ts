@@ -488,13 +488,13 @@ describe('Хост', () => {
 });
 
 describe('Настройки комнаты', () => {
-  it('по умолчанию: скрытный режим, случайный стол, обсуждение 60 с, хост играет, пресет «Классика»', async () => {
+  it('по умолчанию: скрытный режим, случайный стол, обсуждение 45 с, хост играет, пресет «Классика»', async () => {
     const table = await Table.create(0);
     expect(table.host.room?.settings).toMatchObject({
       hostMode: 'player',
       display: 'stealth',
       tableTheme: 'auto',
-      timers: { night: null, discussion: 60, day: null, decision: null },
+      timers: { night: null, discussion: 45, day: null, decision: null },
       composition: {
         roles: CLASSIC_ROLE_SETTINGS,
         quotas: {},
@@ -535,7 +535,7 @@ describe('Настройки комнаты', () => {
     expect(guest.room?.settings).toMatchObject({
       display: 'cinema',
       tableTheme: 'auto',
-      timers: { night: 60, discussion: 60, day: null, decision: null },
+      timers: { night: 60, discussion: 45, day: null, decision: null },
       composition: { roles: { maniac: { enabled: false } }, quotas: { black: { exact: 1 } }, minCiviliansShare: 0.5 },
     });
     expect(guest.room?.settings.rules).toMatchObject({ votingMode: 'open', revealRoleOnDeath: true, announceSaves: false });

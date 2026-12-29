@@ -47,6 +47,8 @@ export interface TableThemeAssets {
   lampOnVideos: readonly string[];
   pickupVideos: readonly string[];
   putdownVideos: readonly string[];
+  /** Секунды статичной паузы в начале `card-putdown.mp4`, которые нужно пропустить. */
+  putdownStartOffset?: number;
 }
 
 export const TABLE_THEMES: Record<TableThemeId, TableThemeAssets> = {
@@ -82,6 +84,7 @@ export const TABLE_THEMES: Record<TableThemeId, TableThemeAssets> = {
     lampOnVideos: [marbleLampOnUrl],
     pickupVideos: [marblePickupUrl],
     putdownVideos: [marblePutdownUrl],
+    putdownStartOffset: 1.2,
   },
   mahogany: {
     id: 'mahogany',
@@ -93,6 +96,7 @@ export const TABLE_THEMES: Record<TableThemeId, TableThemeAssets> = {
     lampOnVideos: [mahoganyLampOnUrl],
     pickupVideos: [mahoganyPickupUrl],
     putdownVideos: [mahoganyPutdownUrl],
+    putdownStartOffset: 1.55,
   },
 };
 
@@ -121,11 +125,12 @@ export function resolveTableTheme(id: TableThemeId | undefined): TableThemeAsset
 
 /**
  * Подгоняет скорость воспроизведения `<video>` под выбранную пользователем длительность (2 / 3 / 4 с)
- * и возвращает фактическое время проигрывания в секундах.
+ * и возвращает фактическое время проигрывания активной части (после `startOffset`) в секундах.
  */
-export function applyVideoDuration(video: HTMLVideoElement, targetSec: VideoDuration): number {
-  const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 4;
-  const rate = Math.max(0.75, Math.min(2.6, dur / targetSec));
+export function applyVideoDuration(video: HTMLVideoElement, targetSec: VideoDuration, startOffset = 0): number {
+  const totalDur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 4;
+  const activeDur = Math.max(0.5, totalDur - startOffset);
+  const rate = Math.max(0.75, Math.min(2.6, activeDur / targetSec));
   if (typeof video.playbackRate === 'number') {
     try {
       video.playbackRate = rate;
@@ -133,5 +138,5 @@ export function applyVideoDuration(video: HTMLVideoElement, targetSec: VideoDura
       // jsdom или среда без поддержки playbackRate
     }
   }
-  return dur / rate;
+  return activeDur / rate;
 }

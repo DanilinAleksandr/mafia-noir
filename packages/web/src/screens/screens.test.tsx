@@ -450,7 +450,7 @@ describe('День', () => {
     expect(summary).toHaveTextContent('★ Комиссар');
     expect(summary).toHaveTextContent('События: 15%');
     expect(summary).toHaveTextContent('Стол: Случайная');
-    expect(summary).toHaveTextContent('обсуждение 1 мин');
+    expect(summary).toHaveTextContent('обсуждение 45 с');
   });
 
   it('настройки стола: хост меняет локацию комнаты, у гостя выбор заблокирован', async () => {

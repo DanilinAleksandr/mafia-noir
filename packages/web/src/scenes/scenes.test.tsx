@@ -10,6 +10,7 @@ import { NightPanel } from '../screens/game/NightPanel';
 import { GameScreen } from '../screens/game/GameScreen';
 import { getPrefs } from '../settings/prefs';
 import { newGame, renderWith, room, snapshot, storeWith } from '../test/fixtures';
+import { TABLE_THEMES, applyVideoDuration } from '../components/tableThemes';
 import { sceneClock } from './clock';
 import { SceneStage } from './SceneStage';
 import DeckScene from './deck/DeckScene';
@@ -122,9 +123,15 @@ describe('Сцена «Колода»', () => {
     const tl = sceneClock.current!.timeline;
 
     expect(prompt).toHaveAttribute('data-hidden', 'false');
+    const tweenSpy = vi.spyOn(gsap, 'to');
     fireEvent.pointerDown(deck);
     expect(prompt).toHaveAttribute('data-hidden', 'true');
     expect(prompt.className).toContain('opacity-0');
+    expect(tweenSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ autoAlpha: 0, duration: 0.2, ease: 'power2.out', overwrite: 'auto' }),
+    );
+    tweenSpy.mockRestore();
     expect(tl.paused()).toBe(false);
 
     // повторные тапы по экрану не перематывают таймлайн к концу
@@ -158,6 +165,18 @@ describe('Сцена «Колода»', () => {
     render(<DeckScene {...props('civilian')} onComplete={() => {}} />);
     expect(screen.queryAllByTestId('teammate')).toHaveLength(0);
     expect(screen.getByTestId('revealed-role')).toHaveAttribute('aria-label', 'Мирный житель');
+  });
+
+  it('applyVideoDuration учитывает стартовое смещение мёртвых кадров (мрамор/дерево)', () => {
+    expect(TABLE_THEMES.marble.putdownStartOffset).toBe(1.2);
+    expect(TABLE_THEMES.mahogany.putdownStartOffset).toBe(1.55);
+    expect(TABLE_THEMES.granite.putdownStartOffset).toBeUndefined();
+    expect(TABLE_THEMES.casino.putdownStartOffset).toBeUndefined();
+
+    const fakeVideo = { duration: 4, playbackRate: 1 } as unknown as HTMLVideoElement;
+    const playedSec = applyVideoDuration(fakeVideo, 2, 1.2);
+    expect(fakeVideo.playbackRate).toBeCloseTo(1.4, 2);
+    expect(playedSec).toBeCloseTo(2, 2);
   });
 });
 

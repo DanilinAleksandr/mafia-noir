@@ -94,7 +94,7 @@ export function defaultRoomSettings(hostMode: HostMode = 'player'): RoomSettings
     hostMode,
     display: 'stealth',
     tableTheme: 'auto',
-    timers: { night: null, discussion: 60, day: null, decision: null },
+    timers: { night: null, discussion: 45, day: null, decision: null },
     rules: { ...DEFAULT_ROOM_RULES },
     composition: {
       roles: cloneClassicRoleSettings(),

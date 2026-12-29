@@ -144,12 +144,12 @@ describe('Имена, чат, создание комнаты', () => {
 });
 
 describe('Настройки комнаты', () => {
-  it('по умолчанию: скрытный режим, случайный стол, обсуждение 60 с, пресет «Классика»', () => {
+  it('по умолчанию: скрытный режим, случайный стол, обсуждение 45 с, пресет «Классика»', () => {
     expect(defaultRoomSettings()).toEqual({
       hostMode: 'player',
       display: 'stealth',
       tableTheme: 'auto',
-      timers: { night: null, discussion: 60, day: null, decision: null },
+      timers: { night: null, discussion: 45, day: null, decision: null },
       rules: DEFAULT_ROOM_RULES,
       composition: {
         roles: CLASSIC_ROLE_SETTINGS,
@@ -179,7 +179,7 @@ describe('Настройки комнаты', () => {
     expect(after).toMatchObject({
       display: 'open',
       tableTheme: 'marble',
-      timers: { night: null, discussion: 60, day: 120, decision: null },
+      timers: { night: null, discussion: 45, day: 120, decision: null },
       composition: { roles: { maniac: { enabled: false }, doctor: { max: 2 } }, quotas: {}, preset: ['mafia', 'civilian'] },
     });
     expect(after.rules).toEqual({ ...DEFAULT_ROOM_RULES, votingMode: 'open' });

@@ -80,6 +80,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
   }, []);
   const [pickupUrl] = useState(() => pickRandom(theme.pickupVideos));
   const [putdownUrl] = useState(() => pickRandom(theme.putdownVideos));
+  const putdownStart = theme.putdownStartOffset ?? 0;
   const [pickupActive, setPickupActive] = useState(false);
   const [putdownReady, setPutdownReady] = useState(false);
   const [showEmptyTable, setShowEmptyTable] = useState(false);
@@ -165,14 +166,14 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
         wp.then(() => {
           if (!hiding.current && typeof pv.pause === 'function') {
             pv.pause();
-            if (pv.currentTime !== 0) pv.currentTime = 0;
+            if (Math.abs(pv.currentTime - putdownStart) > 0.05) pv.currentTime = putdownStart;
           }
         }).catch(() => {});
       }
     } catch {
       // браузер сам предзагрузит через preload="auto"
     }
-  }, [prefs.putdownAnim, reduced]);
+  }, [prefs.putdownAnim, putdownStart, reduced]);
 
   const startPickupVideo = useCallback(() => {
     warmPutdownVideo();
@@ -224,9 +225,9 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
       finishPutdown();
       return;
     }
-    if (v.currentTime !== 0) v.currentTime = 0;
+    if (Math.abs(v.currentTime - putdownStart) > 0.08) v.currentTime = putdownStart;
     v.muted = !prefs.sound;
-    applyVideoDuration(v, prefs.videoDuration);
+    applyVideoDuration(v, prefs.videoDuration, putdownStart);
 
     let revealed = false;
     const revealVideoFrame = () => {
@@ -252,7 +253,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
     let rafA: number | null = null;
     let rafB: number | null = null;
     const onTimeUpdate = () => {
-      if (v.currentTime > 0.01 && v.readyState >= 2) revealVideoFrame();
+      if (v.currentTime >= putdownStart + 0.01 && v.readyState >= 2) revealVideoFrame();
     };
     const onPlaying = () => {
       if (v.readyState >= 2) {
@@ -296,7 +297,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
     });
     if (putdownTimerRef.current !== null) window.clearTimeout(putdownTimerRef.current);
     putdownTimerRef.current = window.setTimeout(finishPutdown, Math.round(prefs.videoDuration * 1000) + 2500);
-  }, [finishPutdown, prefs.sound, prefs.videoDuration, runFallbackFlyDown]);
+  }, [finishPutdown, prefs.sound, prefs.videoDuration, putdownStart, runFallbackFlyDown]);
 
   useEffect(
     () => () => {
@@ -324,7 +325,6 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
     tl.addPause(T.wait);
 
     // 2. вытягивание карты: играет `pickupUrl`, затем в точке `T.land` пустой стол + `.dk-flyer`
-    tl.to(['.dk-prompt', '.dk-subtitle'], { autoAlpha: 0, duration: 0.2 }, T.lift);
     tl.call(
       () => {
         taken.current = true;
@@ -384,6 +384,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
         if (hiding.current) return;
         taken.current = true;
         setPromptHidden(true);
+        if (root.current) gsap.set(root.current.querySelectorAll('.dk-prompt, .dk-subtitle'), { autoAlpha: 0 });
         setShowEmptyTable(true);
         stopPickupVideo();
         tl.progress(1);
@@ -396,6 +397,14 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
     if (taken.current || hiding.current) return;
     taken.current = true;
     setPromptHidden(true);
+    if (root.current) {
+      gsap.to(root.current.querySelectorAll('.dk-prompt, .dk-subtitle'), {
+        autoAlpha: 0,
+        duration: 0.2,
+        ease: 'power2.out',
+        overwrite: 'auto',
+      });
+    }
     const tl = timelineRef.current;
     if (tl) {
       if (tl.time() < T.wait) tl.seek(T.wait);
@@ -492,7 +501,12 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
             playsInline
             preload="auto"
             muted={!prefs.sound}
-            onLoadedMetadata={(e) => applyVideoDuration(e.currentTarget, prefs.videoDuration)}
+            onLoadedMetadata={(e) => {
+              if (!hiding.current && putdownStart > 0 && Math.abs(e.currentTarget.currentTime - putdownStart) > 0.05) {
+                e.currentTarget.currentTime = putdownStart;
+              }
+              applyVideoDuration(e.currentTarget, prefs.videoDuration, putdownStart);
+            }}
             onEnded={finishPutdown}
             onError={() => {
               if (!putdownReady && hiding.current) runFallbackFlyDown();
