@@ -964,14 +964,21 @@ describe('Финальный аудит: регрессии StrictMode, Ведь
         ]}
       />,
     );
-    expect(screen.getByText('Дневной выпуск №9')).toBeInTheDocument();
-    expect(screen.getByText('Комендантский час')).toBeInTheDocument();
+    const activeFirst = screen.getByTestId('newspaper-active');
+    expect(within(activeFirst).getByText('Дневной выпуск №9')).toBeInTheDocument();
+    expect(within(activeFirst).getByText('Комендантский час')).toBeInTheDocument();
+    expect(screen.getByTestId('newspaper-next')).toHaveTextContent('Густой туман');
     expect(screen.getByTestId('newspaper-stack-nav')).toHaveTextContent('1 / 2');
 
     await userEvent.click(screen.getByRole('button', { name: 'Следующий выпуск' }));
-    expect(await screen.findByText('Ночной выпуск №10')).toBeInTheDocument();
-    expect(screen.getByText('Густой туман')).toBeInTheDocument();
+    const activeSecond = screen.getByTestId('newspaper-active');
+    expect(within(activeSecond).getByText('Ночной выпуск №10')).toBeInTheDocument();
+    expect(within(activeSecond).getByText('Густой туман')).toBeInTheDocument();
     expect(screen.getByTestId('newspaper-stack-nav')).toHaveTextContent('2 / 2 · День 1');
+    expect(screen.getByTestId('newspaper-tucking')).toHaveTextContent('Комендантский час');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Предыдущий выпуск' }));
+    expect(within(screen.getByTestId('newspaper-active')).getByText('Комендантский час')).toBeInTheDocument();
   });
 
   it('NightPanel: одинокий Консильери выбирает одно (убить или разведать), метки заметок и значок яда видны', async () => {
