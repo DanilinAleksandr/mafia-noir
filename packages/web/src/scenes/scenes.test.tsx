@@ -10,7 +10,7 @@ import { NightPanel } from '../screens/game/NightPanel';
 import { GameScreen } from '../screens/game/GameScreen';
 import { getPrefs } from '../settings/prefs';
 import { newGame, renderWith, room, snapshot, storeWith } from '../test/fixtures';
-import { TABLE_THEMES, applyVideoDuration } from '../components/tableThemes';
+import { applyVideoDuration } from '../components/tableThemes';
 import { sceneClock } from './clock';
 import { SceneStage } from './SceneStage';
 import DeckScene from './deck/DeckScene';
@@ -167,15 +167,10 @@ describe('Сцена «Колода»', () => {
     expect(screen.getByTestId('revealed-role')).toHaveAttribute('aria-label', 'Мирный житель');
   });
 
-  it('applyVideoDuration учитывает стартовое смещение мёртвых кадров (мрамор/дерево)', () => {
-    expect(TABLE_THEMES.marble.putdownStartOffset).toBe(1.2);
-    expect(TABLE_THEMES.mahogany.putdownStartOffset).toBe(1.55);
-    expect(TABLE_THEMES.granite.putdownStartOffset).toBeUndefined();
-    expect(TABLE_THEMES.casino.putdownStartOffset).toBeUndefined();
-
-    const fakeVideo = { duration: 4, playbackRate: 1 } as unknown as HTMLVideoElement;
-    const playedSec = applyVideoDuration(fakeVideo, 2, 1.2);
-    expect(fakeVideo.playbackRate).toBeCloseTo(1.4, 2);
+  it('applyVideoDuration подгоняет скорость под выбранную длительность (2 / 3 / 4 с)', () => {
+    const fakeVideo = { duration: 3, playbackRate: 1 } as unknown as HTMLVideoElement;
+    const playedSec = applyVideoDuration(fakeVideo, 2);
+    expect(fakeVideo.playbackRate).toBeCloseTo(1.5, 2);
     expect(playedSec).toBeCloseTo(2, 2);
   });
 });
