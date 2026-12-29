@@ -303,6 +303,47 @@ describe('Новые роли: Фокусник, Снайпер, Отравит�
     expect(findLeaks(rBg.state, null)).toEqual([]);
   });
 
+  it('Отравитель + Доктор в первую ночь: лечение скрыто от мафии на 2-й ночи, цель выживает на 3-е утро', () => {
+    let state = createGame(
+      {},
+      [
+        { id: 'p', name: 'Отравитель', role: 'poisoner' },
+        { id: 'd', name: 'Дон', role: 'don' },
+        { id: 'doc', name: 'Доктор', role: 'doctor' },
+        { id: 'c1', name: 'Мирный 1', role: 'civilian' },
+        { id: 'c2', name: 'Мирный 2', role: 'civilian' },
+        { id: 'c3', name: 'Мирный 3', role: 'civilian' },
+      ],
+      13,
+    ).state;
+
+    // Ночь 1: Отравитель травит c1, Доктор лечит c1 в ту же ночь
+    state = submitNightAction(state, 'p', { kind: 'mafiaVote', target: null }).state;
+    state = submitNightAction(state, 'd', { kind: 'mafiaVote', target: null }).state;
+    state = submitNightAction(state, 'p', { kind: 'ability', ability: 'poison', targets: ['c1'] }).state;
+    state = submitNightAction(state, 'doc', { kind: 'ability', ability: 'heal', targets: ['c1'] }).state;
+    state = resolveNight(state).state;
+    expect(players(state).find((pl) => pl.id === 'c1')?.alive).toBe(true);
+
+    // Пропускаем день 1
+    for (const id of aliveIds(state)) state = castVote(state, id, null).state;
+    state = resolveVote(state).state;
+
+    // Начало ночи 2: мафия всё ещё видит c1 в poisonedTargets (утечки лечения нет)
+    expect(viewFor(state, 'p').night?.poisonedTargets).toEqual(['c1']);
+    expect(viewFor(state, 'd').night?.poisonedTargets).toEqual(['c1']);
+    expect(viewFor(state, 'doc').night?.poisonedTargets).toBeUndefined();
+
+    // Ночь 2: Доктор лечит другого (c2), никто не атакует c1 — c1 должен выжить и без события saved
+    state = submitNightAction(state, 'p', { kind: 'mafiaVote', target: null }).state;
+    state = submitNightAction(state, 'd', { kind: 'mafiaVote', target: null }).state;
+    state = submitNightAction(state, 'doc', { kind: 'ability', ability: 'heal', targets: ['c2'] }).state;
+    const night2 = resolveNight(state);
+    expect(players(night2.state).find((pl) => pl.id === 'c1')?.alive).toBe(true);
+    expect(night2.events.some((e) => e.type === 'saved' && e.targets[0] === 'c1')).toBe(false);
+    expect(night2.state.poisoned ?? []).toEqual([]);
+  });
+
   it('Всего 29 ролей в каталоге', () => {
     expect(ROLE_IDS).toHaveLength(29);
   });

@@ -17,7 +17,7 @@ import type {
   SettingsPatch,
 } from '@mafia/protocol';
 import { type Auth, type CloseInfo, type ConnectionStatus, type Reply, RoomConnection, type SocketFactory } from '../net/connection';
-import { forgetSession, readyStep, rememberReady, rememberRoomPassword, rememberSeen, storeSession, wasSeen } from '../net/session';
+import { clearInvitePassword, forgetSession, readyStep, rememberReady, rememberRoomPassword, rememberSeen, storeSession, wasSeen } from '../net/session';
 import { type Presentation, Presenter } from '../presenter/presenter';
 import { vibrate } from '../settings/haptics';
 
@@ -79,6 +79,7 @@ export class RoomStore {
   private joinName: string | null = null;
   private joinPassword: string | null = null;
   private matchId: number | null = null;
+  private pendingReadyStep: number | null = null;
 
   constructor(
     code: string,
@@ -180,10 +181,14 @@ export class RoomStore {
           rememberRoomPassword(this.state.code, this.joinPassword);
           this.joinPassword = null;
         }
+        clearInvitePassword(this.state.code);
         const game = message.room.stage === 'lobby' ? null : message.game;
         const incomingMatch = game?.matchId ?? null;
         const sameMatch = game !== null && this.matchId !== null && incomingMatch === this.matchId;
-        if (!sameMatch) this.presenter.reset();
+        if (!sameMatch) {
+          this.presenter.reset();
+          this.pendingReadyStep = null;
+        }
         let nextNotes = this.state.notes;
         let nextTags = this.state.tags;
         if (!game) {
@@ -223,9 +228,17 @@ export class RoomStore {
           nightChoice: keepNightChoice ? this.state.nightChoice : null,
         });
         if (game) {
+          if (this.pendingReadyStep !== null && this.pendingReadyStep !== game.step) {
+            this.pendingReadyStep = null;
+          }
           this.feedPresenter(game, [], !sameMatch);
-          if ((game.stage === 'morning' || game.stage === 'evening') && readyStep(this.state.code) === game.step) {
-            void this.send({ t: 'ready', step: game.step }, { quiet: true });
+          if (this.isNarrator()) {
+            this.autoReadyNarrator(game);
+          } else if (
+            (game.stage === 'morning' || game.stage === 'evening') &&
+            (readyStep(this.state.code) === game.step || this.pendingReadyStep === game.step)
+          ) {
+            void this.ready(game.step);
           }
         }
         return;
@@ -234,6 +247,7 @@ export class RoomStore {
         if (message.room.stage === 'lobby' && this.state.room?.stage !== 'lobby') {
           // партия закончилась или прервана: всё, что относилось к ней, забываем
           this.matchId = null;
+          this.pendingReadyStep = null;
           this.presenter.reset();
           this.set({ room: message.room, game: null, events: [], scenes: [], chat: [], unreadChat: 0, nightChoice: null });
           this.clearNotes();
@@ -252,7 +266,10 @@ export class RoomStore {
         const base = startedNew ? [] : this.state.events;
         if (startedNew) {
           this.presenter.reset();
+          this.pendingReadyStep = null;
           this.clearNotes();
+        } else if (this.pendingReadyStep !== null && message.game.step !== this.pendingReadyStep) {
+          this.pendingReadyStep = null;
         }
         const known = new Set(base.map((e) => e.id));
         const fresh = message.events.filter((e) => !known.has(e.id));
@@ -305,7 +322,6 @@ export class RoomStore {
       narrator: this.isNarrator(),
       roleSeen: wasSeen(this.roleKey()),
     });
-    if (initial) this.autoReadyNarrator(game);
   }
 
   /** Ведущему отчёты не показываются: «готов» от него уходит сразу. */
@@ -391,8 +407,12 @@ export class RoomStore {
     return this.send({ t: 'decision', decision });
   }
   async ready(step: number): Promise<Reply> {
+    this.pendingReadyStep = step;
     const reply = await this.send({ t: 'ready', step }, { quiet: true });
-    if (reply.ok) rememberReady(this.state.code, step);
+    if (reply.ok) {
+      if (this.pendingReadyStep === step) this.pendingReadyStep = null;
+      rememberReady(this.state.code, step);
+    }
     return reply;
   }
   advance(): Promise<Reply> {

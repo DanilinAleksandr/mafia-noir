@@ -653,7 +653,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
 
       {/* нижняя панель: название, описание, команда и кнопка всегда помещаются над адресной строкой Safari */}
       <div
-        className="pointer-events-none fixed inset-x-0 bottom-0 mx-auto flex max-w-md flex-col justify-between overflow-y-auto px-5"
+        className={`${promptHidden ? 'pointer-events-auto overscroll-contain' : 'pointer-events-none'} fixed inset-x-0 bottom-0 mx-auto flex max-w-md flex-col justify-between overflow-y-auto px-5`}
         style={{
           top: titleTop,
           paddingBottom: 'max(env(safe-area-inset-bottom), 14px)',

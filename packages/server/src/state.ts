@@ -21,7 +21,7 @@ export const LIMITS_SERVER = {
    */
   syncMs: 25 * SECOND,
   /** Неверных паролей с одного адреса за окно — до блокировки. */
-  attemptsPerIp: 5,
+  attemptsPerIp: 15,
   /** Неверных паролей на всю комнату за окно — до блокировки новых входов. */
   attemptsPerRoom: 30,
   attemptsWindowMs: 10 * MINUTE,
@@ -101,6 +101,8 @@ export interface RoomState {
   discussion: boolean;
   /** Когда текущая стадия закончится по таймеру; null — таймера нет. */
   stageDeadline: number | null;
+  /** С какого момента партия на паузе из-за 0 игроков онлайн; null — не на паузе. */
+  pausedAt?: number | null;
   chat: ChatMessage[];
   chatSeq: number;
   /** Счётчики неверных паролей: `ip:<адрес>` и `room`. */

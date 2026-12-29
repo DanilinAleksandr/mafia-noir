@@ -33,6 +33,7 @@ export interface ConnectionHandlers {
 export type SocketFactory = (url: string) => WebSocket;
 
 const PING_MS = 25_000;
+const PONG_TIMEOUT_MS = 5_000;
 const BACKOFF_MS = [500, 1000, 2000, 4000, 7000, 10_000];
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -43,6 +44,7 @@ export class RoomConnection {
   private ws: WebSocket | null = null;
   private attempt = 0;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private pongTimer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private pending = new Map<number, { resolve: (reply: Reply) => void; timer: ReturnType<typeof setTimeout> }>();
   private lastError: { code: ErrorCode; message: string } | null = null;
@@ -87,7 +89,10 @@ export class RoomConnection {
       this.stopped = false;
       this.attachListeners();
     }
-    if (this.ws && this.ws.readyState <= 1) return;
+    if (this.ws && this.ws.readyState <= 1) {
+      if (this.ws.readyState === 1) this.sendPing();
+      return;
+    }
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.open();
@@ -118,6 +123,7 @@ export class RoomConnection {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         resolve({ ok: false, code: 'NETWORK', message: 'Сервер не ответил' });
+        this.sendPing();
       }, REQUEST_TIMEOUT_MS);
       this.pending.set(id, { resolve, timer });
       try {
@@ -133,8 +139,29 @@ export class RoomConnection {
   private onVisible = (): void => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     if (this.stopped || this.status === 'closed') return;
+    if (this.ws && this.ws.readyState === 1) {
+      this.sendPing();
+      return;
+    }
     if (!this.ws || this.ws.readyState > 1) this.reconnectNow();
   };
+
+  private sendPing(): void {
+    const ws = this.ws;
+    if (!ws || ws.readyState !== 1 || this.awaitingPong) return;
+    this.awaitingPong = true;
+    this.clearPongTimer();
+    this.pongTimer = setTimeout(() => {
+      this.pongTimer = null;
+      if (this.ws === ws && this.awaitingPong) ws.close();
+    }, PONG_TIMEOUT_MS);
+    try {
+      ws.send('ping');
+    } catch {
+      this.clearPongTimer();
+      ws.close();
+    }
+  }
 
   private setStatus(status: ConnectionStatus, close: CloseInfo | null = null): void {
     this.status = status;
@@ -171,20 +198,17 @@ export class RoomConnection {
         if (this.ws !== ws || ws.readyState !== 1) return;
         if (this.awaitingPong) {
           // сервер не ответил на предыдущий ping — «полуоткрытый» сокет (смена Wi-Fi/LTE)
+          this.clearPongTimer();
           ws.close();
           return;
         }
-        this.awaitingPong = true;
-        try {
-          ws.send('ping');
-        } catch {
-          ws.close();
-        }
+        this.sendPing();
       }, PING_MS);
     };
     ws.onmessage = (event: MessageEvent) => {
       if (this.ws !== ws || typeof event.data !== 'string') return;
       this.awaitingPong = false;
+      this.clearPongTimer();
       if (event.data === 'pong') return;
       let message: ServerMessage;
       try {
@@ -200,6 +224,10 @@ export class RoomConnection {
       this.clearTimers();
       this.failPending('NETWORK', 'Соединение потеряно');
       if (this.stopped) return;
+      if (event.reason === 'HELLO_TIMEOUT') {
+        this.scheduleRetry();
+        return;
+      }
       const final =
         this.lastError?.code !== 'ROOM_BUSY' &&
         (event.code === CLOSE_CODES.REJECTED ||
@@ -209,7 +237,13 @@ export class RoomConnection {
       if (final) {
         const code: ErrorCode =
           this.lastError?.code ??
-          (event.code === CLOSE_CODES.REPLACED ? 'REPLACED' : event.code === CLOSE_CODES.ROOM_CLOSED ? 'ROOM_CLOSED' : 'KICKED');
+          (event.code === CLOSE_CODES.REPLACED
+            ? 'REPLACED'
+            : event.code === CLOSE_CODES.ROOM_CLOSED
+              ? 'ROOM_CLOSED'
+              : event.code === CLOSE_CODES.REMOVED
+                ? 'KICKED'
+                : 'BAD_MESSAGE');
         this.setStatus('closed', { code, message: this.lastError?.message ?? ERROR_MESSAGES[code], wsCode: event.code });
         return;
       }
@@ -271,9 +305,15 @@ export class RoomConnection {
     }, delay);
   }
 
+  private clearPongTimer(): void {
+    if (this.pongTimer) clearTimeout(this.pongTimer);
+    this.pongTimer = null;
+  }
+
   private clearTimers(): void {
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.pingTimer = null;
+    this.clearPongTimer();
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
   }

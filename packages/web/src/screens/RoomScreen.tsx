@@ -10,7 +10,12 @@ import { t } from '../i18n';
 import { ApiError, roomInfo } from '../net/api';
 import { clearInvitePasswordHash, peekInvitePasswordFromHash } from '../net/config';
 import { takePendingJoin } from '../net/pending';
-import { forgetSession, sessionFor } from '../net/session';
+import {
+  forgetSession,
+  invitePasswordFor,
+  rememberInvitePassword,
+  sessionFor,
+} from '../net/session';
 import { navigate } from '../router';
 import { RoomStoreProvider, useRoomState, useStore } from '../store/context';
 import { RoomStore } from '../store/roomStore';
@@ -45,9 +50,18 @@ export function RoomScreen({ code }: { code: string }) {
   const [lastName, setLastName] = useState('');
   const [lastPassword, setLastPassword] = useState<string | null>(null);
   const [passwordEdited, setPasswordEdited] = useState(false);
-  const [invitePassword] = useState<string | null>(() => peekInvitePasswordFromHash());
+  const [invitePassword] = useState<string | null>(() => {
+    const fromHash = peekInvitePasswordFromHash();
+    if (fromHash) {
+      rememberInvitePassword(code, fromHash);
+      return fromHash;
+    }
+    return invitePasswordFor(code);
+  });
 
   useEffect(() => {
+    const fromHash = peekInvitePasswordFromHash();
+    if (fromHash) rememberInvitePassword(code, fromHash);
     clearInvitePasswordHash();
     const session = sessionFor(code);
     if (session) {
@@ -116,20 +130,56 @@ function RoomBody({ onJoinError }: { onJoinError: (message: string, code: string
     }
   }, [status, close, onJoinError, state.code]);
 
-  // сокет не открывается — возможно, комнаты уже нет
+  // сокет не открывается — периодически проверяем, не закрылась ли комната
   useEffect(() => {
     if (status !== 'reconnecting' && !(status === 'connecting' && !room)) return;
     let cancelled = false;
-    const timer = setTimeout(async () => {
+    let checking = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleNext = (delayMs: number) => {
+      if (cancelled || status !== 'reconnecting') return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void check();
+      }, delayMs);
+    };
+
+    const check = async () => {
+      if (cancelled || checking) return;
+      checking = true;
       try {
         await roomInfo(state.code);
       } catch (e) {
-        if (!cancelled && e instanceof ApiError && e.code === 'ROOM_NOT_FOUND') store.markGone();
+        if (!cancelled && e instanceof ApiError && e.code === 'ROOM_NOT_FOUND') {
+          store.markGone();
+          return;
+        }
+      } finally {
+        checking = false;
       }
-    }, 4000);
+      scheduleNext(8_000);
+    };
+
+    const onTrigger = () => {
+      if (cancelled || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+      if (timer) clearTimeout(timer);
+      timer = null;
+      void check();
+    };
+
+    timer = setTimeout(() => {
+      timer = null;
+      void check();
+    }, 4_000);
+    window.addEventListener('online', onTrigger);
+    document.addEventListener('visibilitychange', onTrigger);
     return () => {
       cancelled = true;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('online', onTrigger);
+      document.removeEventListener('visibilitychange', onTrigger);
     };
   }, [status, room, state.code, store]);
 

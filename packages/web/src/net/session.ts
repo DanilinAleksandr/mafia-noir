@@ -83,6 +83,7 @@ export function lastSession(): Session | null {
 function clearRoomScopedKeys(code: string): void {
   safeSet(sessionStorage, roomPasswordKey(code), null);
   safeSet(localStorage, roomPasswordKey(code), null);
+  safeSet(sessionStorage, invitePasswordKey(code), null);
   safeSet(localStorage, `mafia.tags.${code}`, null);
   safeSet(localStorage, `mafia.notes.${code}`, null);
   safeSet(sessionStorage, `mafia.ready.${code}`, null);
@@ -116,11 +117,32 @@ function roomPasswordKey(code: string): string {
   return `mafia.pwd.${code}`;
 }
 
+function invitePasswordKey(code: string): string {
+  return `mafia.invitePwd.${code}`;
+}
+
+/** Временно сохранить пароль из QR-ссылки (`#p=`) до нажатия «Войти», чтобы пережить F5. */
+export function rememberInvitePassword(code: string, password: string): void {
+  if (!password) return;
+  safeSet(sessionStorage, invitePasswordKey(code), password);
+}
+
+/** Прочитать временно сохранённый пароль из QR-ссылки (или null). */
+export function invitePasswordFor(code: string): string | null {
+  return safeGet(sessionStorage, invitePasswordKey(code));
+}
+
+/** Удалить временный пароль из QR-ссылки после входа. */
+export function clearInvitePassword(code: string): void {
+  safeSet(sessionStorage, invitePasswordKey(code), null);
+}
+
 /** Сохранить проверенный пароль комнаты на устройстве (для QR-кода любому участнику). */
 export function rememberRoomPassword(code: string, password: string): void {
   if (!password) return;
   safeSet(sessionStorage, roomPasswordKey(code), password);
   safeSet(localStorage, roomPasswordKey(code), password);
+  clearInvitePassword(code);
 }
 
 /** Пароль комнаты, сохранённый на этом устройстве (или null). */

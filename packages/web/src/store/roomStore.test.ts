@@ -15,7 +15,7 @@ class FakeSocket {
   sent: string[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
-  onclose: ((event: { code: number }) => void) | null = null;
+  onclose: ((event: { code: number; reason?: string }) => void) | null = null;
   onerror: (() => void) | null = null;
   constructor(readonly url: string) {
     FakeSocket.all.push(this);
@@ -33,9 +33,9 @@ class FakeSocket {
   receive(message: ServerMessage) {
     this.onmessage?.({ data: JSON.stringify(message) });
   }
-  drop(code: number) {
+  drop(code: number, reason = '') {
     this.readyState = 3;
-    this.onclose?.({ code });
+    this.onclose?.({ code, reason });
   }
   json(): Record<string, unknown>[] {
     return this.sent.filter((s) => s !== 'ping').map((s) => JSON.parse(s));
@@ -254,6 +254,135 @@ describe('RoomStore', () => {
     expect(store.getState().status).toBe('reconnecting');
     vi.advanceTimersByTime(2000);
     expect(FakeSocket.all).toHaveLength(3);
+    store.disconnect();
+  });
+
+  it('4000 без lastError не даёт KICKED и сохраняет сессию; HELLO_TIMEOUT переподключается', () => {
+    const store1 = setup();
+    store1.connect({ token: 'tok' });
+    const ws1 = FakeSocket.all[0]!;
+    ws1.open();
+    ws1.receive({ t: 'welcome', v: PROTOCOL_VERSION, memberId: 'm2', token: 'tok-keep', room: room(2), game: null, history: [], scenes: [], chat: [] });
+    ws1.drop(4000, 'BAD_MESSAGE');
+    expect(store1.getState().status).toBe('closed');
+    expect(store1.getState().close?.code).toBe('BAD_MESSAGE');
+    expect(store1.getState().close?.code).not.toBe('KICKED');
+    expect(savedSession('K7MPQ')?.token).toBe('tok-keep');
+    store1.disconnect();
+
+    const store2 = setup();
+    store2.connect({ token: 'tok-keep' });
+    const ws2 = FakeSocket.all[0]!;
+    ws2.open();
+    ws2.drop(4000, 'HELLO_TIMEOUT');
+    expect(store2.getState().status).toBe('reconnecting');
+    expect(savedSession('K7MPQ')?.token).toBe('tok-keep');
+    vi.advanceTimersByTime(600);
+    expect(FakeSocket.all).toHaveLength(2);
+    store2.disconnect();
+  });
+
+  it('visibilitychange шлёт ping и закрывает полуоткрытый сокет по pong-таймауту (5 с)', () => {
+    const store = setup();
+    store.connect({ token: 'tok' });
+    const ws = FakeSocket.all[0]!;
+    ws.open();
+    ws.receive({ t: 'welcome', v: PROTOCOL_VERSION, memberId: 'm1', token: null, room: room(2), game: null, history: [], scenes: [], chat: [] });
+    const closeSpy = vi.spyOn(ws, 'close');
+
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(ws.sent).toContain('ping');
+
+    vi.advanceTimersByTime(5_000);
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+    store.disconnect();
+  });
+
+  it('реконнект ведущего в той же партии во время morning/evening автоматически шлёт ready', () => {
+    sessionStorage.removeItem('mafia.ready.K7MPQ');
+    const store = setup();
+    store.connect({ token: 'tok' });
+    const ws1 = FakeSocket.all[0]!;
+    ws1.open();
+    const game = newGame([...ROLES]);
+    const morning = nightKill(game, 'm5');
+
+    // Первый вход ведущего в ночь
+    ws1.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'host',
+      token: null,
+      room: room(5, 'host', { stage: 'game' }),
+      game: snapshot(game, null, 'night', { matchId: 1, step: 1 }, true),
+      history: eventsFor(game, null, true),
+      scenes: [],
+      chat: [],
+    });
+
+    // Обрыв и реконнект уже утром (sameMatch === true)
+    ws1.drop(1006);
+    vi.advanceTimersByTime(600);
+    const ws2 = FakeSocket.all[1]!;
+    ws2.open();
+    ws2.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'host',
+      token: null,
+      room: room(5, 'host', { stage: 'game' }),
+      game: snapshot(morning, null, 'morning', { matchId: 1, step: 2 }, true),
+      history: eventsFor(morning, null, true),
+      scenes: [],
+      chat: [],
+    });
+    expect(ws2.json().some((m) => m.t === 'ready' && m.step === 2)).toBe(true);
+    store.disconnect();
+  });
+
+  it('реконнект игрока с неушедшим ready(step) повторно шлёт ready на том же шаге morning/evening', async () => {
+    sessionStorage.removeItem('mafia.ready.K7MPQ');
+    const store = setup();
+    store.connect({ token: 'tok' });
+    const ws1 = FakeSocket.all[0]!;
+    ws1.open();
+    const game = newGame([...ROLES]);
+    const morning = nightKill(game, 'm5');
+
+    ws1.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'm4',
+      token: null,
+      room: room(5, 'm1', { stage: 'game' }),
+      game: snapshot(morning, 'm4', 'morning', { matchId: 1, step: 2 }),
+      history: eventsFor(morning, 'm4'),
+      scenes: [],
+      chat: [],
+    });
+
+    // Игрок закрыл отчёт, но сеть оборвалась до ack
+    const readyPromise = store.ready(2);
+    ws1.drop(1006);
+    await expect(readyPromise).resolves.toMatchObject({ ok: false, code: 'NETWORK' });
+
+    // Реконнект на том же шаге morning (step: 2) должен повторно отправить ready
+    vi.advanceTimersByTime(600);
+    const ws2 = FakeSocket.all[1]!;
+    ws2.open();
+    ws2.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'm4',
+      token: null,
+      room: room(5, 'm1', { stage: 'game' }),
+      game: snapshot(morning, 'm4', 'morning', { matchId: 1, step: 2 }),
+      history: eventsFor(morning, 'm4'),
+      scenes: [],
+      chat: [],
+    });
+    expect(ws2.json().some((m) => m.t === 'ready' && m.step === 2)).toBe(true);
     store.disconnect();
   });
 });

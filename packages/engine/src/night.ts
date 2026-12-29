@@ -517,7 +517,7 @@ export function resolveNight(state: GameState): StepResult {
     const duePoisons = poisonedQueue.filter((entry) => entry.round < s.round);
     s.poisoned = poisonedQueue.filter((entry) => entry.round >= s.round);
     for (const entry of duePoisons) {
-      if (findPlayer(s, entry.target)?.alive) {
+      if (!entry.neutralized && findPlayer(s, entry.target)?.alive) {
         attacks.push({
           attacker: entry.by,
           target: entry.target,
@@ -676,16 +676,26 @@ export function resolveNight(state: GameState): StepResult {
         stealth: willDie.has(target) ? null : stealthAll({ targets: true }),
       });
     } else if (act.def.id === 'poison') {
-      // если Доктор/Ведьма лечили фактическую цель в ночь отравления — яд нейтрализован сразу
-      if (!willDie.has(target) && !healed.has(target)) {
+      // если Доктор/Ведьма лечили фактическую цель в ночь отравления — яд нейтрализован,
+      // но запись сохраняем с `neutralized: true`, чтобы не раскрыть лечение мафии на следующую ночь
+      if (!willDie.has(target)) {
+        const neutralized = healed.has(target);
         const list = (s.poisoned ??= []);
-        if (!list.some((p) => p.target === target)) {
+        const existing = list.find((p) => p.target === target);
+        if (!existing) {
           list.push({
             target,
             ...(shownTarget !== target ? { shownTarget } : {}),
             by: act.actor.id,
             round: s.round,
+            ...(neutralized ? { neutralized: true } : {}),
           });
+        } else if (existing.neutralized && !neutralized) {
+          existing.by = act.actor.id;
+          existing.round = s.round;
+          if (shownTarget !== target) existing.shownTarget = shownTarget;
+          else delete existing.shownTarget;
+          delete existing.neutralized;
         }
       }
       emit(ctx, 'poisoned', {

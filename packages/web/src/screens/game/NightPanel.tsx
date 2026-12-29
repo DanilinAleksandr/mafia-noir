@@ -569,7 +569,7 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
                 ) : null}
               </div>
             ) : null}
-            {hasIgnite && truceNight ? (
+            {option.id !== 'ignite' && hasIgnite && truceNight ? (
               <p className="rounded-xl border border-gold-400/35 bg-gold-400/10 px-3 py-2 text-xs text-gold-100">
                 Сегодня «Ночь перемирия»: поджог не сработает и бензин сохранится.
               </p>
@@ -623,7 +623,7 @@ function AbilityCard({
   const abilityText = t.abilities[option.id];
   const truceBlocked =
     Boolean(night.cityEvents?.includes('truceNight')) &&
-    ['kill', 'snipe', 'potionKill', 'potionHeal', 'ignite'].includes(option.id);
+    ['kill', 'snipe', 'potionKill', 'potionHeal', 'ignite', 'heal', 'guard'].includes(option.id);
 
   const send = async (skip: boolean) => {
     setBusy(true);
@@ -693,7 +693,7 @@ function AbilityCard({
             className="mb-3 rounded-xl border border-gold-400/35 bg-gold-400/10 px-3 py-2 text-center text-xs leading-snug text-gold-100"
             data-testid="truce-ability-notice"
           >
-            Ночь перемирия: атаки и разовые зелья не тратятся — можно просто пропустить ход.
+            Ночь перемирия: атаки, защиты и разовые зелья не применяются и не тратятся — можно просто пропустить ход.
           </div>
         ) : null}
         {extra}

@@ -188,27 +188,30 @@ describe('Вход в комнату', () => {
     const client = await Client.open(code);
     client.send({ t: 'hello', v: PROTOCOL_VERSION, name: 'Взломщик', password: 'не тот' });
     await client.untilClosed();
-    expect(client.lastError()).toMatchObject({ code: 'WRONG_PASSWORD', message: 'Неверный пароль. Осталось попыток: 4' });
+    expect(client.lastError()).toMatchObject({ code: 'WRONG_PASSWORD', message: 'Неверный пароль. Осталось попыток: 14' });
     expect(client.closed?.code).toBe(4000);
     expect((await roomState(code))?.members).toHaveLength(1);
   });
 
-  it('после пяти неверных попыток адрес блокируется, даже с верным паролем; другой адрес входит', async () => {
+  it('после пятнадцати неверных попыток адрес блокируется, даже с верным паролем; другой адрес входит', async () => {
     const { code } = await createRoom();
     const results: (string | undefined)[] = [];
-    for (let i = 0; i < 5; i++) results.push(await tryJoin(code, `Гость ${i}`, 'мимо', '10.0.0.1'));
-    expect(results).toEqual(['WRONG_PASSWORD', 'WRONG_PASSWORD', 'WRONG_PASSWORD', 'WRONG_PASSWORD', 'TOO_MANY_ATTEMPTS']);
-    expect(await tryJoin(code, 'Гость 5', 'пароль', '10.0.0.1')).toBe('TOO_MANY_ATTEMPTS');
+    for (let i = 0; i < 15; i++) results.push(await tryJoin(code, `Гость ${i}`, 'мимо', '10.0.0.1'));
+    expect(results).toEqual([...Array<string>(14).fill('WRONG_PASSWORD'), 'TOO_MANY_ATTEMPTS']);
+    expect(await tryJoin(code, 'Гость 15', 'пароль', '10.0.0.1')).toBe('TOO_MANY_ATTEMPTS');
     // с другого адреса вход работает
-    expect(await tryJoin(code, 'Гость 6', 'пароль', '10.0.0.2')).toBeUndefined();
+    expect(await tryJoin(code, 'Гость 16', 'пароль', '10.0.0.2')).toBeUndefined();
     // через 10 минут блокировка снимается
     await skew(code, 10 * MINUTE + 1000);
-    expect(await tryJoin(code, 'Гость 7', 'пароль', '10.0.0.1')).toBeUndefined();
+    expect(await tryJoin(code, 'Гость 17', 'пароль', '10.0.0.1')).toBeUndefined();
   });
 
-  it('есть и общий лимит на комнату: перебор с разных адресов тоже блокируется', async () => {
+  it('есть и общий лимит на комнату: на 30-й попытке с нового адреса сразу TOO_MANY_ATTEMPTS', async () => {
     const { code } = await createRoom();
-    for (let i = 0; i < 30; i++) await tryJoin(code, `Гость ${i}`, 'мимо', `10.1.0.${i}`);
+    for (let i = 0; i < 29; i++) {
+      expect(await tryJoin(code, `Гость ${i}`, 'мимо', `10.1.0.${i}`)).toBe('WRONG_PASSWORD');
+    }
+    expect(await tryJoin(code, 'Последний', 'мимо', '10.1.1.1')).toBe('TOO_MANY_ATTEMPTS');
     expect(await tryJoin(code, 'Свежий', 'пароль', '10.2.0.1')).toBe('TOO_MANY_ATTEMPTS');
     await skew(code, 10 * MINUTE + 1000);
     expect(await tryJoin(code, 'Свежий', 'пароль', '10.2.0.1')).toBeUndefined();
@@ -216,7 +219,7 @@ describe('Вход в комнату', () => {
 
   it('блокировка не мешает переподключению по токену', async () => {
     const created = await createRoom();
-    for (let i = 0; i < 5; i++) await tryJoin(created.code, 'Взломщик', 'мимо');
+    for (let i = 0; i < 15; i++) await tryJoin(created.code, 'Взломщик', 'мимо');
     const host = await Client.resume(created.code, created.token);
     expect(host.memberId).toBe('m1');
     await host.close();
@@ -728,6 +731,130 @@ describe('Ручной состав и скрытный режим', () => {
     await extra.untilClosed();
     expect(extra.lastError()?.code).toBe('ROOM_BUSY');
     expect(extra.closed?.code).toBe(1013);
+    await table.closeAll();
+  });
+
+  it('HELLO_TIMEOUT закрывает висячий неавторизованный сокет кодом 1013', async () => {
+    const { code } = await createRoom();
+    const stale = await Client.open(code);
+    await skew(code, 16_000);
+    const trigger = await Client.open(code);
+    await stale.untilClosed();
+    expect(stale.closed?.code).toBe(1013);
+    expect(stale.closed?.reason).toBe('HELLO_TIMEOUT');
+    await trigger.close();
+  });
+
+  it('параллельный вход onHello + ошибки пароля + start не теряют welcome и не откатывают старт', async () => {
+    const table = await Table.create(3);
+    const validJoins = Array.from({ length: 4 }, async (_, i) => {
+      const c = await Client.open(table.code, { 'CF-Connecting-IP': `203.0.113.${i + 1}` });
+      c.send({ t: 'hello', v: PROTOCOL_VERSION, name: `Параллельный-${i + 1}`, password: 'пароль' });
+      await c.until(() => c.memberId !== '' || c.closed !== null);
+      return c;
+    });
+    const wrongJoins = Array.from({ length: 3 }, async (_, i) => {
+      const c = await Client.open(table.code, { 'CF-Connecting-IP': `203.0.114.${i + 1}` });
+      c.send({ t: 'hello', v: PROTOCOL_VERSION, name: `Мимо-${i + 1}`, password: 'не тот' });
+      await c.untilClosed();
+      return c;
+    });
+    const [validClients, wrongClients] = await Promise.all([Promise.all(validJoins), Promise.all(wrongJoins)]);
+    for (const c of validClients) {
+      expect(c.memberId).not.toBe('');
+      expect(c.closed).toBeNull();
+    }
+    for (const c of wrongClients) {
+      expect(c.lastError()?.code).toBe('WRONG_PASSWORD');
+    }
+    table.clients.push(...validClients);
+    const saved = await storedRoom(table.code);
+    expect(saved?.members).toHaveLength(table.clients.length);
+
+    // Одновременный start хоста и неверный hello опоздавшего: start не должен откатиться или потерять рассылку game
+    const lateWrong = await Client.open(table.code, { 'CF-Connecting-IP': '203.0.115.1' });
+    lateWrong.send({ t: 'hello', v: PROTOCOL_VERSION, name: 'Опоздавший', password: 'не тот' });
+    const startReply = table.host.request({ t: 'start' });
+    const [, startRes] = await Promise.all([lateWrong.untilClosed(), startReply]);
+    expect(startRes.ok).toBe(true);
+    await table.settle();
+    const after = await storedRoom(table.code);
+    expect(after?.stage).toBe('game');
+    for (const c of table.clients) {
+      expect(c.game).not.toBeNull();
+    }
+    await table.closeAll();
+  });
+
+  it('пауза таймеров и sync при 0 онлайн: возвращение первого игрока сдвигает дедлайн и не открывает ворота', async () => {
+    const table = await Table.create(3);
+    await table.host.ok({ t: 'settings', patch: { timers: { night: 20, discussion: 20, day: 20, decision: 20 } } });
+    await table.start();
+    const tokens = table.clients.map((c) => c.token as string);
+    const before = await table.state();
+    expect(before.stageDeadline).not.toBeNull();
+    const initialDeadline = before.stageDeadline as number;
+
+    // Все игроки уходят в офлайн
+    for (const c of table.clients) await c.close();
+    table.clients = [];
+    const paused = await roomState(table.code);
+    expect(paused?.pausedAt).toBeTypeOf('number');
+
+    // Время проходит дольше дедлайна: будильник НЕ должен завершить ночь
+    await advanceClock(table.code, 30_000);
+    const stillPaused = await roomState(table.code);
+    expect(stillPaused?.step).toBe(before.step);
+    expect(stillPaused?.pausedAt).toBeTypeOf('number');
+
+    // Возвращается первый игрок: пауза снимается, дедлайн сдвигается вперёд на ~30с
+    const first = await Client.resume(table.code, tokens[0]!);
+    table.clients.push(first);
+    const resumed = await roomState(table.code);
+    expect(resumed?.pausedAt).toBeNull();
+    expect((resumed?.stageDeadline as number) >= initialDeadline + 29_000).toBe(true);
+
+    // Через 2 секунды будильник не форсирует стадию
+    await advanceClock(table.code, 2_000);
+    expect((await roomState(table.code))?.step).toBe(before.step);
+
+    // Проверяем паузу в morning sync: даже если вернувшийся первый игрок уже был ready, ворота не открываются синхронно
+    const second = await Client.resume(table.code, tokens[1]!);
+    table.clients.push(second);
+    const stepNow = (await table.state()).step;
+    await runInDurableObject(stubOf(table.code), async (instance: Room, state) => {
+      const r = instance.room!;
+      r.sync = { kind: 'morning', ready: ['m1'], deadline: Date.now() + instance.skewMs + 10_000 };
+      r.stageDeadline = null;
+      await state.storage.put('room', r);
+    });
+    await first.close();
+    await second.close();
+    table.clients = [];
+    const syncPaused = await roomState(table.code);
+    expect(syncPaused?.pausedAt).toBeTypeOf('number');
+
+    await advanceClock(table.code, 20_000);
+    const firstAgain = await Client.resume(table.code, tokens[0]!);
+    table.clients.push(firstAgain);
+    const syncResumed = await roomState(table.code);
+    expect(syncResumed?.sync).not.toBeNull();
+    expect(syncResumed?.pausedAt).toBeNull();
+    expect(syncResumed?.step).toBe(stepNow);
+
+    await advanceClock(table.code, 2_000);
+    expect((await roomState(table.code))?.sync).not.toBeNull();
+    await table.closeAll();
+  });
+
+  it('RATE_LIMITED возвращает re, чтобы клиент не ждал 15с таймаута', async () => {
+    const table = await Table.create(0);
+    for (let i = 0; i < 40; i++) {
+      table.host.send({ t: 'settings', patch: {}, id: 100 + i });
+    }
+    table.host.send({ t: 'settings', patch: {}, id: 777 });
+    await table.host.until(() => table.host.lastError()?.re === 777);
+    expect(table.host.lastError()).toMatchObject({ code: 'RATE_LIMITED', re: 777 });
     await table.closeAll();
   });
 });
