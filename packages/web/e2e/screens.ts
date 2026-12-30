@@ -1,92 +1,105 @@
 /**
- * Скриншоты основных экранов в размере телефона (Pixel 7) → docs/screens/.
- * Партия идёт по сценарию: состав задан вручную, каждый узнаёт свою роль удержанием карточки,
- * дальше ходы выбираются по ролям — так в кадр попадают решение Охотника, проверка Комиссара,
- * сцена «Кино», приговор и финал.
+ * Актуальные скриншоты основных экранов в размере телефона (Pixel 7) → docs/screens/.
+ * Партия идёт по сценарию: состав задан вручную, у всех включён reduceMotion, чтобы видео-переходы
+ * не перекрывали кадры. В кадр попадают главная, лобби, QR-вход, настройки, роли, ночь (мирный,
+ * комиссар, жёлтый/зелёный выбор мафии), блокнот (метки и чат), утро, обсуждение, голосование,
+ * приговор и финал.
  *
  *   npm run screens        (из корня; серверы поднимутся сами)
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Page, expect, test } from '@playwright/test';
-import { ROOT, type Player, createRoom, joinByLink, newPlayer, startBots, takeRole } from './helpers';
+import { ROOT, type Player, createRoom, joinByLink, newPlayer, takeRole } from './helpers';
 
 const OUT = join(ROOT, 'docs', 'screens');
 mkdirSync(OUT, { recursive: true });
 
+test.use({ actionTimeout: 15_000 });
+
 async function shot(page: Page, name: string, options: { top?: boolean } = {}): Promise<void> {
   if (options.top) await page.evaluate(() => window.scrollTo(0, 0));
-  await page.waitForTimeout(700); // анимации появления
+  await page.waitForTimeout(350);
   await page.screenshot({ path: join(OUT, `${name}.png`), scale: 'css' });
+  console.log('shot:', name);
 }
 
-async function pick(page: Page, scopeText: RegExp | null, target: string, button: RegExp): Promise<void> {
-  const scope = scopeText ? page.locator('section.panel').filter({ hasText: scopeText }) : page.locator('section.panel').filter({ has: page.getByRole('listbox') }).first();
-  await scope.getByRole('option', { name: target, exact: true }).click();
-  await scope.getByRole('button', { name: button }).click();
-  // после ночного хода у всех открывается «Блокнот» — закрываем
-  const dialog = page.getByRole('dialog');
-  if (await dialog.waitFor({ timeout: 1500 }).then(() => true).catch(() => false)) {
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'detached', timeout: 3000 }).catch(() => undefined);
-  }
+async function prepPrefs(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'mafia.prefs',
+      JSON.stringify({
+        reduceMotion: true,
+        sound: false,
+        pickupAnim: false,
+        putdownAnim: false,
+        quickPeek: true,
+      }),
+    );
+  });
+}
+
+async function pickNightAbility(page: Page, target: string, button: RegExp): Promise<void> {
+  const panel = page.getByTestId('night-move');
+  await panel.getByRole('option', { name: target, exact: true }).click();
+  await panel.getByRole('button', { name: button }).click();
+  await expect(page.getByTestId('move-done')).toBeVisible();
 }
 
 async function ready(page: Page): Promise<void> {
-  const scene = page.locator('[data-scene="morning"]');
-  if (await scene.isVisible().catch(() => false)) await scene.click({ position: { x: 20, y: 60 } }).catch(() => undefined);
-  await page.getByTestId('report-ready').click();
+  const btn = page.getByTestId('report-ready');
+  await expect(btn).toBeVisible();
+  await btn.click();
 }
 
-test('скриншоты экранов', async ({ browser }) => {
+test('актуальные скриншоты экранов', async ({ browser }) => {
   test.setTimeout(300_000);
   const names = ['Аня', 'Борис', 'Вера', 'Гоша', 'Даша', 'Егор'];
   const players: Player[] = [];
-  for (const name of names) players.push(await newPlayer(browser, name));
+  for (const name of names) {
+    const p = await newPlayer(browser, name);
+    await prepPrefs(p.page);
+    players.push(p);
+  }
   const host = players[0]!;
 
-  // главная, создание, вход по ссылке
+  // главная, создание, лобби и QR
   await host.page.goto('/');
   await shot(host.page, '01-home');
-  await host.page.getByRole('button', { name: 'Создать комнату' }).click();
-  await host.page.getByLabel('Ваше имя').fill('Аня');
-  await host.page.getByLabel('Пароль комнаты').fill('тайна');
-  await shot(host.page, '02-create');
+  console.log('step: createRoom');
   const code = await createRoom(host.page, 'Аня', 'тайна');
-  await players[1]!.page.goto(`/r/${code}`);
-  await players[1]!.page.getByLabel('Ваше имя').fill('Борис');
-  await shot(players[1]!.page, '03-join-link');
+  console.log('step: joinByLink', code);
   for (const p of players.slice(1)) await joinByLink(p.page, code, p.name, 'тайна');
 
-  // настройки: «Кино» и ручной состав с Охотником
+  // настройки: открытый режим + ручной состав из 6 ролей
+  console.log('step: settings');
   await host.page.getByRole('button', { name: 'Настройки игры' }).click();
-  await host.page.getByRole('radio', { name: /Кино/ }).click();
-  await host.page.getByRole('button', { name: 'Городская' }).click();
+  await host.page.getByRole('radio', { name: /^Открытый состав/ }).click();
   await shot(host.page, '05-settings');
   await host.page.getByRole('switch', { name: 'Задать состав вручную' }).click();
   const manual = async (role: string, n: number) => {
     for (let i = 0; i < n; i++) await host.page.getByRole('button', { name: `Ручной состав: ${role}: больше` }).click();
   };
-  // по умолчанию: Комиссар, Доктор, 1 Мафия, Мирные — добавим Дона и Охотника вместо двух Мирных
+  // по умолчанию для 6 игроков: Комиссар, Доктор, Мафия, 3 Мирных → -2 Мирных, +Дон, +Охотник
   await host.page.getByRole('button', { name: 'Ручной состав: Мирный житель: меньше' }).click();
   await host.page.getByRole('button', { name: 'Ручной состав: Мирный житель: меньше' }).click();
   await manual('Дон', 1);
   await manual('Охотник', 1);
   await host.page.getByRole('button', { name: 'Готово' }).click();
   await expect(host.page.getByTestId('start-issues')).toHaveCount(0);
-  await shot(host.page, '04-lobby-host', { top: true });
-  await shot(players[2]!.page, '04b-lobby-guest', { top: true });
-  await host.page.getByRole('button', { name: 'Справочник ролей' }).click().catch(async () => {
-    await host.page.getByRole('button', { name: 'Справочник ролей' }).first().click();
-  });
-  await shot(host.page, '06-roles');
-  await host.page.keyboard.press('Escape');
 
+  await shot(host.page, '04-lobby-host', { top: true });
+  await host.page.getByTestId('open-qr').click();
+  await expect(host.page.getByTestId('qr-code')).toBeVisible();
+  await shot(host.page, '04c-lobby-qr');
+  await host.page.keyboard.press('Escape');
+  await expect(host.page.getByTestId('qr-code')).toBeHidden();
+
+  // старт партии и раздача ролей
+  console.log('step: start');
   await host.page.getByRole('button', { name: 'Начать игру' }).click();
   for (const p of players) await expect(p.page.getByTestId('role-reveal')).toBeVisible();
-  await shot(host.page, '07-role-hidden');
 
-  // роли по удержанию карточки
   const roleOf = new Map<string, Player>();
   for (const p of players) roleOf.set(await takeRole(p.page), p);
   const by = (role: string) => {
@@ -101,108 +114,117 @@ test('скриншоты экранов', async ({ browser }) => {
   const hunter = by('Охотник');
   const civ = by('Мирный житель');
 
-  // кадр с открытой картой мафии (сообщник виден внизу)
   await shot(mafia.page, '08-role-mafia');
   for (const p of players) await p.page.getByTestId('role-ok').click();
   for (const p of players) await expect(p.page.locator('[data-scene="deck"]')).toHaveCount(0);
 
   // ── ночь 1 ──
+  console.log('step: night1');
+  await expect(civ.page.getByTestId('night-passive')).toBeVisible();
   await shot(civ.page, '09-night-civilian');
-  await pick(comm.page, null, don.name, /Сделать ход/);
-  await pick(doctor.page, null, comm.name, /Сделать ход/);
-  await pick(civ.page, null, mafia.name, /Сделать ход/);
-  await pick(hunter.page, null, don.name, /Сделать ход/);
-  await mafia.page.getByRole('button', { name: 'Блокнот' }).click();
-  await mafia.page.getByLabel('Написать…').fill(`Берём ${hunter.name}?`);
-  await mafia.page.getByRole('button', { name: 'Отправить' }).click();
-  await don.page.getByRole('button', { name: 'Блокнот' }).click();
-  await don.page.getByLabel('Написать…').fill('Согласен. Тихо.');
-  await don.page.getByRole('button', { name: 'Отправить' }).click();
-  await shot(don.page, '11-notebook-mafia');
-  // у мирного та же кнопка и тот же вид — только это личные заметки
-  await civ.page.getByRole('button', { name: 'Блокнот' }).click();
-  await civ.page.getByLabel('Написать…').fill(`${mafia.name} слишком спокоен`);
-  await civ.page.getByRole('button', { name: 'Отправить' }).click();
-  await shot(civ.page, '11b-notebook-civilian');
-  await civ.page.keyboard.press('Escape');
-  await don.page.keyboard.press('Escape');
-  await mafia.page.keyboard.press('Escape');
-  await pick(mafia.page, null, hunter.name, /Сделать ход/);
-  await shot(don.page, '10-night-mafia');
-  await shot(comm.page, '12-night-done');
-  await pick(don.page, null, hunter.name, /Сделать ход/);
 
-  // Охотник убит — решение только у него, остальные ждут
-  await expect(hunter.page.getByTestId('decision')).toBeVisible();
+  await comm.page.getByTestId('night-move').getByRole('option', { name: don.name, exact: true }).click();
+  await shot(comm.page, '09b-night-commissioner');
+  await comm.page.getByTestId('night-move').getByRole('button', { name: 'Проверить' }).click();
+  await expect(comm.page.getByTestId('move-done')).toBeVisible();
+
+  await pickNightAbility(doctor.page, comm.name, /Лечить/);
+  await civ.page.getByRole('button', { name: 'Завершить ночь' }).click();
+  await hunter.page.getByRole('button', { name: 'Завершить ночь' }).click();
+
+  // блокнот: мирный с меткой и редактором
+  await civ.page.getByRole('button', { name: 'Блокнот' }).click();
+  await expect(civ.page.getByTestId('suspect-notes')).toBeVisible();
+  await civ.page.getByTestId('suspect-notes').getByRole('button', { name: mafia.name }).click();
+  await civ.page.getByTestId('tag-editor').getByRole('button', { name: 'Чёрный' }).click();
+  await civ.page.getByLabel('Написать…').fill(`${mafia.name} ведёт себя подозрительно`);
+  await civ.page.getByRole('button', { name: 'Отправить' }).click();
+  await shot(civ.page, '11-notebook-civilian');
+  await civ.page.keyboard.press('Escape');
+
+  // блокнот: чат мафии
+  await mafia.page.getByRole('button', { name: 'Блокнот' }).click();
+  await mafia.page.getByLabel('Написать…').fill(`Уберём ${hunter.name}?`);
+  await mafia.page.getByRole('button', { name: 'Отправить' }).click();
+  await mafia.page.keyboard.press('Escape');
+
+  await don.page.getByRole('button', { name: 'Блокнот' }).click();
+  await don.page.getByLabel('Написать…').fill('Согласен, работаем тихо.');
+  await don.page.getByRole('button', { name: 'Отправить' }).click();
+  await shot(don.page, '11b-notebook-mafia');
+  await don.page.keyboard.press('Escape');
+
+  // согласование жертвы мафии: жёлтый → зелёный → принять
+  await mafia.page.getByTestId('night-mafia-vote').getByRole('option', { name: hunter.name, exact: true }).click();
+  await expect(don.page.getByTestId('mafia-consensus-status')).toBeVisible();
+  await shot(don.page, '10-night-mafia-yellow');
+  await don.page.getByTestId('night-mafia-vote').getByRole('option', { name: hunter.name, exact: true }).click();
+  await expect(don.page.getByTestId('mafia-accept')).toBeEnabled();
+  await shot(don.page, '10b-night-mafia-green');
+  await mafia.page.getByTestId('mafia-accept').click();
+  await don.page.getByTestId('mafia-accept').click();
+
+  // решение охотника
+  await expect(hunter.page.getByTestId('decision').first()).toBeVisible();
   await shot(hunter.page, '13-decision-hunter');
-  await shot(civ.page, '14-decision-waiting');
   await hunter.page.getByRole('button', { name: 'Не стрелять' }).click();
 
-  // утро: итоги ночи, личная карточка Комиссара (проверка + сцена «Кино»)
+  // утро: итоги ночи у комиссара
+  console.log('step: morning');
   for (const p of players) await expect(p.page.getByTestId('night-report')).toBeVisible();
-  await comm.page.waitForTimeout(2600);
-  await shot(comm.page, '15a-morning-scene');
-  await comm.page.locator('[data-scene="morning"]').click({ position: { x: 20, y: 60 } });
-  await comm.page.getByTestId('private-card').click();
-  await shot(comm.page, '15-morning-private');
-  await shot(civ.page, '15b-morning');
+  await shot(comm.page, '15-morning-commissioner');
   for (const p of players) await ready(p.page);
 
-  // день: обсуждение и голосование
+  // день 1: обсуждение
+  console.log('step: day');
   await expect(host.page.locator('[data-stage="discussion"]')).toBeVisible();
   await shot(host.page, '16-discussion');
   await host.page.getByTestId('start-vote').click();
+
+  // день 1: голосование
+  console.log('step: vote');
   await expect(civ.page.locator('[data-stage="day"]')).toBeVisible();
-  for (const p of [comm, doctor, civ, mafia]) {
-    await pick(p.page, null, p === mafia ? civ.name : don.name, /Проголосовать/);
+  for (const p of [comm, doctor, civ]) {
+    await p.page.getByRole('option', { name: don.name, exact: true }).click();
+    await p.page.getByRole('button', { name: 'Проголосовать' }).click();
   }
+  await mafia.page.getByRole('option', { name: civ.name, exact: true }).click();
+  await mafia.page.getByRole('button', { name: 'Проголосовать' }).click();
+  await don.page.getByRole('option', { name: civ.name, exact: true }).click();
   await shot(don.page, '17-vote');
-  await pick(don.page, null, civ.name, /Проголосовать/);
+  await don.page.getByRole('button', { name: 'Проголосовать' }).click();
 
   // вечер: приговор
   for (const p of players) await expect(p.page.getByTestId('verdict')).toBeVisible();
   await shot(civ.page, '18-evening-verdict');
   for (const p of players) await ready(p.page);
 
-  // ночь 2: выбывший Охотник — зритель
-  await expect(hunter.page.getByTestId('spectator')).toBeVisible();
-  await shot(hunter.page, '19-spectator');
-  await pick(comm.page, null, mafia.name, /Сделать ход/);
-  await pick(doctor.page, null, civ.name, /Сделать ход/);
-  await pick(civ.page, null, mafia.name, /Сделать ход/);
-  await pick(mafia.page, null, comm.name, /Сделать ход/);
+  // ночь 2: мафия убивает комиссара, мирные заканчивают
+  await pickNightAbility(comm.page, mafia.name, /Проверить/);
+  await pickNightAbility(doctor.page, civ.name, /Лечить/);
+  await civ.page.getByRole('button', { name: 'Завершить ночь' }).click();
+  await mafia.page.getByTestId('night-mafia-vote').getByRole('option', { name: comm.name, exact: true }).click();
+  await mafia.page.getByTestId('night-mafia-vote').getByRole('button', { name: 'Убить выбранного' }).click();
+
   for (const p of players) await expect(p.page.getByTestId('night-report')).toBeVisible();
   for (const p of players) await ready(p.page);
 
-  // день 2: город казнит мафию — финал
+  // день 2: казним мафию → финал
+  console.log('step: final');
   await host.page.getByTestId('start-vote').click();
-  const voters = [comm, doctor, civ, mafia].filter((p) => p.page.url() && true);
-  for (const p of voters) {
-    const alive = await p.page.getByTestId('spectator').count();
-    if (alive) continue;
-    await pick(p.page, null, p === mafia ? civ.name : mafia.name, /Проголосовать/).catch(() => undefined);
+  for (const p of [doctor, civ]) {
+    await p.page.getByRole('option', { name: mafia.name, exact: true }).click();
+    await p.page.getByRole('button', { name: 'Проголосовать' }).click();
   }
-  // партия кончилась казнью: сначала приговор последнего дня, затем финал
+  await mafia.page.getByRole('option', { name: civ.name, exact: true }).click();
+  await mafia.page.getByRole('button', { name: 'Проголосовать' }).click();
+
   for (const p of players) await expect(p.page.getByTestId('verdict')).toBeVisible({ timeout: 30_000 });
   for (const p of players) await ready(p.page);
   for (const p of players) await expect(p.page.getByTestId('finale')).toBeVisible();
-  await shot(civ.page, '20-finale');
   for (const p of players) await p.page.getByTestId('finale-ok').click();
+  await expect(host.page.getByTestId('final')).toBeVisible();
   await shot(host.page, '21-final');
-  for (const p of players) await p.context.close();
 
-  // ведущий с ботами: «закулисье»
-  const narrator = await newPlayer(browser, 'Ведущий');
-  const narratorCode = await createRoom(narrator.page, 'Ведущий', '1234', true);
-  const bots = startBots(narratorCode, '1234', 7);
-  try {
-    await expect(narrator.page.getByTestId('member')).toHaveCount(8, { timeout: 60_000 });
-    await narrator.page.getByRole('button', { name: 'Начать игру' }).click();
-    await expect(narrator.page.getByTestId('narrator')).toBeVisible();
-    await narrator.page.waitForTimeout(4000);
-    await shot(narrator.page, '22-narrator');
-  } finally {
-    bots.stop();
-  }
-  await narrator.context.close();
+  for (const p of players) await p.context.close();
 });

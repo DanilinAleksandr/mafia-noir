@@ -10,6 +10,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 const channel = process.env.PW_CHANNEL ?? 'chrome';
 const root = fileURLToPath(new URL('../..', import.meta.url));
+const webPort = Number(process.env.PW_WEB_PORT ?? 5173);
+const baseURL = process.env.PW_BASE_URL ?? `http://127.0.0.1:${webPort}`;
 
 export default defineConfig({
   testDir: './e2e',
@@ -21,7 +23,7 @@ export default defineConfig({
   use: {
     ...devices['Pixel 7'],
     channel,
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL,
     locale: 'ru-RU',
     trace: 'retain-on-failure',
   },
@@ -40,10 +42,10 @@ export default defineConfig({
       env: { NO_PROXY: '127.0.0.1,localhost' },
     },
     {
-      command: 'npm run dev:web',
+      command: webPort === 5173 ? 'npm run dev:web' : `npm run dev --workspace @mafia/web -- --port ${webPort}`,
       cwd: root,
-      port: 5173,
-      reuseExistingServer: true,
+      port: webPort,
+      reuseExistingServer: webPort === 5173,
       timeout: 120_000,
     },
   ],
