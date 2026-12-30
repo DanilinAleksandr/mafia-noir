@@ -79,7 +79,9 @@ export class Gate extends DurableObject {
       if (now >= expiresAt) toDelete.push(key);
       else if (nextExpiry === null || expiresAt < nextExpiry) nextExpiry = expiresAt;
     }
-    if (toDelete.length > 0) await this.ctx.storage.delete(toDelete);
+    for (let i = 0; i < toDelete.length; i += 128) {
+      await this.ctx.storage.delete(toDelete.slice(i, i + 128));
+    }
     if (nextExpiry !== null) await this.ctx.storage.setAlarm(Math.max(Date.now() + 60_000, nextExpiry - this.skewMs));
   }
 }

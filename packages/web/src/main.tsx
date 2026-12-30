@@ -12,6 +12,7 @@ const PRELOAD_RELOAD_KEY = 'mafia.preloadReloadAt';
 const PRELOAD_RELOAD_COOLDOWN_MS = 15_000;
 
 window.addEventListener('vite:preloadError', (event) => {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   try {
     const last = Number(sessionStorage.getItem(PRELOAD_RELOAD_KEY) ?? '0');
     const now = Date.now();

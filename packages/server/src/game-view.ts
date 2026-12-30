@@ -118,18 +118,19 @@ export function personalScenes(
         ? event.targets.map(citySwapOf(event.round))
         : event.targets.map(redirectOf(event.round));
     if (!effectiveTargets.includes(playerId)) continue;
-    if (display === 'stealth' && STEALTH_HIDDEN.includes(ability.id)) continue;
+    const hideRoles = display !== 'cinema';
+    if (hideRoles && STEALTH_HIDDEN.includes(ability.id)) continue;
     const saved = game.log.some((e) => {
       if (e.type !== 'saved' || e.round !== event.round || e.phase !== 'night' || e.actors[0] !== actorId) return false;
       const actualTarget = e.data.publicTarget ?? e.targets[0];
       return actualTarget === playerId;
     });
-    if (display === 'stealth' && STEALTH_SAVE_ONLY_ABILITIES.includes(ability.id) && !saved) continue;
+    if (hideRoles && STEALTH_SAVE_ONLY_ABILITIES.includes(ability.id) && !saved) continue;
     scenes.push({
       id: event.id,
       round: event.round,
       ability: event.data.ability,
-      role: display === 'stealth' ? null : actor.role,
+      role: hideRoles ? null : actor.role,
       saved,
     });
   }

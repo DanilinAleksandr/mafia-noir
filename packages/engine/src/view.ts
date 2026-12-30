@@ -165,6 +165,7 @@ export function viewFor(state: GameState, viewerId: PlayerId | null, options?: V
       alive: p.alive,
       role: realKnown ? p.role : learnedRole,
       team: realKnown ? p.team : learnedRole ? teamOf(learnedRole, rules) : null,
+      ally: Boolean(viewer && viewer.team === 'black' && p.team === 'black'),
       deathCause:
         p.death && (p.death.cause === 'execution' || (rules.revealDeathCause && !p.death.causeHidden) || everything)
           ? p.death.cause

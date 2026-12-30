@@ -11,7 +11,7 @@ import { MyCardDock } from '../../components/MyCardDock';
 import { TableBackdrop, TableBackdropOwnedContext } from '../../components/TableStage';
 import { TableThemeContext, resolveTableTheme } from '../../components/tableThemes';
 import { IconBook, IconCog, IconCrown, IconMoon, IconScroll, IconSun } from '../../components/icons';
-import { Button, IconButton, Segmented, Sheet, Spinner, useConfirm } from '../../components/ui';
+import { Button, IconButton, LocalErrorBoundary, Segmented, Sheet, Spinner, useConfirm } from '../../components/ui';
 import { t } from '../../i18n';
 import { PresenterHost } from '../../presenter/PresenterHost';
 import { usePrefs } from '../../settings/prefs';
@@ -101,7 +101,7 @@ function PlayerGame() {
     setSheet(next);
   };
 
-  const teammates = view.players.filter((p) => p.team === 'black' && p.id !== you?.id && you?.team === 'black');
+  const teammates = view.players.filter((p) => (p.ally ?? p.team === 'black') && p.id !== you?.id && you?.team === 'black');
   const tableTheme = resolveTableTheme(game.tableTheme);
   const sceneOpen = state.presentation !== null;
   const isRoleReveal = state.presentation?.kind === 'roleReveal';
@@ -227,9 +227,11 @@ function PlayerGame() {
             {sideTab === 'journal' ? (
               <Journal events={state.events} name={name} me={you?.id ?? null} />
             ) : (
-              <Suspense fallback={null}>
-                <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} compact />
-              </Suspense>
+              <LocalErrorBoundary resetKey={sideTab}>
+                <Suspense fallback={null}>
+                  <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} compact />
+                </Suspense>
+              </LocalErrorBoundary>
             )}
           </div>
         </aside>
@@ -251,19 +253,23 @@ function PlayerGame() {
           />
         </div>
         {sheet === 'roles' ? (
-          <Suspense fallback={null}>
-            {refTab === 'roles' ? (
-              <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} />
-            ) : (
-              <GameGuide rules={view.rules} />
-            )}
-          </Suspense>
+          <LocalErrorBoundary resetKey={`${sheet}-${refTab}`} onClose={() => setSheet(null)}>
+            <Suspense fallback={null}>
+              {refTab === 'roles' ? (
+                <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} />
+              ) : (
+                <GameGuide rules={view.rules} />
+              )}
+            </Suspense>
+          </LocalErrorBoundary>
         ) : null}
       </Sheet>
       {sheet === 'prefs' ? (
-        <Suspense fallback={null}>
-          <PrefsSheet open onClose={() => setSheet(null)} />
-        </Suspense>
+        <LocalErrorBoundary resetKey={sheet} onClose={() => setSheet(null)}>
+          <Suspense fallback={null}>
+            <PrefsSheet open onClose={() => setSheet(null)} />
+          </Suspense>
+        </LocalErrorBoundary>
       ) : null}
       <Sheet open={sheet === 'host'} onClose={() => setSheet(null)} title={t.game.hostMenu}>
         <HostMenu

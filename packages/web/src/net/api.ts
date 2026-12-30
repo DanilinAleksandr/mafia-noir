@@ -15,12 +15,25 @@ export class ApiError extends Error {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 12_000;
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const controller = new AbortController();
+  const outer = init?.signal;
+  const onOuterAbort = () => controller.abort();
+  if (outer) {
+    if (outer.aborted) controller.abort();
+    else outer.addEventListener('abort', onOuterAbort, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let response: Response;
   try {
-    response = await fetch(apiUrl(path), init);
+    response = await fetch(apiUrl(path), { ...init, signal: controller.signal });
   } catch {
     throw new ApiError('NETWORK', t.errors.network);
+  } finally {
+    clearTimeout(timer);
+    if (outer) outer.removeEventListener('abort', onOuterAbort);
   }
   let body: unknown = null;
   try {

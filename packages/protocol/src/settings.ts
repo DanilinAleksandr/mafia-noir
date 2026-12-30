@@ -167,7 +167,7 @@ export function checkSettingsPatch(input: unknown): Checked<SettingsPatch> {
     for (const [key, value] of Object.entries(input.rules)) {
       if ((BOOLEAN_RULES as readonly string[]).includes(key)) {
         if (typeof value !== 'boolean') return fail(`Правило ${key} должно быть включено или выключено`);
-      } else if (key in ENUM_RULES) {
+      } else if (Object.hasOwn(ENUM_RULES, key)) {
         const allowed = ENUM_RULES[key as keyof typeof ENUM_RULES] as readonly string[];
         if (typeof value !== 'string' || !allowed.includes(value)) return fail(`Недопустимое значение правила ${key}`);
       } else if (key === 'cityEventsChance') {

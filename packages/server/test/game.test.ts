@@ -599,11 +599,12 @@ describe('Режимы показа событий', () => {
         { role: 'mafia', count: 1 },
       ]);
     }
-    // личные сцены — с ролью подействовавшего, как и в «Кино»
+    // в «Открытом составе» личные сцены не раскрывают роли и тайные проверки (только в «Кино»)
     const victim = await table.seat('civilian', 0);
     const mafia = await table.seat('mafia');
-    expect(victim.client.scenes).toMatchObject([{ round: 1, ability: 'heal', role: 'doctor', saved: true }]);
-    expect(mafia.client.scenes).toMatchObject([{ round: 1, ability: 'check', role: 'commissioner', saved: false }]);
+    expect(victim.client.scenes).toMatchObject([{ round: 1, ability: 'heal', role: null, saved: true }]);
+    expect(mafia.client.scenes).toEqual([]);
+    expect(JSON.stringify(victim.client.scenes)).not.toMatch(/doctor|commissioner/);
     // владельцы по-прежнему скрыты
     const civilian = await table.seat('civilian', 1);
     expect(civilian.client.game?.view.players.filter((p) => p.role !== null)).toHaveLength(1);

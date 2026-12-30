@@ -61,7 +61,7 @@ export function NightPanel() {
 
   const nightEvents = view.night?.cityEvents ?? [];
   const isVolunteer = Boolean(view.night?.isVolunteer);
-  const aliveBlackCount = view.players.filter((p) => p.alive && p.team === 'black').length;
+  const aliveBlackCount = view.players.filter((p) => p.alive && (p.ally ?? p.team === 'black')).length;
   const scoutOption = options?.abilities.find((a) => a.id === 'scout') ?? null;
   const isSoloConsigliere = Boolean(
     you &&
@@ -153,7 +153,7 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
   const you = view.you!;
   const night = view.night!;
   const name = useNames();
-  const aliveBlack = view.players.filter((p) => p.alive && p.team === 'black');
+  const aliveBlack = view.players.filter((p) => p.alive && (p.ally ?? p.team === 'black'));
   const isTeam = aliveBlack.length >= 2;
   const [selected, setSelected] = useState<PlayerId[]>([]);
   const [editingSolo, setEditingSolo] = useState(false);

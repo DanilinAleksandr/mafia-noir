@@ -54,7 +54,7 @@ export const ERROR_MESSAGES = {
 export type ErrorCode = keyof typeof ERROR_MESSAGES;
 
 export function isErrorCode(value: unknown): value is ErrorCode {
-  return typeof value === 'string' && value in ERROR_MESSAGES;
+  return typeof value === 'string' && Object.hasOwn(ERROR_MESSAGES, value);
 }
 
 /** Текст ошибки: уточнённый, если он передан, иначе стандартный для кода. */

@@ -1,6 +1,6 @@
 import { LIMITS } from '@mafia/protocol';
 import type { HostMode } from '@mafia/protocol';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Screen } from '../App';
 import { IconLock } from '../components/icons';
 import { TopBar } from '../components/TopBar';
@@ -16,6 +16,13 @@ export function CreateRoom() {
   const [hostMode, setHostMode] = useState<HostMode>('player');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -27,11 +34,13 @@ export function CreateRoom() {
     setError(null);
     try {
       const created = await createRoom({ name: cleanName, password, hostMode });
+      if (!mountedRef.current) return;
       storeSession({ code: created.code, memberId: created.memberId, name: cleanName, token: created.token });
       rememberNickname(cleanName);
       rememberRoomPassword(created.code, password);
       navigate(`/r/${created.code}`, { replace: true });
     } catch (e) {
+      if (!mountedRef.current) return;
       setError(e instanceof ApiError ? e.message : t.errors.unknown);
       setBusy(false);
     }

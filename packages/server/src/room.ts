@@ -132,6 +132,7 @@ export class Room extends DurableObject<Env> {
   private badFrames = new WeakMap<WebSocket, number>();
   private handshaking = new WeakSet<WebSocket>();
   private authInFlight = new Map<string, number>();
+  private verifiedPasswordDigest: string | null = null;
 
   private withLock<T>(fn: () => Promise<T>): Promise<T> {
     const prev = this.lock;
@@ -179,9 +180,11 @@ export class Room extends DurableObject<Env> {
     const token = newToken();
     let tokenHash: string;
     let password: PasswordHash;
+    let fastDigest: string;
     try {
       tokenHash = await hashToken(token);
       password = await hashPassword(input.password);
+      fastDigest = await hashToken(`${password.salt}:${input.password}`);
     } catch (error) {
       this.creating = false;
       throw error;
@@ -221,6 +224,7 @@ export class Room extends DurableObject<Env> {
         const tx = emptyTx();
         tx.dirty = true;
         await this.commit(tx);
+        this.verifiedPasswordDigest = fastDigest;
         return { memberId: host.id, token };
       });
     } finally {
@@ -250,24 +254,30 @@ export class Room extends DurableObject<Env> {
     const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
     // чистим зависшие неавторизованные сокеты старше helloTimeoutMs
     const allSockets = this.ctx.getWebSockets();
+    let openSockets = 0;
     let unauthFromIp = 0;
     let oldestUnauth: { ws: WebSocket; openedAt: number } | null = null;
     for (const existing of allSockets) {
       if (existing.readyState !== OPEN) continue;
       const a = existing.deserializeAttachment() as SocketAttachment | null;
-      if (!a || a.m !== null) continue;
-      const openedAt = a.openedAt ?? now;
-      if (now - openedAt > LIMITS_SERVER.helloTimeoutMs) {
-        this.close(existing, 1013, 'HELLO_TIMEOUT');
-        continue;
+      if (a && a.m === null) {
+        const openedAt = a.openedAt ?? now;
+        if (now - openedAt > LIMITS_SERVER.helloTimeoutMs) {
+          this.close(existing, 1013, 'HELLO_TIMEOUT');
+          continue;
+        }
+        if (a.ip === ip) unauthFromIp += 1;
+        if (!oldestUnauth || openedAt < oldestUnauth.openedAt) oldestUnauth = { ws: existing, openedAt };
+      } else if (!a) {
+        const openedAt = now;
+        if (!oldestUnauth || openedAt < oldestUnauth.openedAt) oldestUnauth = { ws: existing, openedAt };
       }
-      if (a.ip === ip) unauthFromIp += 1;
-      if (!oldestUnauth || openedAt < oldestUnauth.openedAt) oldestUnauth = { ws: existing, openedAt };
+      openSockets += 1;
     }
     if (ip !== 'local' && unauthFromIp >= LIMITS_SERVER.maxUnauthSocketsPerIp) {
       return errorResponse('ROOM_BUSY', 503);
     }
-    if (this.ctx.getWebSockets().length >= LIMITS_SERVER.maxSockets) {
+    if (openSockets >= LIMITS_SERVER.maxSockets) {
       // даём приоритет живым игрокам: если есть висячий неавторизованный сокет — вытесняем самый старый
       if (oldestUnauth) this.close(oldestUnauth.ws, 1013, 'ROOM_BUSY');
       else return errorResponse('ROOM_BUSY', 503);
@@ -304,7 +314,12 @@ export class Room extends DurableObject<Env> {
         return;
       }
     }
-    const parsed = parseClientMessage(typeof raw === 'string' ? raw : null);
+    let parsed: ReturnType<typeof parseClientMessage>;
+    try {
+      parsed = parseClientMessage(typeof raw === 'string' ? raw : null);
+    } catch {
+      parsed = { ok: false, code: 'BAD_MESSAGE', message: ERROR_MESSAGES.BAD_MESSAGE, re: extractMessageId(raw) };
+    }
     if (!parsed.ok) {
       this.send(ws, { t: 'error', code: parsed.code, message: parsed.message, re: parsed.re });
       // до входа любое непонятное сообщение — повод закрыть соединение
@@ -338,6 +353,7 @@ export class Room extends DurableObject<Env> {
         const member = currentRoom.members.find((m) => m.id === freshAtt.m);
         if (!member) throw new ProtocolError('BAD_TOKEN', undefined, true);
         currentRoom.lastActivityAt = this.now();
+        if (currentRoom.hostOfflineSince !== null) this.maybeTransferHost(currentRoom.lastActivityAt, tx);
         this.dispatch(member, msg, tx);
         await this.commit(tx);
         // после commit комнаты может уже не быть (последний участник вышел)
@@ -438,7 +454,14 @@ export class Room extends DurableObject<Env> {
           this.authInFlight.set('room', roomInFlight + 1);
           this.authInFlight.set(ipKey, ipInFlight + 1);
           reservedAuthSlot = true;
-          passwordOk = await verifyPassword(msg.password, (this.room as RoomState).password);
+          const storedPwd = (this.room as RoomState).password;
+          const fastDigest = await hashToken(`${storedPwd.salt}:${msg.password}`);
+          if (this.verifiedPasswordDigest !== null && this.verifiedPasswordDigest === fastDigest) {
+            passwordOk = true;
+          } else {
+            passwordOk = await verifyPassword(msg.password, storedPwd);
+            if (passwordOk) this.verifiedPasswordDigest = fastDigest;
+          }
           if (passwordOk) {
             token = newToken();
             tokenHash = await hashToken(token);
@@ -1139,7 +1162,7 @@ export class Room extends DurableObject<Env> {
     return { ...common, view };
   }
 
-  /** Личные сцены участника — во всех режимах (в «Скрытном» без ролей), только игрокам. */
+  /** Личные сцены участника — роль раскрывается только в режиме «Кино», только игрокам. */
   private scenesFor(memberId: MemberId, events: readonly GameEvent[]): ReturnType<typeof personalScenes> {
     const room = this.room as RoomState;
     if (!room.game || !room.players.includes(memberId)) return [];
@@ -1229,17 +1252,20 @@ export class Room extends DurableObject<Env> {
   private async scheduleAlarm(tx: Tx): Promise<void> {
     const room = this.room as RoomState;
     const now = this.now();
+    const online = this.onlineIds();
     const times = [room.idleCheckAt];
-    if (room.stage === 'game' && this.onlineIds().size > 0) {
+    if (room.stage === 'game' && online.size > 0) {
       if (room.sync) times.push(room.sync.deadline);
       else if (room.stageDeadline !== null) times.push(room.stageDeadline);
     }
-    if (room.hostOfflineSince !== null) {
-      const at = room.hostOfflineSince + LIMITS_SERVER.hostGraceMs;
-      // срок уже прошёл, а передать права некому — ждём, пока кто-нибудь войдёт
-      if (at > now) times.push(at);
+    if (room.hostOfflineSince !== null && room.members.some((m) => m.id !== room.hostId && online.has(m.id))) {
+      times.push(room.hostOfflineSince + LIMITS_SERVER.hostGraceMs);
     }
-    const next = Math.max(now + 1000, Math.min(...times));
+    const minTime = Math.min(...times);
+    const next = Math.max(now + 250, minTime);
+    if (room.alarmAt !== null && room.alarmAt >= now - 1000 && room.alarmAt <= next && minTime <= room.alarmAt) {
+      return;
+    }
     if (next === room.alarmAt) return;
     await this.ctx.storage.setAlarm(next - this.skewMs);
     room.alarmAt = next;
@@ -1251,6 +1277,7 @@ export class Room extends DurableObject<Env> {
       if (ws.readyState === OPEN) this.bye(ws, reason, CLOSE_CODES.ROOM_CLOSED);
     }
     this.room = null;
+    this.verifiedPasswordDigest = null;
     this.rate.clear();
     tx.dirty = false;
     tx.roomTouched = false;

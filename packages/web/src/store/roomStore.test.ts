@@ -5,7 +5,7 @@
 import { PROTOCOL_VERSION } from '@mafia/protocol';
 import type { ServerMessage } from '@mafia/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { savedSession, tabSession } from '../net/session';
+import { lastSession, savedSession, tabSession } from '../net/session';
 import { eventsFor, newGame, nightKill, room, snapshot } from '../test/fixtures';
 import { RoomStore } from './roomStore';
 
@@ -424,6 +424,85 @@ describe('RoomStore', () => {
       chat: [],
     });
     expect(ws2.json().some((m) => m.t === 'ready' && m.step === 2)).toBe(true);
+    store.disconnect();
+  });
+
+  it('зависший CONNECTING сокет сбрасывается по таймауту 10 с и сразу переоткрывается при online', () => {
+    const store = setup();
+    store.connect({ token: 'tok' });
+    const ws1 = FakeSocket.all[0]!;
+    // ws1 остаётся в readyState = 0 (CONNECTING)
+    const closeSpy1 = vi.spyOn(ws1, 'close');
+
+    // Через 9.9 с ещё ждём
+    vi.advanceTimersByTime(9_900);
+    expect(closeSpy1).not.toHaveBeenCalled();
+
+    // На 10 с зависший сокет отвязывается и начинается реконнект
+    vi.advanceTimersByTime(100);
+    expect(closeSpy1).toHaveBeenCalledTimes(1);
+    expect(store.getState().status).toBe('reconnecting');
+
+    // Через 500 мс открывается ws2, который тоже зависает в CONNECTING
+    vi.advanceTimersByTime(500);
+    const ws2 = FakeSocket.all[1]!;
+    const closeSpy2 = vi.spyOn(ws2, 'close');
+    expect(ws2.readyState).toBe(0);
+
+    // Событие online немедленно рвёт зависший CONNECTING и открывает ws3
+    window.dispatchEvent(new Event('online'));
+    expect(closeSpy2).toHaveBeenCalledTimes(1);
+    expect(FakeSocket.all).toHaveLength(3);
+    store.disconnect();
+  });
+
+  it('visibilitychange (probe-ping) + срабатывание pingTimer до pong не рвёт живой сокет', () => {
+    const store = setup();
+    store.connect({ token: 'tok' });
+    const ws = FakeSocket.all[0]!;
+    ws.open();
+    ws.receive({ t: 'welcome', v: PROTOCOL_VERSION, memberId: 'm1', token: null, room: room(2), game: null, history: [], scenes: [], chat: [] });
+    const closeSpy = vi.spyOn(ws, 'close');
+
+    // Прошло 24.5 с, возврат вкладки шлёт probe-ping (awaitingPong = true)
+    vi.advanceTimersByTime(24_500);
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(ws.sent.filter((s) => s === 'ping')).toHaveLength(1);
+
+    // Через 500 мс срабатывает pingTimer (25 с), но pong ещё в пути — живой сокет НЕ должен закрываться
+    vi.advanceTimersByTime(500);
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(store.getState().status).toBe('online');
+
+    // Приходит pong — соединение остаётся живым
+    ws.onmessage?.({ data: 'pong' });
+    vi.advanceTimersByTime(5_000);
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(store.getState().status).toBe('online');
+    store.disconnect();
+  });
+
+  it('welcome с token: null сохраняет tabSession в sessionStorage и обновляет mafia.lastRoom', () => {
+    sessionStorage.clear();
+    localStorage.clear();
+    const store = setup();
+    store.connect({ token: 'tok-from-local' });
+    const ws = FakeSocket.all[0]!;
+    ws.open();
+    ws.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'm1',
+      token: null,
+      room: room(2),
+      game: null,
+      history: [],
+      scenes: [],
+      chat: [],
+    });
+    expect(tabSession('K7MPQ')).toMatchObject({ code: 'K7MPQ', memberId: 'm1', token: 'tok-from-local' });
+    expect(lastSession()).toMatchObject({ code: 'K7MPQ', memberId: 'm1', token: 'tok-from-local' });
     store.disconnect();
   });
 });

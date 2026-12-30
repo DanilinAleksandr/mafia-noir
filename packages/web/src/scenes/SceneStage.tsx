@@ -15,7 +15,7 @@ export function SceneStage({ children, hostSkip }: { children: ReactNode; hostSk
           data-testid="host-skip"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={hostSkip}
-          className="safe-top fixed top-2 right-3 z-[45] rounded-xl border border-gold-400/45 bg-[#120f0d]/88 px-3 py-1.5 text-xs font-semibold text-gold-200 shadow-[0_6px_18px_rgba(0,0,0,0.7)] backdrop-blur-md transition hover:border-gold-300/75"
+          className="fixed top-[max(env(safe-area-inset-top),0.5rem)] right-3 z-[45] rounded-xl border border-gold-400/45 bg-[#120f0d]/88 px-3 py-1.5 text-xs font-semibold text-gold-200 shadow-[0_6px_18px_rgba(0,0,0,0.7)] backdrop-blur-md transition hover:border-gold-300/75"
         >
           Пропустить у всех
         </button>

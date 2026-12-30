@@ -78,6 +78,7 @@ export class RoomStore {
   /** Имя и пароль для сохранения сессии при первом входе. */
   private joinName: string | null = null;
   private joinPassword: string | null = null;
+  private authToken: string | null = null;
   private matchId: number | null = null;
   private pendingReadyStep: number | null = null;
 
@@ -127,6 +128,7 @@ export class RoomStore {
     this.connection?.stop();
     this.joinName = 'name' in auth ? auth.name : null;
     this.joinPassword = 'password' in auth ? auth.password : null;
+    this.authToken = 'token' in auth ? auth.token : null;
     this.set({ status: 'connecting', close: null });
     this.connection = new RoomConnection(
       this.state.code,
@@ -169,12 +171,14 @@ export class RoomStore {
     switch (message.t) {
       case 'welcome': {
         const me = message.room.members.find((m) => m.id === message.memberId);
-        if (message.token) {
+        const token = message.token ?? this.authToken;
+        if (token) {
+          this.authToken = token;
           storeSession({
             code: this.state.code,
             memberId: message.memberId,
             name: me?.name ?? this.joinName ?? '',
-            token: message.token,
+            token,
           });
         }
         if (this.joinPassword !== null) {

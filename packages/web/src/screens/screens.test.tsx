@@ -1012,4 +1012,39 @@ describe('Финальный аудит: регрессии StrictMode, Ведь
     expect(screen.getByRole('option', { name: poiState.players[2]!.name })).toHaveTextContent('Отравлен');
     r2.unmount();
   });
+
+  it('NightPanel: подменённая цель Консильери (team: black, ally: false) не блокирует голосование мафии и соло-Консильери', async () => {
+    // 1) Команда из 2 реальных чёрных + 1 фантомная разведка с team: 'black', ally: false
+    let s1 = newGame(['don', 'consigliere', 'magician', 'civilian', 'civilian']);
+    s1 = submitNightAction(s1, 'm1', { kind: 'mafiaVote', target: 'm4', confirm: false }).state;
+    s1 = submitNightAction(s1, 'm2', { kind: 'mafiaVote', target: 'm4', confirm: false }).state;
+    const snap1 = snapshot(s1, 'm1', 'night');
+    const patchedPlayers1 = snap1.view.players.map((p) =>
+      p.id === 'm4' ? { ...p, role: 'don' as const, team: 'black' as const, ally: false } : p,
+    );
+    const store1 = storeWith({
+      memberId: 'm1',
+      room: room(5, 'm1', { stage: 'game' }),
+      game: { ...snap1, view: { ...snap1.view, players: patchedPlayers1 } },
+    });
+    const r1 = renderWith(store1, <NightPanel />);
+    expect(screen.getByTestId('mafia-consensus-status')).toHaveTextContent('Все согласны');
+    expect(screen.getByTestId('mafia-accept')).toBeEnabled();
+    r1.unmount();
+
+    // 2) Одинокий Консильери + фантомная разведка с team: 'black', ally: false
+    const s2 = newGame(['consigliere', 'doctor', 'civilian', 'civilian', 'civilian']);
+    const snap2 = snapshot(s2, 'm1', 'night');
+    const patchedPlayers2 = snap2.view.players.map((p) =>
+      p.id === 'm3' ? { ...p, role: 'don' as const, team: 'black' as const, ally: false } : p,
+    );
+    const store2 = storeWith({
+      memberId: 'm1',
+      room: room(5, 'm1', { stage: 'game' }),
+      game: { ...snap2, view: { ...snap2.view, players: patchedPlayers2 } },
+    });
+    const r2 = renderWith(store2, <NightPanel />);
+    expect(screen.getByTestId('solo-consigliere-card')).toBeInTheDocument();
+    r2.unmount();
+  });
 });

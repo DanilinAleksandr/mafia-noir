@@ -13,6 +13,7 @@ import {
   engineErrorCode,
   errorText,
   generateRoomCode,
+  isErrorCode,
   normalizeChatText,
   normalizeName,
   normalizeRoomCode,
@@ -234,12 +235,19 @@ describe('Настройки комнаты', () => {
       { rules: { cityEventsChance: 15.5 } },
       { rules: { disabledCityEvents: ['notAnEvent'] } },
       { rules: { disabledCityEvents: 'pressLeak' } },
+      { rules: { toString: 'a' } },
+      { rules: { constructor: 'a' } },
     ];
     for (const patch of invalid) {
       const checked = checkSettingsPatch(patch);
       expect(checked.ok, JSON.stringify(patch)).toBe(false);
       if (!checked.ok) expect(checked.message.length).toBeGreaterThan(5);
     }
+    const protoMsg = parseClientMessage('{"t":"settings","patch":{"rules":{"toString":"a"}}}');
+    expect(protoMsg.ok).toBe(false);
+    expect(isErrorCode('toString')).toBe(false);
+    expect(isErrorCode('constructor')).toBe(false);
+    expect(isErrorCode('NOT_HOST')).toBe(true);
   });
 });
 

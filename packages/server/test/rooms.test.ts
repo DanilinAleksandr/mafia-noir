@@ -926,4 +926,65 @@ describe('Ручной состав и скрытный режим', () => {
     expect((resumed?.sync?.deadline as number) >= syncDeadline + 29_000).toBe(true);
     await table.closeAll();
   });
+
+  it('scheduleAlarm не отодвигает будильник при активности в последнюю секунду и сохраняет передачу хоста', async () => {
+    const table = await Table.create(3);
+    await table.host.ok({ t: 'settings', patch: { timers: { night: 20, discussion: 20, day: 20, decision: 20 } } });
+    await table.start();
+
+    const deadline = (await table.state()).stageDeadline as number;
+    // Перематываем время на 400 мс до дедлайна (внутри старого окна голодания 1000 мс)
+    await skew(table.code, deadline - Date.now() - 400);
+    const beforeAlarm = (await roomState(table.code))?.alarmAt as number;
+    // Игрок совершает действие (commit → scheduleAlarm) прямо перед будильником
+    await table.clients[1]!.ok({ t: 'vote', target: null }).catch(() => undefined);
+    await runInDurableObject(stubOf(table.code), async (instance: Room) => {
+      const r = instance.room!;
+      r.lastActivityAt = Date.now() + instance.skewMs;
+      await (instance as unknown as { scheduleAlarm(tx: { dirty: boolean }): Promise<void> }).scheduleAlarm({ dirty: false });
+      expect(r.alarmAt).toBe(beforeAlarm);
+    });
+
+    // Просроченная передача прав хоста: даже если hostOfflineSince + hostGraceMs <= now,
+    // scheduleAlarm не должен терять его, а сообщение онлайн-игрока передаёт права хоста
+    await runInDurableObject(stubOf(table.code), async (instance: Room, state) => {
+      const r = instance.room!;
+      r.hostOfflineSince = Date.now() + instance.skewMs - 125_000;
+      r.stageDeadline = null;
+      r.sync = null;
+      r.alarmAt = null;
+      await state.storage.put('room', r);
+    });
+    await table.host.close();
+    table.clients = table.clients.slice(1);
+    // Убедимся, что при онлайн-игроке scheduleAlarm держит ближайший срок (не улетает на idleCheckAt +6ч)
+    await runInDurableObject(stubOf(table.code), async (instance: Room) => {
+      const r = instance.room!;
+      r.hostOfflineSince = Date.now() + instance.skewMs - 125_000;
+      await (instance as unknown as { scheduleAlarm(tx: { dirty: boolean }): Promise<void> }).scheduleAlarm({ dirty: false });
+      expect((r.alarmAt as number) < r.idleCheckAt).toBe(true);
+    });
+    // Сообщение онлайн-игрока сразу передаёт права хоста (и разрешает host-only команду toLobby)
+    await table.clients[0]!.ok({ t: 'toLobby' });
+    expect((await roomState(table.code))?.hostId).toBe(table.clients[0]!.memberId);
+    await table.closeAll();
+  });
+
+  it('Gate.alarm() удаляет более 128 просроченных ключей чанками без RangeError', async () => {
+    const gateStub = env.GATE.get(env.GATE.idFromName('test-gate-chunking'));
+    await runInDurableObject(gateStub, async (instance: Gate, state) => {
+      const expired = Date.now() - 25 * 60 * 60_000;
+      const batch: Record<string, { start: number; count: number }> = {};
+      for (let i = 0; i < 140; i++) {
+        batch[`ip:198.51.100.${i}:day`] = { start: expired, count: 1 };
+      }
+      // Храним чанками по 128 и в тесте
+      const entries = Object.entries(batch);
+      await state.storage.put(Object.fromEntries(entries.slice(0, 128)));
+      await state.storage.put(Object.fromEntries(entries.slice(128)));
+      await instance.alarm();
+      const remaining = await state.storage.list();
+      expect(remaining.size).toBe(0);
+    });
+  });
 });

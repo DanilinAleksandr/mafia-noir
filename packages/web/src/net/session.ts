@@ -18,7 +18,23 @@ export interface Session {
 const TAB_KEY = 'mafia.session';
 const SAVED_KEY = 'mafia.sessions';
 
-function safeGet(storage: Storage, key: string): string | null {
+let memTabSession: Session | null = null;
+const memSavedSessions = new Map<string, Session>();
+let memLastRoom: string | null = null;
+const memRoomPasswords = new Map<string, string>();
+const memInvitePasswords = new Map<string, string>();
+
+function storageOf(kind: 'local' | 'session'): Storage | null {
+  try {
+    return kind === 'local' ? globalThis.localStorage : globalThis.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function safeGet(kind: 'local' | 'session', key: string): string | null {
+  const storage = storageOf(kind);
+  if (!storage) return null;
   try {
     return storage.getItem(key);
   } catch {
@@ -26,7 +42,9 @@ function safeGet(storage: Storage, key: string): string | null {
   }
 }
 
-function safeSet(storage: Storage, key: string, value: string | null): void {
+function safeSet(kind: 'local' | 'session', key: string, value: string | null): void {
+  const storage = storageOf(kind);
+  if (!storage) return;
   try {
     if (value === null) storage.removeItem(key);
     else storage.setItem(key, value);
@@ -49,7 +67,7 @@ function isSession(value: unknown): value is Session {
 
 function savedMap(): Record<string, Session> {
   try {
-    const parsed: unknown = JSON.parse(safeGet(localStorage, SAVED_KEY) ?? '{}');
+    const parsed: unknown = JSON.parse(safeGet('local', SAVED_KEY) ?? '{}');
     if (typeof parsed !== 'object' || parsed === null) return {};
     const out: Record<string, Session> = {};
     for (const [code, value] of Object.entries(parsed)) if (isSession(value)) out[code] = value;
@@ -62,54 +80,70 @@ function savedMap(): Record<string, Session> {
 /** Сессия этой вкладки для комнаты. */
 export function tabSession(code: string): Session | null {
   try {
-    const parsed: unknown = JSON.parse(safeGet(sessionStorage, TAB_KEY) ?? 'null');
-    return isSession(parsed) && parsed.code === code ? parsed : null;
+    const parsed: unknown = JSON.parse(safeGet('session', TAB_KEY) ?? 'null');
+    if (isSession(parsed) && parsed.code === code) return parsed;
   } catch {
-    return null;
+    // игнорируем битый JSON
   }
+  return memTabSession?.code === code ? memTabSession : null;
 }
 
 /** Сохранённая (на устройстве) сессия для комнаты. */
 export function savedSession(code: string): Session | null {
-  return savedMap()[code] ?? null;
+  return savedMap()[code] ?? memSavedSessions.get(code) ?? null;
 }
 
 /** Последняя сохранённая сессия — для кнопки «Вернуться в комнату» на главной. */
 export function lastSession(): Session | null {
-  const code = safeGet(localStorage, 'mafia.lastRoom');
+  const code = safeGet('local', 'mafia.lastRoom') ?? memLastRoom;
   return code ? savedSession(code) : null;
 }
 
 function clearRoomScopedKeys(code: string): void {
-  safeSet(sessionStorage, roomPasswordKey(code), null);
-  safeSet(localStorage, roomPasswordKey(code), null);
-  safeSet(sessionStorage, invitePasswordKey(code), null);
-  safeSet(localStorage, `mafia.tags.${code}`, null);
-  safeSet(localStorage, `mafia.notes.${code}`, null);
-  safeSet(sessionStorage, `mafia.ready.${code}`, null);
+  memRoomPasswords.delete(code);
+  memInvitePasswords.delete(code);
+  safeSet('session', roomPasswordKey(code), null);
+  safeSet('local', roomPasswordKey(code), null);
+  safeSet('session', invitePasswordKey(code), null);
+  safeSet('local', `mafia.tags.${code}`, null);
+  safeSet('local', `mafia.notes.${code}`, null);
+  safeSet('session', `mafia.ready.${code}`, null);
 }
 
 export function storeSession(session: Session): void {
-  safeSet(sessionStorage, TAB_KEY, JSON.stringify(session));
+  memTabSession = session;
+  memSavedSessions.set(session.code, session);
+  for (const code of [...memSavedSessions.keys()].slice(0, Math.max(0, memSavedSessions.size - 5))) {
+    memSavedSessions.delete(code);
+    clearRoomScopedKeys(code);
+  }
+  memLastRoom = session.code;
+
+  safeSet('session', TAB_KEY, JSON.stringify(session));
   const map = savedMap();
   map[session.code] = session;
   // храним не больше пяти комнат
   const codes = Object.keys(map);
   for (const code of codes.slice(0, Math.max(0, codes.length - 5))) {
     delete map[code];
+    memSavedSessions.delete(code);
     clearRoomScopedKeys(code);
   }
-  safeSet(localStorage, SAVED_KEY, JSON.stringify(map));
-  safeSet(localStorage, 'mafia.lastRoom', session.code);
+  safeSet('local', SAVED_KEY, JSON.stringify(map));
+  safeSet('local', 'mafia.lastRoom', session.code);
 }
 
 /** Забыть сессию комнаты (исключили, вышли, комната закрыта, токен недействителен). */
 export function forgetSession(code: string): void {
-  if (tabSession(code)) safeSet(sessionStorage, TAB_KEY, null);
+  if (memTabSession?.code === code) memTabSession = null;
+  memSavedSessions.delete(code);
+  if (memLastRoom === code) memLastRoom = null;
+
+  if (tabSession(code)) safeSet('session', TAB_KEY, null);
   const map = savedMap();
   delete map[code];
-  safeSet(localStorage, SAVED_KEY, JSON.stringify(map));
-  if (safeGet(localStorage, 'mafia.lastRoom') === code) safeSet(localStorage, 'mafia.lastRoom', null);
+  safeSet('local', SAVED_KEY, JSON.stringify(map));
+  if (safeGet('local', 'mafia.lastRoom') === code) safeSet('local', 'mafia.lastRoom', null);
   clearRoomScopedKeys(code);
 }
 
@@ -124,30 +158,38 @@ function invitePasswordKey(code: string): string {
 /** Временно сохранить пароль из QR-ссылки (`#p=`) до нажатия «Войти», чтобы пережить F5. */
 export function rememberInvitePassword(code: string, password: string): void {
   if (!password) return;
-  safeSet(sessionStorage, invitePasswordKey(code), password);
+  memInvitePasswords.set(code, password);
+  safeSet('session', invitePasswordKey(code), password);
 }
 
 /** Прочитать временно сохранённый пароль из QR-ссылки (или null). */
 export function invitePasswordFor(code: string): string | null {
-  return safeGet(sessionStorage, invitePasswordKey(code));
+  return safeGet('session', invitePasswordKey(code)) ?? memInvitePasswords.get(code) ?? null;
 }
 
 /** Удалить временный пароль из QR-ссылки после входа. */
 export function clearInvitePassword(code: string): void {
-  safeSet(sessionStorage, invitePasswordKey(code), null);
+  memInvitePasswords.delete(code);
+  safeSet('session', invitePasswordKey(code), null);
 }
 
 /** Сохранить проверенный пароль комнаты на устройстве (для QR-кода любому участнику). */
 export function rememberRoomPassword(code: string, password: string): void {
   if (!password) return;
-  safeSet(sessionStorage, roomPasswordKey(code), password);
-  safeSet(localStorage, roomPasswordKey(code), password);
+  memRoomPasswords.set(code, password);
+  safeSet('session', roomPasswordKey(code), password);
+  safeSet('local', roomPasswordKey(code), password);
   clearInvitePassword(code);
 }
 
 /** Пароль комнаты, сохранённый на этом устройстве (или null). */
 export function roomPassword(code: string): string | null {
-  return safeGet(sessionStorage, roomPasswordKey(code)) ?? safeGet(localStorage, roomPasswordKey(code));
+  return (
+    safeGet('session', roomPasswordKey(code)) ??
+    safeGet('local', roomPasswordKey(code)) ??
+    memRoomPasswords.get(code) ??
+    null
+  );
 }
 
 const NICKNAME_KEY = 'mafia.nickname';
@@ -156,12 +198,12 @@ const NICKNAME_KEY = 'mafia.nickname';
 export function rememberNickname(name: string): void {
   const clean = name.trim();
   if (!clean) return;
-  safeSet(localStorage, NICKNAME_KEY, clean);
+  safeSet('local', NICKNAME_KEY, clean);
 }
 
 /** Последнее использованное имя игрока на этом устройстве (или пустая строка). */
 export function savedNickname(): string {
-  return safeGet(localStorage, NICKNAME_KEY) ?? '';
+  return safeGet('local', NICKNAME_KEY) ?? '';
 }
 
 /** Сессия, с которой вкладка войдёт в комнату сама: своя или сохранённая на устройстве. */
@@ -175,18 +217,18 @@ export function readyStepKey(code: string): string {
 }
 
 export function rememberReady(code: string, step: number): void {
-  safeSet(sessionStorage, readyStepKey(code), String(step));
+  safeSet('session', readyStepKey(code), String(step));
 }
 
 export function readyStep(code: string): number {
-  return Number(safeGet(sessionStorage, readyStepKey(code)) ?? -1);
+  return Number(safeGet('session', readyStepKey(code)) ?? -1);
 }
 
 /** Отметка, что карточка роли этой партии уже показана (чтобы не показывать при каждом обновлении). */
 export function rememberSeen(key: string): void {
-  safeSet(sessionStorage, `mafia.seen.${key}`, '1');
+  safeSet('session', `mafia.seen.${key}`, '1');
 }
 
 export function wasSeen(key: string): boolean {
-  return safeGet(sessionStorage, `mafia.seen.${key}`) === '1';
+  return safeGet('session', `mafia.seen.${key}`) === '1';
 }

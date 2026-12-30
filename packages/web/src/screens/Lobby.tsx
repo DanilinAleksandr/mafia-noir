@@ -7,7 +7,7 @@ import { Suspense, lazy, useState } from 'react';
 import { Screen } from '../App';
 import { Avatar } from '../components/players';
 import { IconBook, IconCog, IconCrown, IconDoor, IconEye, IconGuide, IconQr, IconShare } from '../components/icons';
-import { Button, IconButton, Panel, SectionTitle, Sheet, Toggle, cx, useConfirm } from '../components/ui';
+import { Button, IconButton, LocalErrorBoundary, Panel, SectionTitle, Sheet, Toggle, cx, useConfirm } from '../components/ui';
 import { t } from '../i18n';
 import { shareLink } from '../lib/share';
 import { inviteUrl } from '../net/config';
@@ -269,30 +269,38 @@ export function Lobby() {
       </div>
 
       {settingsOpen ? (
-        <Suspense fallback={null}>
-          <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} editable={isHost} />
-        </Suspense>
+        <LocalErrorBoundary resetKey={settingsOpen} onClose={() => setSettingsOpen(false)}>
+          <Suspense fallback={null}>
+            <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} editable={isHost} />
+          </Suspense>
+        </LocalErrorBoundary>
       ) : null}
       <Sheet open={rolesOpen} onClose={() => setRolesOpen(false)} title={t.home.rules} size="lg">
         {rolesOpen ? (
-          <Suspense fallback={null}>
-            <RoleReference rules={room.settings.rules} />
-          </Suspense>
+          <LocalErrorBoundary resetKey={rolesOpen} onClose={() => setRolesOpen(false)}>
+            <Suspense fallback={null}>
+              <RoleReference rules={room.settings.rules} />
+            </Suspense>
+          </LocalErrorBoundary>
         ) : null}
       </Sheet>
       <Sheet open={guideOpen} onClose={() => setGuideOpen(false)} title={t.home.guide} size="lg">
         {guideOpen ? (
-          <Suspense fallback={null}>
-            <GameGuide rules={room.settings.rules} />
-          </Suspense>
+          <LocalErrorBoundary resetKey={guideOpen} onClose={() => setGuideOpen(false)}>
+            <Suspense fallback={null}>
+              <GameGuide rules={room.settings.rules} />
+            </Suspense>
+          </LocalErrorBoundary>
         ) : null}
       </Sheet>
       <Sheet open={qrOpen} onClose={() => setQrOpen(false)} title="Вход по QR-коду">
         <div className="flex flex-col items-center gap-4 pb-2 text-center">
           {qrOpen ? (
-            <Suspense fallback={null}>
-              <QrCode value={qrUrl} size={232} />
-            </Suspense>
+            <LocalErrorBoundary resetKey={qrOpen} onClose={() => setQrOpen(false)}>
+              <Suspense fallback={null}>
+                <QrCode value={qrUrl} size={232} />
+              </Suspense>
+            </LocalErrorBoundary>
           ) : null}
           <div className="w-full">
             <div className="flex items-center justify-center gap-2.5">
@@ -326,9 +334,11 @@ export function Lobby() {
         </div>
       </Sheet>
       {prefsOpen ? (
-        <Suspense fallback={null}>
-          <PrefsSheet open={prefsOpen} onClose={() => setPrefsOpen(false)} />
-        </Suspense>
+        <LocalErrorBoundary resetKey={prefsOpen} onClose={() => setPrefsOpen(false)}>
+          <Suspense fallback={null}>
+            <PrefsSheet open={prefsOpen} onClose={() => setPrefsOpen(false)} />
+          </Suspense>
+        </LocalErrorBoundary>
       ) : null}
       {confirmNode}
     </Screen>

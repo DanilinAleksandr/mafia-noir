@@ -34,6 +34,8 @@ export type SocketFactory = (url: string) => WebSocket;
 
 const PING_MS = 25_000;
 const PONG_TIMEOUT_MS = 5_000;
+const CONNECT_TIMEOUT_MS = 10_000;
+const STUCK_CONNECT_MS = 2_500;
 const BACKOFF_MS = [500, 1000, 2000, 4000, 7000, 10_000];
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -45,7 +47,9 @@ export class RoomConnection {
   private attempt = 0;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private pongTimer: ReturnType<typeof setTimeout> | null = null;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private openedAt = 0;
   private pending = new Map<number, { resolve: (reply: Reply) => void; timer: ReturnType<typeof setTimeout> }>();
   private lastError: { code: ErrorCode; message: string } | null = null;
   private stopped = false;
@@ -89,9 +93,12 @@ export class RoomConnection {
       this.stopped = false;
       this.attachListeners();
     }
-    if (this.ws && this.ws.readyState <= 1) {
-      if (this.ws.readyState === 1) this.sendPing();
+    if (this.ws && this.ws.readyState === 1) {
+      this.sendPing(true);
       return;
+    }
+    if (this.ws && this.ws.readyState === 0) {
+      this.detachSocket(this.ws);
     }
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
@@ -136,9 +143,13 @@ export class RoomConnection {
     });
   }
 
-  private onVisible = (): void => {
+  private onVisible = (event?: Event): void => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     if (this.stopped || this.status === 'closed') return;
+    if (this.ws && this.ws.readyState === 0) {
+      if (event?.type === 'online' || Date.now() - this.openedAt >= STUCK_CONNECT_MS) this.reconnectNow();
+      return;
+    }
     if (this.ws && this.ws.readyState === 1) {
       this.sendPing(true);
       return;
@@ -146,8 +157,8 @@ export class RoomConnection {
     if (!this.ws || this.ws.readyState > 1) this.reconnectNow();
   };
 
-  private dropDeadSocket(ws: WebSocket): void {
-    if (this.ws !== ws) return;
+  private detachSocket(ws: WebSocket): boolean {
+    if (this.ws !== ws) return false;
     this.ws = null;
     this.welcomed = false;
     this.awaitingPong = false;
@@ -158,7 +169,11 @@ export class RoomConnection {
     } catch {
       // сокет уже закрыт
     }
-    if (!this.stopped) this.scheduleRetry();
+    return true;
+  }
+
+  private dropDeadSocket(ws: WebSocket): void {
+    if (this.detachSocket(ws) && !this.stopped) this.scheduleRetry();
   }
 
   private sendPing(force = false): void {
@@ -196,6 +211,11 @@ export class RoomConnection {
       return;
     }
     this.ws = ws;
+    this.openedAt = Date.now();
+    this.connectTimer = setTimeout(() => {
+      this.connectTimer = null;
+      if (this.ws === ws && !this.welcomed) this.dropDeadSocket(ws);
+    }, CONNECT_TIMEOUT_MS);
     ws.onopen = () => {
       if (this.ws !== ws) return;
       this.awaitingPong = false;
@@ -211,11 +231,6 @@ export class RoomConnection {
       }
       this.pingTimer = setInterval(() => {
         if (this.ws !== ws || ws.readyState !== 1) return;
-        if (this.awaitingPong) {
-          // сервер не ответил на предыдущий ping — «полуоткрытый» сокет (смена Wi-Fi/LTE)
-          this.dropDeadSocket(ws);
-          return;
-        }
         this.sendPing();
       }, PING_MS);
     };
@@ -272,6 +287,7 @@ export class RoomConnection {
     switch (message.t) {
       case 'welcome':
         this.welcomed = true;
+        this.clearConnectTimer();
         this.attempt = 0;
         if (message.token) this.useToken(message.token);
         this.setStatus('online');
@@ -324,10 +340,16 @@ export class RoomConnection {
     this.pongTimer = null;
   }
 
+  private clearConnectTimer(): void {
+    if (this.connectTimer) clearTimeout(this.connectTimer);
+    this.connectTimer = null;
+  }
+
   private clearTimers(): void {
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.pingTimer = null;
     this.clearPongTimer();
+    this.clearConnectTimer();
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
   }

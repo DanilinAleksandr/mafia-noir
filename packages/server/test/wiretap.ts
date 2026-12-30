@@ -96,14 +96,15 @@ export function expectedScenes(
         ? event.targets.map(citySwapForRound(game.log, event.round))
         : event.targets.map(redirectForRound(game.log, event.round));
     if (!effectiveTargets.includes(playerId)) continue;
-    if (display === 'stealth' && STEALTH_HIDDEN.includes(ability)) continue;
+    const hideRoles = display !== 'cinema';
+    if (hideRoles && STEALTH_HIDDEN.includes(ability)) continue;
     const saved = game.log.some((e) => {
       if (e.type !== 'saved' || e.round !== event.round || e.phase !== 'night' || e.actors[0] !== actor.id) return false;
       const actualTarget = e.data.publicTarget ?? e.targets[0];
       return actualTarget === playerId;
     });
-    if (display === 'stealth' && STEALTH_SAVE_ONLY.includes(ability) && !saved) continue;
-    scenes.push({ id: event.id, round: event.round, ability, role: display === 'stealth' ? null : actor.role, saved });
+    if (hideRoles && STEALTH_SAVE_ONLY.includes(ability) && !saved) continue;
+    scenes.push({ id: event.id, round: event.round, ability, role: hideRoles ? null : actor.role, saved });
   }
   return scenes;
 }

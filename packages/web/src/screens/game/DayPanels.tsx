@@ -452,17 +452,22 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
               marks={marks}
               me={me}
             />
-            <div className="mt-4 flex gap-3">
+            <div className="mt-4 flex flex-wrap gap-2.5 sm:flex-nowrap sm:gap-3">
               {allowAbstain ? (
-                <Button tone="quiet" block disabled={busy} onClick={() => void send(null)}>
+                <Button
+                  tone="quiet"
+                  disabled={busy}
+                  onClick={() => void send(null)}
+                  className="min-w-0 flex-1 basis-[120px] px-3 text-sm sm:px-5 sm:text-[15px]"
+                >
                   {t.game.day.abstain}
                 </Button>
               ) : null}
               <Button
                 tone={shieldMode ? 'gold' : 'wine'}
-                block
                 disabled={busy || selected.length !== 1}
                 onClick={() => void send(selected[0] ?? null)}
+                className="min-w-0 flex-1 basis-[120px] px-3 text-sm sm:px-5 sm:text-[15px]"
               >
                 {shieldMode ? 'Выдать щит' : t.game.day.castVote}
               </Button>

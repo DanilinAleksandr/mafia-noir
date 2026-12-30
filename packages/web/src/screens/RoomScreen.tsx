@@ -219,6 +219,7 @@ function Closed() {
   const { close, code } = useRoomState();
   if (!close) return null;
   const replaced = close.code === 'REPLACED';
+  const needReload = close.code === 'PROTOCOL_VERSION';
   const text =
     close.code === 'REPLACED'
       ? t.connection.replaced
@@ -257,6 +258,10 @@ function Closed() {
               {t.connection.another}
             </Button>
           </>
+        ) : needReload ? (
+          <Button block size="lg" onClick={() => window.location.reload()}>
+            Обновить страницу
+          </Button>
         ) : (
           <Button block size="lg" onClick={() => navigate('/')}>
             {t.connection.home}

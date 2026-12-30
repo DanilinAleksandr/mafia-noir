@@ -259,7 +259,7 @@ function Tally({
         {beat.mode === 'shield' ? 'Охрана мэрии · Бронежилет' : beat.stage === 'revote' ? t.game.day.revote : t.game.evening.tally}
       </CenteredTitle>
       {entries.length > 0 ? (
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 gap-2.5 min-[380px]:grid-cols-2">
           {entries.map(([id, n], i) => {
             const leader = beat.leaders.includes(id);
             const shieldMode = beat.mode === 'shield';
@@ -271,8 +271,8 @@ function Tally({
                 animate={{ opacity: 1, scale: 1 }}
                 transition={reduced ? { duration: 0.12, delay: 0 } : { delay: 0.35 + i * 0.06, duration: 0.3 }}
                 className={cx(
-                  'flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left',
-                  spanLast && 'col-span-2 mx-auto w-full max-w-[calc(50%-0.32rem)]',
+                  'flex min-w-0 items-center gap-2.5 overflow-hidden rounded-xl border px-3 py-2.5 text-left',
+                  spanLast && 'min-[380px]:col-span-2 min-[380px]:mx-auto min-[380px]:w-full min-[380px]:max-w-[calc(50%-0.32rem)]',
                   leader
                     ? shieldMode
                       ? 'border-gold-300/70 bg-gradient-to-b from-gold-400/18 to-[#1c1610]/92 shadow-[0_0_22px_-8px_rgba(212,173,79,0.55)]'
@@ -287,7 +287,7 @@ function Tally({
                   </span>
                   <span
                     className={cx(
-                      'mt-0.5 inline-flex items-baseline gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums',
+                      'mt-0.5 inline-flex max-w-full items-baseline gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap tabular-nums',
                       leader
                         ? shieldMode
                           ? 'border-gold-300/45 bg-gold-400/20 text-gold-200'

@@ -337,12 +337,14 @@
   .holo-card .char-glare-spot {
     opacity: calc(var(--tilt-mag, 0) * 0.52);
   }
-  .safe-bottom {
-    padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
-  }
-  .safe-top {
-    padding-top: max(env(safe-area-inset-top), 0.5rem);
-  }
+}
+
+@utility safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom), var(--safe-bottom-min, 0.75rem));
+}
+
+@utility safe-top {
+  padding-top: max(env(safe-area-inset-top), var(--safe-top-min, 0.5rem));
 }
 
 @media (prefers-reduced-motion: reduce) {

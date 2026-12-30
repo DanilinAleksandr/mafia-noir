@@ -102,10 +102,10 @@ export function MyCardDock({
             exit={{ opacity: 0 }}
             transition={{ duration: fast ? 0.16 : 0.22 }}
             onClick={closeCard}
-            className="safe-top safe-bottom fixed inset-0 z-40 flex flex-col items-center justify-center overflow-y-auto bg-black/78 px-5 py-6 backdrop-blur-[3px]"
+            className="fixed inset-0 z-40 flex flex-col items-center justify-center overflow-y-auto bg-black/78 px-5 pt-[max(env(safe-area-inset-top),1.5rem)] pb-[max(env(safe-area-inset-bottom),1.5rem)] backdrop-blur-[3px]"
             data-testid="my-card-peek"
           >
-            <div className="safe-top fixed top-3 right-3 z-50">
+            <div className="fixed top-[max(env(safe-area-inset-top),0.75rem)] right-3 z-50">
               <IconButton label={t.common.close} onClick={(e) => { e.stopPropagation(); closeCard(); }}>
                 <IconX />
               </IconButton>

@@ -623,6 +623,8 @@ export interface ViewPlayer {
   /** Роль, если зритель вправе её знать; иначе null. */
   role: RoleId | null;
   team: Team | null;
+  /** Реальный напарник по чёрной команде (не разведка Консильери). */
+  ally?: boolean;
   /** Причина смерти, если она объявлена всем. */
   deathCause: DeathCause | null;
   /** Молчит сегодня (Шантажист). */

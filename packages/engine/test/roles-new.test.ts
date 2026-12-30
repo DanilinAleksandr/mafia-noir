@@ -443,6 +443,38 @@ describe('Новые роли: Фокусник, Снайпер, Отравит�
     expect(viewFor(state, null).events.some((e) => e.type === 'silenced')).toBe(false);
   });
 
+  it('Консильери + Фокусник: разведанная подменённая цель получает team black, но ally: false', () => {
+    let state = createGame(
+      {},
+      [
+        { id: 'd', name: 'Дон', role: 'don' },
+        { id: 'con', name: 'Консильери', role: 'consigliere' },
+        { id: 'f', name: 'Фокусник', role: 'magician' },
+        { id: 'c1', name: 'Мирный 1', role: 'civilian' },
+        { id: 'c2', name: 'Мирный 2', role: 'civilian' },
+      ],
+      21,
+    ).state;
+    // Ночь 1: Фокусник меняет c1 ↔ d, Консильери разведывает c1 и получает roleLearned: don
+    state = submitNightAction(state, 'd', { kind: 'mafiaVote', target: null }).state;
+    state = submitNightAction(state, 'con', { kind: 'mafiaVote', target: null }).state;
+    state = submitNightAction(state, 'con', { kind: 'ability', ability: 'scout', targets: ['c1'] }).state;
+    state = submitNightAction(state, 'f', { kind: 'ability', ability: 'swap', targets: ['c1', 'd'] }).state;
+    state = submitNightAction(state, 'c1', { kind: 'pass' }).state;
+    state = submitNightAction(state, 'c2', { kind: 'pass' }).state;
+    state = resolveNight(state).state;
+
+    const donView = viewFor(state, 'd');
+    const c1AsSeenByDon = donView.players.find((p) => p.id === 'c1')!;
+    const conAsSeenByDon = donView.players.find((p) => p.id === 'con')!;
+    const selfAsSeenByDon = donView.players.find((p) => p.id === 'd')!;
+    expect(c1AsSeenByDon.role).toBe('don');
+    expect(c1AsSeenByDon.team).toBe('black');
+    expect(c1AsSeenByDon.ally).toBe(false);
+    expect(conAsSeenByDon.ally).toBe(true);
+    expect(selfAsSeenByDon.ally).toBe(true);
+  });
+
   it('Всего 29 ролей в каталоге', () => {
     expect(ROLE_IDS).toHaveLength(29);
   });

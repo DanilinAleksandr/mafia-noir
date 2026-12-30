@@ -3,7 +3,9 @@
  */
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Component,
   type ButtonHTMLAttributes,
+  type ErrorInfo,
   type InputHTMLAttributes,
   type ReactNode,
   useEffect,
@@ -310,13 +312,83 @@ export function Ornament({ className }: { className?: string }) {
 }
 
 export function Spinner({ className }: { className?: string }) {
+  const hasSize = Boolean(className && /\b(h-|w-|size-)/.test(className));
   return (
-    <span
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
       role="status"
       aria-label={t.common.loading}
-      className={cx('inline-block h-5 w-5 animate-spin rounded-full border-2 border-gold-400/30 border-t-gold-300', className)}
-    />
+      className={cx('inline-block shrink-0 animate-spin', !hasSize && 'h-5 w-5', className)}
+    >
+      <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="2.5" className="text-gold-400/25" />
+      <circle
+        cx="12"
+        cy="12"
+        r="9.5"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeDasharray="44 60"
+        strokeDashoffset="14"
+        className="text-gold-300"
+      />
+    </svg>
   );
+}
+
+export class LocalErrorBoundary extends Component<
+  { children: ReactNode; onClose?: () => void; resetKey?: unknown; title?: string },
+  { hasError: boolean; prevResetKey: unknown }
+> {
+  override state = { hasError: false, prevResetKey: this.props.resetKey };
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  static getDerivedStateFromProps(
+    props: { resetKey?: unknown },
+    state: { hasError: boolean; prevResetKey: unknown },
+  ): { hasError: boolean; prevResetKey: unknown } | null {
+    if (props.resetKey !== state.prevResetKey) {
+      return { hasError: false, prevResetKey: props.resetKey };
+    }
+    return null;
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error('Ошибка загрузки блока:', error, info);
+  }
+
+  override render(): ReactNode {
+    if (this.state.hasError) {
+      return (
+        <div
+          role="alert"
+          className="mx-auto my-4 max-w-sm space-y-3 rounded-2xl border border-gold-400/25 bg-[#120f15]/95 p-5 text-center shadow-xl"
+        >
+          <p className="gold-text font-display text-lg font-bold">{this.props.title ?? 'Не удалось загрузить экран'}</p>
+          <p className="text-xs text-muted">Проверьте интернет и попробуйте снова.</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button
+              tone="gold"
+              size="sm"
+              onClick={() => this.setState({ hasError: false, prevResetKey: this.props.resetKey })}
+            >
+              Повторить
+            </Button>
+            {this.props.onClose ? (
+              <Button tone="quiet" size="sm" onClick={this.props.onClose}>
+                {t.common.close}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 /** Полоса прогресса «сходили X из Y». */
@@ -462,13 +534,17 @@ export function useConfirm(): [ReactNode, (text: string, action: () => void, ton
             onClick={(e) => e.stopPropagation()}
           >
             <p className="mb-5 text-[17px] leading-snug">{state.text}</p>
-            <div className="flex gap-3">
-              <Button tone="quiet" block onClick={() => setState(null)}>
+            <div className="flex flex-wrap gap-2.5 sm:flex-nowrap sm:gap-3">
+              <Button
+                tone="quiet"
+                onClick={() => setState(null)}
+                className="min-w-0 flex-1 basis-[110px] px-3 text-sm sm:px-5 sm:text-[15px]"
+              >
                 {t.common.cancel}
               </Button>
               <Button
                 tone={state.tone === 'danger' ? 'wine' : 'gold'}
-                block
+                className="min-w-0 flex-1 basis-[110px] px-3 text-sm sm:px-5 sm:text-[15px]"
                 onClick={() => {
                   if (firedRef.current) return;
                   firedRef.current = true;

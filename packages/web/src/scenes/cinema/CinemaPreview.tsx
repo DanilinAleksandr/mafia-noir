@@ -27,7 +27,7 @@ export function CinemaPreview({ onClose }: { onClose: () => void }) {
         />
       </div>
 
-      <div className="safe-top pointer-events-none relative z-20 flex items-center justify-between gap-2 bg-gradient-to-b from-black/85 via-black/45 to-transparent px-4 pt-4 pb-8">
+      <div className="pointer-events-none relative z-20 flex items-center justify-between gap-2 bg-gradient-to-b from-black/85 via-black/45 to-transparent px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-8">
         <div>
           <p className="text-[11px] font-bold tracking-[0.24em] text-gold-300/85 uppercase">Кинорежим</p>
           <p className="text-xs text-muted">{active.caption}</p>
@@ -47,7 +47,7 @@ export function CinemaPreview({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      <div className="safe-bottom pointer-events-none relative z-20 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-3 pt-10 pb-4">
+      <div className="pointer-events-none relative z-20 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-3 pt-10 pb-[max(env(safe-area-inset-bottom),1rem)]">
         <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-5 gap-1.5">
           {CINEMA_EFFECTS.map((item) => (
             <button

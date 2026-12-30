@@ -1,5 +1,5 @@
 import { LIMITS, normalizeRoomCode } from '@mafia/protocol';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Screen } from '../App';
 import { IconLock } from '../components/icons';
 import { TopBar } from '../components/TopBar';
@@ -34,6 +34,13 @@ export function JoinForm({
   const [editPassword, setEditPassword] = useState(() => !initialPassword || Boolean(revealPasswordOnError));
   const [error, setError] = useState<string | null>(initialError ?? null);
   const [busy, setBusy] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -47,14 +54,17 @@ export function JoinForm({
     try {
       // проверка, что комната есть и в неё можно войти: иначе WebSocket к ней не откроется вовсе
       const info = await roomInfo(normalized);
+      if (!mountedRef.current) return;
       if (!info.joinable) {
         setBusy(false);
         return setError(info.stage === 'lobby' ? 'В комнате нет свободных мест' : t.entry.roomStarted);
       }
     } catch (e) {
+      if (!mountedRef.current) return;
       setBusy(false);
       return setError(e instanceof ApiError ? e.message : t.errors.unknown);
     }
+    if (!mountedRef.current) return;
     rememberNickname(name.trim());
     onJoin({ code: normalized, name: name.trim(), password });
   };

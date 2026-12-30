@@ -113,7 +113,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
   const canPickupVideo = prefs.pickupAnim && !reduced;
   const canPutdownVideo = prefs.putdownAnim && !reduced;
   const teammates = useMemo(
-    () => (you?.team === 'black' ? view.players.filter((p) => p.team === 'black' && p.id !== you.id) : []),
+    () => (you?.team === 'black' ? view.players.filter((p) => (p.ally ?? p.team === 'black') && p.id !== you.id) : []),
     [view.players, you],
   );
 
@@ -180,7 +180,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
     stopPickupVideo();
     const tl = timelineRef.current;
     if (tl) {
-      if (tl.time() < T.land) tl.time(T.land);
+      if (tl.time() < T.land) tl.time(T.land, true);
       tl.play();
     }
   }, [stopPickupVideo]);
@@ -214,7 +214,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
       setShowEmptyTable(true);
       stopPickupVideo();
       const tl = timelineRef.current;
-      if (tl && tl.time() < T.land - 0.35) tl.time(T.land - 0.35);
+      if (tl && tl.time() < T.land - 0.35) tl.time(T.land - 0.35, true);
       return;
     }
     pickupActiveRef.current = true;
@@ -445,7 +445,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
         if (root.current) gsap.set(root.current.querySelectorAll('.dk-prompt, .dk-subtitle'), { autoAlpha: 0 });
         setShowEmptyTable(true);
         stopPickupVideo();
-        tl.progress(1);
+        tl.progress(1, true);
         setHoloUnlocked(true);
       },
     };
@@ -601,7 +601,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
         style={{ background: `radial-gradient(45% 32% at 50% ${(centerY / size.h) * 100}%, #ffffffee, ${palette.primary}aa 45%, transparent 75%)` }}
       />
 
-      <header className="dk-title safe-top fixed inset-x-0 top-0 pt-2 text-center">
+      <header className="dk-title safe-top fixed inset-x-0 top-0 text-center">
         <p className="mx-auto flex max-w-[260px] items-center justify-center gap-2 text-[11px] font-bold tracking-[0.3em] text-gold-300/90 uppercase">
           <span className="h-px flex-1 bg-gradient-to-r from-transparent to-gold-400/50" aria-hidden />
           <span className="text-[10px] text-gold-300/80" aria-hidden>◇</span>

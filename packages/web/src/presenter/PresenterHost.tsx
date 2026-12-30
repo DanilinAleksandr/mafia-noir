@@ -6,6 +6,7 @@
  */
 import { AnimatePresence, motion } from 'framer-motion';
 import { Suspense, useEffect, useRef } from 'react';
+import { LocalErrorBoundary } from '../components/ui';
 import { SceneStage } from '../scenes/SceneStage';
 import { SCENES } from '../scenes/registry';
 import { useNames } from '../screens/game/useNames';
@@ -52,19 +53,25 @@ export function PresenterHost({ holdNightReport = false }: { holdNightReport?: b
           className="relative z-30"
         >
           <SceneStage hostSkip={isHost && live ? () => void store.advance() : null}>
-            <Suspense fallback={<div className="fixed inset-0 z-30 bg-ink" />}>
-              <Scene
-                presentation={presentation}
-                view={game.view}
-                events={events}
-                name={name}
-                display={game.display}
-                prefs={prefs}
-                quality={quality(prefs)}
-                live={live}
-                onComplete={() => store.presenter.complete(presentation.id)}
-              />
-            </Suspense>
+            <LocalErrorBoundary
+              resetKey={presentation.id}
+              onClose={() => store.presenter.complete(presentation.id)}
+              title="Не удалось загрузить сцену"
+            >
+              <Suspense fallback={<div className="fixed inset-0 z-30 bg-ink" />}>
+                <Scene
+                  presentation={presentation}
+                  view={game.view}
+                  events={events}
+                  name={name}
+                  display={game.display}
+                  prefs={prefs}
+                  quality={quality(prefs)}
+                  live={live}
+                  onComplete={() => store.presenter.complete(presentation.id)}
+                />
+              </Suspense>
+            </LocalErrorBoundary>
           </SceneStage>
         </motion.div>
       ) : null}
