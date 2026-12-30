@@ -282,8 +282,8 @@ function isRoleEnabledInConfig(ctx: Ctx, role: RoleId): boolean {
 function twoVersionsAbsentPool(ctx: Ctx): RoleId[] {
   const aliveRoles = new Set(alivePlayers(ctx.state).map((p) => p.role));
   const comp = ctx.state.config.composition;
-  const source: readonly RoleId[] = comp.preset ? [...new Set(comp.preset)] : ROLE_IDS;
-  return source.filter((r) => !aliveRoles.has(r) && isRoleEnabledInConfig(ctx, r));
+  if (comp.preset !== null) return ROLE_IDS.filter((r) => !aliveRoles.has(r));
+  return ROLE_IDS.filter((r) => !aliveRoles.has(r) && isRoleEnabledInConfig(ctx, r));
 }
 
 function isEligible(ctx: Ctx, id: CityEventId, _lastNightVisitors: readonly PlayerId[]): boolean {

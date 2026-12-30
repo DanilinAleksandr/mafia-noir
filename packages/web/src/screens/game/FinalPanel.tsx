@@ -1,7 +1,7 @@
 /**
  * Финал: победитель, все роли, журнал, «Сыграть ещё раз».
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Journal } from '../../components/Journal';
 import { RoleCard } from '../../components/RoleCard';
 import { IconCrown } from '../../components/icons';
@@ -25,6 +25,7 @@ export function FinalPanel({ isHost }: { isHost: boolean }) {
   const name = useNames();
   const [logOpen, setLogOpen] = useState(false);
   const [busyAgain, setBusyAgain] = useState(false);
+  const busyAgainRef = useRef(false);
   if (!result) return null;
   const winners = new Set(result.winners);
   const winnerNames = result.winners.map((id) => name(id));
@@ -102,9 +103,15 @@ export function FinalPanel({ isHost }: { isHost: boolean }) {
             size="lg"
             disabled={busyAgain}
             onClick={async () => {
+              if (busyAgainRef.current || busyAgain) return;
+              busyAgainRef.current = true;
               setBusyAgain(true);
-              await store.toLobby();
-              setBusyAgain(false);
+              try {
+                await store.toLobby();
+              } finally {
+                busyAgainRef.current = false;
+                setBusyAgain(false);
+              }
             }}
             data-testid="play-again"
           >

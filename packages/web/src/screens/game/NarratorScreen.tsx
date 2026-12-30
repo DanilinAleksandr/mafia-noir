@@ -48,6 +48,10 @@ export function NarratorScreen() {
   const [confirmNode, confirm] = useConfirm();
   const isHost = state.room?.hostId === state.memberId;
   const advance = t.game.advance[game.stage];
+  const presentationId = state.presentation?.id ?? null;
+  useEffect(() => {
+    if (presentationId !== null) setSheet(null);
+  }, [presentationId]);
 
   const moveText = (entry: NightEntry | undefined): string | null => {
     if (!entry) return null;

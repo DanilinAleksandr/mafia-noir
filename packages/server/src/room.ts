@@ -194,38 +194,43 @@ export class Room extends DurableObject<Env> {
         if (this.room) return null;
         const now = this.now();
         const host: Member = { id: 'm1', name: input.name, tokenHash, joinedAt: now };
-        this.room = {
-          v: ROOM_STATE_VERSION,
-          code: input.code,
-          createdAt: now,
-          lastActivityAt: now,
-          password,
-          hostId: host.id,
-          // если создатель закроет вкладку, не успев открыть WebSocket, автопередача прав всё равно сработает
-          hostOfflineSince: now,
-          members: [host],
-          nextMemberSeq: 2,
-          settings: defaultRoomSettings(input.hostMode),
-          stage: 'lobby',
-          game: null,
-          players: [],
-          rev: 0,
-          step: 0,
-          sync: null,
-          discussion: false,
-          stageDeadline: null,
-          pausedAt: null,
-          chat: [],
-          chatSeq: 0,
-          attempts: {},
-          idleCheckAt: now + LIMITS_SERVER.idleMs,
-          alarmAt: null,
-        };
         const tx = emptyTx();
-        tx.dirty = true;
-        await this.commit(tx);
-        this.verifiedPasswordDigest = fastDigest;
-        return { memberId: host.id, token };
+        try {
+          this.room = {
+            v: ROOM_STATE_VERSION,
+            code: input.code,
+            createdAt: now,
+            lastActivityAt: now,
+            password,
+            hostId: host.id,
+            // если создатель закроет вкладку, не успев открыть WebSocket, автопередача прав всё равно сработает
+            hostOfflineSince: now,
+            members: [host],
+            nextMemberSeq: 2,
+            settings: defaultRoomSettings(input.hostMode),
+            stage: 'lobby',
+            game: null,
+            players: [],
+            rev: 0,
+            step: 0,
+            sync: null,
+            discussion: false,
+            stageDeadline: null,
+            pausedAt: null,
+            chat: [],
+            chatSeq: 0,
+            attempts: {},
+            idleCheckAt: now + LIMITS_SERVER.idleMs,
+            alarmAt: null,
+          };
+          tx.dirty = true;
+          await this.commit(tx);
+          this.verifiedPasswordDigest = fastDigest;
+          return { memberId: host.id, token };
+        } catch (error) {
+          await this.reloadRoomFromStorage();
+          throw error;
+        }
       });
     } finally {
       this.creating = false;
@@ -383,29 +388,34 @@ export class Room extends DurableObject<Env> {
       if (!room) return;
       const now = this.now();
       const tx = emptyTx();
-      room.alarmAt = null;
-      tx.dirty = true;
-
-      if (now >= room.idleCheckAt) {
-        if (now - room.lastActivityAt >= LIMITS_SERVER.idleMs) {
-          await this.destroy('ROOM_CLOSED', tx);
-          return;
-        }
-        room.idleCheckAt = room.lastActivityAt + LIMITS_SERVER.idleMs;
-      }
       try {
-        this.maybeTransferHost(now, tx);
-        if (room.stage === 'game' && room.game && this.onlineIds().size > 0) {
-          if (room.sync && now >= room.sync.deadline) this.openGate(tx);
-          else if (room.stageDeadline !== null && now >= room.stageDeadline) this.forceAdvance(tx);
+        room.alarmAt = null;
+        tx.dirty = true;
+
+        if (now >= room.idleCheckAt) {
+          if (now - room.lastActivityAt >= LIMITS_SERVER.idleMs) {
+            await this.destroy('ROOM_CLOSED', tx);
+            return;
+          }
+          room.idleCheckAt = room.lastActivityAt + LIMITS_SERVER.idleMs;
         }
+        try {
+          this.maybeTransferHost(now, tx);
+          if (room.stage === 'game' && room.game && this.onlineIds().size > 0) {
+            if (room.sync && now >= room.sync.deadline) this.openGate(tx);
+            else if (room.stageDeadline !== null && now >= room.stageDeadline) this.forceAdvance(tx);
+          }
+        } catch (error) {
+          // ошибка в таймере не должна зацикливать будильник: сбрасываем сроки и идём дальше
+          console.error(JSON.stringify({ event: 'alarm_error', code: room.code, error: String(error) }));
+          room.stageDeadline = null;
+          room.sync = null;
+        }
+        await this.commit(tx);
       } catch (error) {
-        // ошибка в таймере не должна зацикливать будильник: сбрасываем сроки и идём дальше
-        console.error(JSON.stringify({ event: 'alarm_error', code: room.code, error: String(error) }));
-        room.stageDeadline = null;
-        room.sync = null;
+        await this.reloadRoomFromStorage();
+        console.error(JSON.stringify({ event: 'alarm_commit_error', error: String(error) }));
       }
-      await this.commit(tx);
     });
   }
 
@@ -793,24 +803,29 @@ export class Room extends DurableObject<Env> {
       if (this.sockets(ws).some((s) => s.att.m === memberId)) return;
 
       const tx = emptyTx();
-      const now = this.now();
-      if (memberId === room.hostId && room.hostOfflineSince === null) {
-        room.hostOfflineSince = now;
-        tx.dirty = true;
+      try {
+        const now = this.now();
+        if (memberId === room.hostId && room.hostOfflineSince === null) {
+          room.hostOfflineSince = now;
+          tx.dirty = true;
+        }
+        tx.roomTouched = true;
+        if (room.stage === 'game' && room.sync) {
+          tx.gameTouched = true;
+          this.maybeOpenGate(tx, ws);
+        } else if (room.stage === 'game' && room.game && stageOf(room) === 'day' && room.game.day?.ghostVote) {
+          tx.gameTouched = true;
+          if (this.allDayVotesIn(ws)) this.resolve(resolveVote(room.game), tx);
+        }
+        if (room.stage === 'game' && this.onlineIds(ws).size === 0 && room.pausedAt == null) {
+          room.pausedAt = now;
+          tx.dirty = true;
+        }
+        await this.commit(tx, ws);
+      } catch (error) {
+        await this.reloadRoomFromStorage();
+        console.error(JSON.stringify({ event: 'socket_gone_error', error: String(error) }));
       }
-      tx.roomTouched = true;
-      if (room.stage === 'game' && room.sync) {
-        tx.gameTouched = true;
-        this.maybeOpenGate(tx, ws);
-      } else if (room.stage === 'game' && room.game && stageOf(room) === 'day' && room.game.day?.ghostVote) {
-        tx.gameTouched = true;
-        if (this.allDayVotesIn(ws)) this.resolve(resolveVote(room.game), tx);
-      }
-      if (room.stage === 'game' && this.onlineIds(ws).size === 0 && room.pausedAt == null) {
-        room.pausedAt = now;
-        tx.dirty = true;
-      }
-      await this.commit(tx, ws);
     });
   }
 
@@ -1086,8 +1101,8 @@ export class Room extends DurableObject<Env> {
         ? { ...baseSettings, composition: { ...baseSettings.composition, preset: null } }
         : baseSettings,
       presetHidden,
-      startIssues,
-      // предупреждения называют роли состава — вместе со скрытым составом скрываются и они
+      // ошибки состава и предупреждения могут называть роли скрытого пресета — скрываем их от не-хостов
+      startIssues: presetHidden ? [] : startIssues,
       startWarnings: presetHidden ? [] : startWarnings,
     };
   }
@@ -1286,6 +1301,11 @@ export class Room extends DurableObject<Env> {
     tx.welcome = null;
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+  }
+
+  private async reloadRoomFromStorage(): Promise<void> {
+    this.room = (await this.ctx.storage.get<RoomState>('room')) ?? null;
+    if (!this.room) this.verifiedPasswordDigest = null;
   }
 
   private async fail(ws: WebSocket, error: unknown, re: number | null, tx: Tx): Promise<void> {

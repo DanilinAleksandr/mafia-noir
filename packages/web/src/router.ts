@@ -55,19 +55,22 @@ function snapshot(): string {
   return window.location.pathname + window.location.search;
 }
 
-let internalDepth = 0;
+function readDepth(): number {
+  const d = (window.history.state as { __mafiaDepth?: unknown } | null)?.__mafiaDepth;
+  return typeof d === 'number' && Number.isInteger(d) && d >= 0 ? d : 0;
+}
 
 export function canGoBackInApp(): boolean {
-  return internalDepth > 0;
+  return readDepth() > 0;
 }
 
 export function navigate(path: string, options: { replace?: boolean } = {}): void {
   if (snapshot() === path) return;
+  const cur = readDepth();
   if (options.replace) {
-    window.history.replaceState(null, '', path);
+    window.history.replaceState({ __mafiaDepth: cur }, '', path);
   } else {
-    window.history.pushState(null, '', path);
-    internalDepth += 1;
+    window.history.pushState({ __mafiaDepth: cur + 1 }, '', path);
   }
   for (const listener of listeners) listener();
 }

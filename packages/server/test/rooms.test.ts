@@ -987,4 +987,15 @@ describe('Ручной состав и скрытный режим', () => {
       expect(remaining.size).toBe(0);
     });
   });
+
+  it('при скрытом ручном preset (stealth) не-хост получает startIssues: [], даже если состав невалиден', async () => {
+    const table = await Table.create(3, {
+      settings: { display: 'stealth', composition: { preset: ['mafia', 'mafia', 'mafia', 'civilian'] } },
+    });
+    const [host, guest] = table.clients as [Client, Client];
+    expect(host.room?.startIssues.length).toBeGreaterThan(0);
+    expect(guest.room?.presetHidden).toBe(true);
+    expect(guest.room?.startIssues).toEqual([]);
+    await table.closeAll();
+  });
 });

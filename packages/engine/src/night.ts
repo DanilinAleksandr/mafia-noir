@@ -533,6 +533,7 @@ export function resolveNight(state: GameState): StepResult {
     for (const act of ofStep(live, 'attack')) {
       if (act.def.id === 'ignite') {
         const burned = (s.doused ?? []).filter((id) => id !== act.actor.id && findPlayer(s, id)?.alive);
+        const shownBurned = (s.dousedShown ?? s.doused ?? []).filter((id) => id !== act.actor.id && findPlayer(s, id)?.alive);
         s.doused = [];
         s.dousedShown = [];
         for (const id of burned) {
@@ -540,7 +541,7 @@ export function resolveNight(state: GameState): StepResult {
         }
         emit(ctx, 'ignited', {
           actors: [act.actor.id],
-          targets: burned,
+          targets: shownBurned,
           data: {},
           visibility: toPlayers(act.actor.id),
         });
@@ -678,9 +679,12 @@ export function resolveNight(state: GameState): StepResult {
       });
     } else if (act.def.id === 'poison') {
       // если Доктор/Ведьма лечили фактическую цель в ночь отравления — яд нейтрализован,
-      // но запись сохраняем с `neutralized: true`, чтобы не раскрыть лечение мафии на следующую ночь
-      if (!willDie.has(target)) {
-        const neutralized = healed.has(target);
+      // но запись сохраняем с `neutralized: true`, чтобы не раскрыть лечение мафии на следующую ночь.
+      // То же самое, если реальная подменённая цель погибла, а видимая мафии цель (shownTarget) осталась жива.
+      const realDead = willDie.has(target);
+      const fakeAlive = shownTarget !== target && !willDie.has(shownTarget);
+      if (!realDead || fakeAlive) {
+        const neutralized = realDead || healed.has(target);
         const list = (s.poisoned ??= []);
         const existing = list.find((p) => p.target === target);
         if (!existing) {

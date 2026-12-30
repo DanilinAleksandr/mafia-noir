@@ -31,9 +31,9 @@ describe('digest — пересказ событий', () => {
     s = submitNightAction(s, 'm5', { kind: 'pass' }).state;
     s = resolveNight(s).state;
     const forCivilian = digest(segment(eventsFor(s, 'm5'), 'nightStarted'), { me: 'm5', night: true });
-    expect(forCivilian.public).toEqual([{ kind: 'quietNight' }, { kind: 'saved', target: null, by: null, mine: false }]);
+    expect(forCivilian.public).toEqual([{ kind: 'quietNight' }, { kind: 'saved', target: null, by: null, mine: false, phase: 'night' }]);
     const forDoctor = digest(segment(eventsFor(s, 'm3'), 'nightStarted'), { me: 'm3', night: true });
-    expect(forDoctor.private).toContainEqual({ kind: 'saved', target: 'm4', by: 'heal', mine: true });
+    expect(forDoctor.private).toContainEqual({ kind: 'saved', target: 'm4', by: 'heal', mine: true, phase: 'night' });
   });
 
   it('результат проверки Комиссара — только в личном', () => {

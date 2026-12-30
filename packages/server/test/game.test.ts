@@ -1073,4 +1073,28 @@ describe('personalScenes: Любовница + Перепутанные адре
     expect(personalScenes(rBg.state, rBg.events, 'c2', 'stealth')).toMatchObject([{ ability: 'guard', saved: true }]);
     expect(personalScenes(rBg.state, rBg.events, 'c1', 'stealth')).toEqual([]);
   });
+
+  it('personalScenes не шлёт сцену silence игроку, погибшему этой же ночью', () => {
+    let g = createGame(
+      {},
+      [
+        { id: 'b', name: 'Шантажист', role: 'blackmailer' },
+        { id: 'm', name: 'Мафия', role: 'mafia' },
+        { id: 'c1', name: 'Мирный 1', role: 'civilian' },
+        { id: 'c2', name: 'Мирный 2', role: 'civilian' },
+        { id: 'c3', name: 'Мирный 3', role: 'civilian' },
+      ],
+      41,
+    ).state;
+    g = submitNightAction(g, 'b', { kind: 'mafiaVote', target: 'c1' }).state;
+    g = submitNightAction(g, 'm', { kind: 'mafiaVote', target: 'c1' }).state;
+    g = submitNightAction(g, 'b', { kind: 'ability', ability: 'silence', targets: ['c1'] }).state;
+    g = submitNightAction(g, 'c1', { kind: 'pass' }).state;
+    g = submitNightAction(g, 'c2', { kind: 'pass' }).state;
+    g = submitNightAction(g, 'c3', { kind: 'pass' }).state;
+    const res = resolveNight(g);
+    expect(res.state.players.find((p) => p.id === 'c1')?.alive).toBe(false);
+    expect(personalScenes(res.state, res.events, 'c1', 'stealth')).toEqual([]);
+    expect(personalScenes(res.state, res.events, 'c1', 'cinema')).toEqual([]);
+  });
 });

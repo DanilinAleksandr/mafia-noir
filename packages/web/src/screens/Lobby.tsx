@@ -3,13 +3,13 @@
  * На широких экранах (ПК) раскладывается в 2 колонки: слева код и участники, справа настройки и запуск.
  */
 import { AnimatePresence, motion } from 'framer-motion';
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useRef, useState } from 'react';
 import { Screen } from '../App';
 import { Avatar } from '../components/players';
 import { IconBook, IconCog, IconCrown, IconDoor, IconEye, IconGuide, IconQr, IconShare } from '../components/icons';
 import { Button, IconButton, LocalErrorBoundary, Panel, SectionTitle, Sheet, Toggle, cx, useConfirm } from '../components/ui';
 import { t } from '../i18n';
-import { shareLink } from '../lib/share';
+import { copyText, shareLink } from '../lib/share';
 import { inviteUrl } from '../net/config';
 import { roomPassword } from '../net/session';
 import { navigate } from '../router';
@@ -32,6 +32,7 @@ export function Lobby() {
   const [qrOpen, setQrOpen] = useState(false);
   const [includePwd, setIncludePwd] = useState(true);
   const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [confirmNode, confirm] = useConfirm();
   if (!room) return null;
@@ -50,7 +51,7 @@ export function Lobby() {
   };
 
   const copyQrLink = async () => {
-    const result = await shareLink({ title: t.appName, text: t.lobby.shareText(room.code), url: qrUrl });
+    const result = await copyText(qrUrl);
     if (result === 'copied') store.toast('Ссылка скопирована', 'success');
     if (result === 'failed') store.toast(t.lobby.copyFailed, 'error');
   };
@@ -240,10 +241,15 @@ export function Lobby() {
                   size="lg"
                   disabled={starting || room.startIssues.length > 0}
                   onClick={async () => {
-                    if (starting) return;
+                    if (startingRef.current || starting) return;
+                    startingRef.current = true;
                     setStarting(true);
-                    await store.start();
-                    setStarting(false);
+                    try {
+                      await store.start();
+                    } finally {
+                      startingRef.current = false;
+                      setStarting(false);
+                    }
                   }}
                 >
                   {t.lobby.start}

@@ -592,6 +592,60 @@ describe('generateComposition: обязательные роли, бюджет �
     expect(witchCount).toBeLessThan(priestCount);
   });
 
+  it('soloOnlyMode учитывает обязательного не-убийственного нейтрала (Шут) и вместимость n мест', () => {
+    // 1) Выключенные чёрные + Маньяк + обязательный Шут: нет ложного NO_BLACK
+    const noBlackCfg: GameConfigInput = {
+      composition: {
+        allowSoloKillerWithoutMafia: true,
+        maxKillers: 1,
+        roles: {
+          mafia: { enabled: false },
+          don: { enabled: false },
+          lawyer: { enabled: false },
+          blackmailer: { enabled: false },
+          consigliere: { enabled: false },
+          poisoner: { enabled: false },
+          maniac: { min: 1 },
+          jester: { min: 1 },
+        },
+      },
+    };
+    const r1 = expectOk(generateComposition(6, noBlackCfg, 'solo-jester-1'));
+    expect(r1.roles).toContain('maniac');
+    expect(r1.roles).toContain('jester');
+
+    // 2) Включённые чёрные + maxKillers: 1 + обязательные Маньяк и Шут: без мафии (не нарушает maxKillers)
+    const maxOneCfg: GameConfigInput = {
+      composition: {
+        allowSoloKillerWithoutMafia: true,
+        maxKillers: 1,
+        roles: {
+          maniac: { min: 1 },
+          jester: { min: 1 },
+        },
+      },
+    };
+    for (let i = 0; i < 10; i++) {
+      const r2 = expectOk(generateComposition(6, maxOneCfg, `solo-max1-${i}`));
+      expect(r2.roles).toContain('maniac');
+      expect(r2.roles).toContain('jester');
+      expect(r2.roles.some((id) => ROLES[id].team === 'black')).toBe(false);
+    }
+
+    // 3) 7 игроков, ограниченная квота красных (max: 5), allowSoloKillerWithoutMafia: 30 сидов без NOT_ENOUGH_ROLES
+    const sevenCfg: GameConfigInput = {
+      composition: {
+        allowSoloKillerWithoutMafia: true,
+        maxKillers: 1,
+        quotas: { red: { max: 5 } },
+      },
+    };
+    for (let i = 0; i < 30; i++) {
+      const r3 = expectOk(generateComposition(7, sevenCfg, `solo-7-${i}`));
+      expect(r3.roles).toHaveLength(7);
+    }
+  });
+
   it('у всех 30 событий города уникальные постоянные номера выпусков 1..30', () => {
     expect(CITY_EVENT_LIST).toHaveLength(30);
     const issues = CITY_EVENT_LIST.map((ev) => ev.issue);

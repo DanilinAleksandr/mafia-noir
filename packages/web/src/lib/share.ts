@@ -9,17 +9,34 @@ function legacyCopy(text: string): boolean {
   try {
     const area = document.createElement('textarea');
     area.value = text;
-    area.setAttribute('readonly', '');
+    area.contentEditable = 'true';
+    area.readOnly = false;
     area.style.position = 'fixed';
+    area.style.top = '0';
+    area.style.left = '0';
+    area.style.fontSize = '16px';
     area.style.opacity = '0';
     document.body.appendChild(area);
-    area.select();
+    area.focus();
+    area.setSelectionRange(0, text.length);
     const ok = document.execCommand('copy');
     document.body.removeChild(area);
     return ok;
   } catch {
     return false;
   }
+}
+
+export async function copyText(text: string): Promise<'copied' | 'failed'> {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return 'copied';
+    } catch {
+      // ниже — запасной способ
+    }
+  }
+  return legacyCopy(text) ? 'copied' : 'failed';
 }
 
 export async function shareLink(data: { title: string; text: string; url: string }): Promise<ShareResult> {
@@ -32,13 +49,5 @@ export async function shareLink(data: { title: string; text: string; url: string
       // не вышло — пробуем скопировать
     }
   }
-  if (navigator.clipboard && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(data.url);
-      return 'copied';
-    } catch {
-      // ниже — запасной способ
-    }
-  }
-  return legacyCopy(data.url) ? 'copied' : 'failed';
+  return copyText(data.url);
 }

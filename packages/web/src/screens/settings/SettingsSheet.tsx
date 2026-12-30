@@ -56,6 +56,15 @@ function useSettingsDraft(
   serverRef.current = server;
 
   useEffect(() => {
+    if (!canFlush) {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      pending.current = null;
+      setDraft(serverRef.current);
+    }
+  }, [canFlush, server]);
+
+  useEffect(() => {
     if (!pending.current && inFlight.current === 0) setDraft(server);
   }, [server]);
 
@@ -68,7 +77,11 @@ function useSettingsDraft(
     timer.current = null;
     const patch = pending.current;
     pending.current = null;
-    if (!patch || !canFlushRef.current) return;
+    if (!patch) return;
+    if (!canFlushRef.current) {
+      setDraft(serverRef.current);
+      return;
+    }
     inFlight.current += 1;
     void send(clean(patch)).then(() => {
       inFlight.current = Math.max(0, inFlight.current - 1);

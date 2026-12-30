@@ -253,7 +253,10 @@ export const sfx = {
       if (!buffer || !getPrefs().sound || mutedState) return;
       const ctx = syncCtx ?? getAudioContext();
       if (!ctx || !masterGain) return;
-      if (ctx.state !== 'running') void ctx.resume().catch(() => undefined);
+      if (ctx.state !== 'running') {
+        void ctx.resume().catch(() => undefined);
+        return;
+      }
       try {
         const src = ctx.createBufferSource();
         src.buffer = buffer;

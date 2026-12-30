@@ -96,6 +96,12 @@ export function expectedScenes(
         ? event.targets.map(citySwapForRound(game.log, event.round))
         : event.targets.map(redirectForRound(game.log, event.round));
     if (!effectiveTargets.includes(playerId)) continue;
+    if (ability === 'silence') {
+      const diedThatNight = game.log.some(
+        (e) => e.type === 'death' && e.phase === 'night' && e.round === event.round && e.targets.includes(playerId),
+      );
+      if (diedThatNight) continue;
+    }
     const hideRoles = display !== 'cinema';
     if (hideRoles && STEALTH_HIDDEN.includes(ability)) continue;
     const saved = game.log.some((e) => {

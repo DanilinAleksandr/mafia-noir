@@ -195,7 +195,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
       const wp = pv.play();
       if (wp && typeof wp.then === 'function') {
         wp.then(() => {
-          if (putdownPlayTokenRef.current === token && !hiding.current && typeof pv.pause === 'function') {
+          if (putdownPlayTokenRef.current === token && !completedRef.current && typeof pv.pause === 'function') {
             pv.pause();
             if (pv.currentTime > 0.05) pv.currentTime = 0;
           }

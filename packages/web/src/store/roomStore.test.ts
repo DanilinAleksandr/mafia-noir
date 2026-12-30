@@ -505,4 +505,91 @@ describe('RoomStore', () => {
     expect(lastSession()).toMatchObject({ code: 'K7MPQ', memberId: 'm1', token: 'tok-from-local' });
     store.disconnect();
   });
+
+  it('notes и tags переживают реконнект в sameMatch даже при недоступном localStorage', () => {
+    const origGet = Storage.prototype.getItem;
+    const origSet = Storage.prototype.setItem;
+    Storage.prototype.getItem = vi.fn(() => {
+      throw new Error('QuotaExceededError');
+    });
+    Storage.prototype.setItem = vi.fn(() => {
+      throw new Error('QuotaExceededError');
+    });
+    try {
+      const store = setup();
+      store.connect({ token: 'tok' });
+      const ws1 = FakeSocket.all[0]!;
+      ws1.open();
+      const game = newGame([...ROLES]);
+      ws1.receive({
+        t: 'welcome',
+        v: PROTOCOL_VERSION,
+        memberId: 'm4',
+        token: null,
+        room: room(5, 'm1', { stage: 'game' }),
+        game: snapshot(game, 'm4', 'night', { matchId: 1, step: 1 }),
+        history: eventsFor(game, 'm4'),
+        scenes: [],
+        chat: [],
+      });
+      store.addNote('Подозрительный ход');
+      store.setTag('m1', { team: 'black', role: null });
+
+      // Обрыв и реконнект в ту же партию (sameMatch === true)
+      ws1.drop(1006);
+      vi.advanceTimersByTime(600);
+      const ws2 = FakeSocket.all[1]!;
+      ws2.open();
+      ws2.receive({
+        t: 'welcome',
+        v: PROTOCOL_VERSION,
+        memberId: 'm4',
+        token: null,
+        room: room(5, 'm1', { stage: 'game' }),
+        game: snapshot(game, 'm4', 'night', { matchId: 1, step: 1 }),
+        history: eventsFor(game, 'm4'),
+        scenes: [],
+        chat: [],
+      });
+      expect(store.getState().notes.map((n) => n.text)).toEqual(['Подозрительный ход']);
+      expect(store.getState().tags.m1).toEqual({ team: 'black', role: null });
+      store.disconnect();
+    } finally {
+      Storage.prototype.getItem = origGet;
+      Storage.prototype.setItem = origSet;
+    }
+  });
+
+  it('autoReadyNarrator не шлёт дублирующий ready до прихода ack', () => {
+    sessionStorage.removeItem('mafia.ready.K7MPQ');
+    const store = setup();
+    store.connect({ token: 'tok' });
+    const ws = FakeSocket.all[0]!;
+    ws.open();
+    const game = newGame([...ROLES]);
+    const morning = nightKill(game, 'm5');
+
+    ws.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'host',
+      token: null,
+      room: room(5, 'host', { stage: 'game' }),
+      game: snapshot(morning, null, 'morning', { matchId: 1, step: 2 }, true),
+      history: eventsFor(morning, null, true),
+      scenes: [],
+      chat: [],
+    });
+    expect(ws.json().filter((m) => m.t === 'ready' && m.step === 2)).toHaveLength(1);
+
+    // Промежуточный game-снимок прогресса готовности до ack не должен слать повторный ready
+    ws.receive({
+      t: 'game',
+      game: snapshot(morning, null, 'morning', { matchId: 1, step: 2, progress: { done: 1, total: 5 } }, true),
+      events: [],
+      scenes: [],
+    });
+    expect(ws.json().filter((m) => m.t === 'ready' && m.step === 2)).toHaveLength(1);
+    store.disconnect();
+  });
 });

@@ -81,6 +81,7 @@ export class RoomStore {
   private authToken: string | null = null;
   private matchId: number | null = null;
   private pendingReadyStep: number | null = null;
+  private lastReadyStep: number | null = null;
 
   constructor(
     code: string,
@@ -192,6 +193,7 @@ export class RoomStore {
         if (!sameMatch) {
           this.presenter.reset();
           this.pendingReadyStep = null;
+          this.lastReadyStep = null;
         }
         let nextNotes = this.state.notes;
         let nextTags = this.state.tags;
@@ -201,6 +203,8 @@ export class RoomStore {
           nextTags = {};
           saveNotes(this.state.code, null, []);
           saveTags(this.state.code, null, {});
+        } else if (sameMatch) {
+          this.matchId = incomingMatch;
         } else {
           this.matchId = incomingMatch;
           const savedNotes = loadNotes(this.state.code);
@@ -252,6 +256,7 @@ export class RoomStore {
           // партия закончилась или прервана: всё, что относилось к ней, забываем
           this.matchId = null;
           this.pendingReadyStep = null;
+          this.lastReadyStep = null;
           this.presenter.reset();
           this.set({ room: message.room, game: null, events: [], scenes: [], chat: [], unreadChat: 0, nightChoice: null });
           this.clearNotes();
@@ -331,7 +336,12 @@ export class RoomStore {
   /** Ведущему отчёты не показываются: «готов» от него уходит сразу. */
   private autoReadyNarrator(game: GameSnapshot): void {
     if (!this.isNarrator()) return;
-    if ((game.stage === 'morning' || game.stage === 'evening') && readyStep(this.state.code) !== game.step) {
+    if (
+      (game.stage === 'morning' || game.stage === 'evening') &&
+      this.pendingReadyStep !== game.step &&
+      this.lastReadyStep !== game.step &&
+      readyStep(this.state.code) !== game.step
+    ) {
       void this.ready(game.step);
     }
   }
@@ -415,6 +425,7 @@ export class RoomStore {
     const reply = await this.send({ t: 'ready', step }, { quiet: true });
     if (reply.ok) {
       if (this.pendingReadyStep === step) this.pendingReadyStep = null;
+      this.lastReadyStep = step;
       rememberReady(this.state.code, step);
     }
     return reply;

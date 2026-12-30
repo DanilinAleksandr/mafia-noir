@@ -254,6 +254,29 @@ describe('События города: каталог и механики', () =
     expect(nightOptions(m, 'p2')?.abilities.find((a) => a.id === 'heal')?.candidates).toContain('p2');
   });
 
+  it('twoVersions с ручным preset не ограничивает пул отсутствующих ролей только пресетом', () => {
+    const preset: RoleId[] = ['mafia', 'doctor', 'civilian', 'civilian'];
+    const disabled = CITY_EVENT_IDS.filter((id) => id !== 'twoVersions');
+    let s = createGame(
+      {
+        rules: { cityEventsChance: 100, disabledCityEvents: disabled },
+        composition: { preset },
+      },
+      preset.map((role, i) => ({ id: `p${i + 1}`, name: `Игрок ${i + 1}`, role })),
+      'tv-preset-1',
+    ).state;
+    // Ночь 1: все роли пресета живы, но twoVersions всё равно срабатывает и выбирает роль вне пресета
+    const res = resolveNight(passAllNight(s));
+    const ev = res.events.find(
+      (e): e is Extract<typeof e, { type: 'cityEvent' }> => e.type === 'cityEvent' && e.data.eventId === 'twoVersions',
+    );
+    expect(ev).toBeDefined();
+    expect(ev?.data.roles).toHaveLength(2);
+    const [liveRole, absentRole] = ev!.data.roles!;
+    expect(preset).toContain(liveRole);
+    expect(preset).not.toContain(absentRole);
+  });
+
   it('50 случайных партий со 100% шансом событий проходят без утечек и доходят до конца', () => {
     const roles: RoleId[] = ['mafia', 'don', 'lawyer', 'commissioner', 'doctor', 'bodyguard', 'civilian', 'civilian'];
     for (let i = 0; i < 50; i++) {

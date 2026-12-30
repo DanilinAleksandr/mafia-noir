@@ -124,12 +124,13 @@ function revealRole(ctx: Ctx, id: PlayerId): void {
 export function strike(ctx: Ctx, attacker: PlayerId, targetId: PlayerId, cause: DeathCause): void {
   const s = ctx.state;
   const target = getPlayer(s, targetId);
+  const causeHidden = Boolean(s.night?.thickFog) || undefined;
   if (target.tempArmor) {
     target.tempArmor = false;
     emit(ctx, 'saved', {
       actors: [target.id],
       targets: [target.id],
-      data: { by: 'armor', attack: cause },
+      data: { by: 'armor', attack: cause, ...(causeHidden ? { causeHidden: true } : {}) },
       visibility: toPlayers(target.id),
       stealth: saveStealth(s),
     });
@@ -140,7 +141,7 @@ export function strike(ctx: Ctx, attacker: PlayerId, targetId: PlayerId, cause: 
     emit(ctx, 'saved', {
       actors: [target.id],
       targets: [target.id],
-      data: { by: 'armor', attack: cause },
+      data: { by: 'armor', attack: cause, ...(causeHidden ? { causeHidden: true } : {}) },
       visibility: toPlayers(target.id),
       stealth: saveStealth(s),
     });

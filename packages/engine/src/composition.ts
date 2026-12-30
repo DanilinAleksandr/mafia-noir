@@ -366,25 +366,34 @@ export function generateComposition(
   // ── RNG и возможное решение «одиночный убийца вместо мафии» ──
   const rng = createRng(seedToState(seed));
   const quotas = cfg.composition.quotas;
+  const quotaMax = (q?: Quota): number | undefined => q?.exact ?? q?.max;
+  const redLeafMaxSum = RED_LEAVES.reduce(
+    (sum, cat) => sum + Math.min(quotaMax(quotas[cat]) ?? Infinity, capacity(cat)),
+    0,
+  );
+  const redMaxForSolo = Math.min(quotaMax(quotas.red) ?? Infinity, redLeafMaxSum);
   const soloEnabled = SOLO_KILLER_ROLES.filter((id) => limit[id] !== undefined);
   const blackQuotaNorm = normalizeQuota('black', quotas.black, errors);
   const neutralQuotaNorm = normalizeQuota('neutral', quotas.neutral, errors);
   const reqSoloNeutral = SOLO_KILLER_ROLES.reduce((sum, id) => sum + (requiredByRole[id] ?? 0), 0);
   const reqNonSoloNeutral = requiredByCat.neutral - reqSoloNeutral;
   const neededNeutralForSolo = reqNonSoloNeutral + Math.max(1, reqSoloNeutral);
-  const neutralMaxForSolo = neutralQuotaNorm.max ?? Math.max(defaultNeutralMax(n), reqSoloNeutral, 1);
+  const neutralCap = capacity('neutral');
+  const neutralUnconstrainedMax = Math.max(defaultNeutralMax(n), neededNeutralForSolo, Math.max(0, n - redMaxForSolo));
+  const neutralMaxForSolo = Math.min(neutralQuotaNorm.max ?? neutralUnconstrainedMax, neutralCap);
   const canPickSoloInstead =
     allowSolo &&
     soloEnabled.length > 0 &&
     requiredByCat.black === 0 &&
     (blackQuotaNorm.min ?? 0) === 0 &&
     neutralMaxForSolo >= neededNeutralForSolo;
+  const soloCanFillSeats = redMaxForSolo + neutralMaxForSolo >= n;
   const soloRequired = reqSoloNeutral > 0;
   let soloOnlyMode = false;
   if (canPickSoloInstead && errors.length === 0) {
     if (blackQuotaNorm.max === 0 || capacity('black') === 0) {
       soloOnlyMode = true;
-    } else if (budget !== null && budget.permanent === 1) {
+    } else if (budget !== null && budget.permanent === 1 && soloCanFillSeats) {
       if (soloRequired) soloOnlyMode = true;
       else if (quotas.black?.min === undefined && quotas.black?.exact === undefined && rng.int(3) === 0) {
         soloOnlyMode = true;
@@ -428,7 +437,7 @@ export function generateComposition(
       }
     } else if (cat === 'neutral') {
       lo = Math.max(q.min ?? 0, soloOnlyMode ? neededNeutralForSolo : reqCat);
-      max = q.max ?? Math.max(lo, soloOnlyMode ? neededNeutralForSolo : defaultNeutralMax(n));
+      max = q.max ?? Math.max(lo, defaultNeutralMax(n), soloOnlyMode ? Math.max(0, n - redMaxForSolo) : 0);
     } else {
       lo = Math.max(q.min ?? 0, reqCat);
       max = q.max ?? Infinity;

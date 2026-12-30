@@ -273,7 +273,7 @@ export function describeBeat(beat: Beat, name: NameOf): Line | null {
       }
       return beat.mine && beat.target
         ? { text: `Вы спасли игрока ${name(beat.target)}.`, tone: 'save' }
-        : { text: t.game.morning.someoneSaved, tone: 'save' };
+        : { text: beat.phase === 'day' ? 'Этим днём кого-то спасли.' : t.game.morning.someoneSaved, tone: 'save' };
     case 'silenced':
       return { text: t.game.morning.silenced(name(beat.player)), tone: 'info' };
     case 'roleRevealed':

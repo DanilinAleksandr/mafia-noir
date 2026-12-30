@@ -25,7 +25,7 @@ export type Beat =
   /** Ночью никто не погиб. */
   | { kind: 'quietNight' }
   /** Кого-то спасли. Без подробностей — если спасали не вы. */
-  | { kind: 'saved'; target: PlayerId | null; by: SaveKind | null; mine: boolean }
+  | { kind: 'saved'; target: PlayerId | null; by: SaveKind | null; mine: boolean; phase?: 'night' | 'day' }
   | { kind: 'silenced'; player: PlayerId }
   /** Роль объявлена всем (кроме смерти — она уже в такте death). */
   | { kind: 'roleRevealed'; player: PlayerId; role: RoleId }
@@ -165,14 +165,16 @@ export function digest(
       }
       case 'saved': {
         const mine = !event.redacted && me !== null && event.actors.includes(me);
+        const phase: 'night' | 'day' = event.phase === 'day' ? 'day' : 'night';
         const beat: Beat = {
           kind: 'saved',
           target: event.redacted ? null : (event.targets[0] ?? null),
           by: event.data.by ?? null,
           mine,
+          phase,
         };
         if (mine) priv.push(beat);
-        else if (!rules || rules.announceSaves) pub.push({ kind: 'saved', target: null, by: null, mine: false });
+        else if (!rules || rules.announceSaves) pub.push({ kind: 'saved', target: null, by: null, mine: false, phase });
         break;
       }
       case 'silenced': {

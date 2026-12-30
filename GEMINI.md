@@ -10,10 +10,10 @@
 
 | Пакет | Роль | Тесты |
 |---|---|---:|
-| `@mafia/engine` | Чистая логика (JSON state, seed RNG), без браузера и Cloudflare | 281 (14) |
+| `@mafia/engine` | Чистая логика (JSON state, seed RNG), без браузера и Cloudflare | 288 (14) |
 | `@mafia/protocol` | Сообщения (`PROTOCOL_VERSION = 3`), коды закрытия, настройки, валидация | 16 (1) |
-| `@mafia/server` | Worker `mafia-noir`: `/api/*` + статика, DO `Room` и `Gate` | 129 (3) |
-| `@mafia/web` | Vite + React PWA, сцены GSAP/видео, синтез звука Web Audio | 101 (7) |
+| `@mafia/server` | Worker `mafia-noir`: `/api/*` + статика, DO `Room` и `Gate` | 134 (3) |
+| `@mafia/web` | Vite + React PWA, сцены GSAP/видео, синтез звука Web Audio | 108 (7) |
 
 ```text
 packages/engine/src/   types, rng, roles, config, composition, state, flow, night, day,
@@ -55,7 +55,7 @@ scripts/check-bundle.mjs  проверка прод-бандла Worker и кл�
 npm run dev                   # :8787 (wrangler dev) + :5173 (Vite)
 npm run dev:server | dev:web  # раздельный запуск
 npm run typecheck             # tsc --noEmit во всех пакетах
-npm test                      # 527 тестов (engine 281, protocol 16, server 129, web 101)
+npm test                      # 546 тестов (engine 288, protocol 16, server 134, web 108)
 npm run test:engine | test:protocol | test:server | test:web
 npm run build                 # сборка клиента в packages/web/dist
 node scripts/check-bundle.mjs # dry-run Worker + запрет /api/debug и /dev/scenes
@@ -108,6 +108,8 @@ npm run bots [-- --url URL --join КОД --password 1234 --count N]
 
 ## Недавние коммиты
 
+- `754b548` — волна 1 полного аудита: `ally` (Консильери+Фокусник), `open` без ролей в сценах, `scheduleAlarm`, `Object.hasOwn`, `verifiedPasswordDigest`, `openSockets`, чанки `Gate.alarm`, `storageOf`+fallback, `CONNECTING`-таймаут, `safe-area` в `@layer utilities`, `LocalErrorBoundary`, SVG `Spinner`.
+- `d8748a8` — 2-й аудит: `dropDeadSocket`, Поджигатель+Фокусник (`dousedShown`), `DeckScene` альбомная вёрстка, `pausedAt` при `ghostVote`, синхронизация `wiretap.ts`.
 - `4ef6041` — `withLock` + `Tx` в DO, `HELLO_TIMEOUT` (`1013`), `pausedAt`, лимиты 15/30, `RATE_LIMITED` `re`, `pong`-таймаут, `pendingReadyStep`, `#p=`, `DeckScene` скролл, `NightPanel`, `neutralized`.
 - `d461735` — лимиты Wi-Fi + retry `ROOM_BUSY`, `ErrorBoundary` + `vite:preloadError`, `sw.js` MIME guard, iOS Web Audio, Фокусник/Любовница/Телохранитель.
 - `f2ce967` — аудит волн 1–4 (движок, сервер/безопасность, UI, бандл/SEO).
