@@ -5,15 +5,34 @@
  * Сцены этапа 4 появляются по подэтапам; пока сцены нет, работает простой экран этапа 3
  * (presenter/renderers.tsx) через переходник с тем же контрактом.
  */
-import { type ComponentType, type LazyExoticComponent, createElement, lazy } from 'react';
+import { type ComponentType, createElement, lazy } from 'react';
 import type { Presentation, PresentationKind } from '../presenter/presenter';
 import type { SceneProps } from './types';
 
 type AnyScene = ComponentType<SceneProps<Presentation>>;
 
+/**
+ * Обёртка над React.lazy, которая не кэширует навсегда отклонённый import():
+ * при обрыве мобильной сети и закрытии LocalErrorBoundary следующая сцена попробует загрузиться снова.
+ */
+function retryableLazy(loader: () => Promise<{ default: AnyScene }>): AnyScene {
+  let inner: ReturnType<typeof lazy<AnyScene>> | null = null;
+  return function RetryableScene(props: SceneProps<Presentation>) {
+    if (!inner) {
+      inner = lazy(() =>
+        loader().catch((err) => {
+          inner = null;
+          throw err;
+        }),
+      );
+    }
+    return createElement(inner, props);
+  };
+}
+
 /** Простой экран этапа 3 под контрактом сцены. */
-function legacy(kind: PresentationKind): LazyExoticComponent<AnyScene> {
-  return lazy(async () => {
+function legacy(kind: PresentationKind): AnyScene {
+  return retryableLazy(async () => {
     const { renderers } = await import('../presenter/renderers');
     const Renderer = renderers[kind] as ComponentType<{
       presentation: Presentation;
@@ -34,9 +53,9 @@ function legacy(kind: PresentationKind): LazyExoticComponent<AnyScene> {
   });
 }
 
-export const SCENES: Record<PresentationKind, LazyExoticComponent<AnyScene>> = {
-  roleReveal: lazy(() => import('./deck/DeckScene')) as unknown as LazyExoticComponent<AnyScene>,
-  nightReport: lazy(() => import('./morning/TableMorningScene')) as unknown as LazyExoticComponent<AnyScene>,
+export const SCENES: Record<PresentationKind, AnyScene> = {
+  roleReveal: retryableLazy(() => import('./deck/DeckScene') as unknown as Promise<{ default: AnyScene }>),
+  nightReport: retryableLazy(() => import('./morning/TableMorningScene') as unknown as Promise<{ default: AnyScene }>),
   verdict: legacy('verdict'),
   finale: legacy('finale'),
 };

@@ -108,10 +108,15 @@ function clearRoomScopedKeys(code: string): void {
   safeSet('local', `mafia.tags.${code}`, null);
   safeSet('local', `mafia.notes.${code}`, null);
   safeSet('session', `mafia.ready.${code}`, null);
+  memReadySteps.delete(code);
 }
+
+const memReadySteps = new Map<string, number>();
+const memSeenKeys = new Set<string>();
 
 export function storeSession(session: Session): void {
   memTabSession = session;
+  memSavedSessions.delete(session.code);
   memSavedSessions.set(session.code, session);
   for (const code of [...memSavedSessions.keys()].slice(0, Math.max(0, memSavedSessions.size - 5))) {
     memSavedSessions.delete(code);
@@ -121,6 +126,7 @@ export function storeSession(session: Session): void {
 
   safeSet('session', TAB_KEY, JSON.stringify(session));
   const map = savedMap();
+  delete map[session.code];
   map[session.code] = session;
   // храним не больше пяти комнат
   const codes = Object.keys(map);
@@ -217,18 +223,22 @@ export function readyStepKey(code: string): string {
 }
 
 export function rememberReady(code: string, step: number): void {
+  memReadySteps.set(code, step);
   safeSet('session', readyStepKey(code), String(step));
 }
 
 export function readyStep(code: string): number {
-  return Number(safeGet('session', readyStepKey(code)) ?? -1);
+  const raw = safeGet('session', readyStepKey(code));
+  if (raw !== null) return Number(raw);
+  return memReadySteps.get(code) ?? -1;
 }
 
 /** Отметка, что карточка роли этой партии уже показана (чтобы не показывать при каждом обновлении). */
 export function rememberSeen(key: string): void {
+  memSeenKeys.add(key);
   safeSet('session', `mafia.seen.${key}`, '1');
 }
 
 export function wasSeen(key: string): boolean {
-  return safeGet('session', `mafia.seen.${key}`) === '1';
+  return safeGet('session', `mafia.seen.${key}`) === '1' || memSeenKeys.has(key);
 }

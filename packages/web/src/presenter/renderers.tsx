@@ -246,6 +246,7 @@ function Tally({
   reduced: boolean;
 }) {
   const entries = Object.entries(beat.tally).sort((a, b) => b[1] - a[1]);
+  const shieldMode = beat.mode === 'shield';
   const variants = reduced ? instantItem : item;
   return (
     <motion.div
@@ -256,13 +257,12 @@ function Tally({
       className="panel p-4"
     >
       <CenteredTitle>
-        {beat.mode === 'shield' ? 'Охрана мэрии · Бронежилет' : beat.stage === 'revote' ? t.game.day.revote : t.game.evening.tally}
+        {shieldMode ? 'Охрана мэрии · Бронежилет' : beat.stage === 'revote' ? t.game.day.revote : t.game.evening.tally}
       </CenteredTitle>
       {entries.length > 0 ? (
         <div className="grid grid-cols-1 gap-2.5 min-[380px]:grid-cols-2">
           {entries.map(([id, n], i) => {
             const leader = beat.leaders.includes(id);
-            const shieldMode = beat.mode === 'shield';
             const spanLast = entries.length % 2 === 1 && i === entries.length - 1;
             return (
               <motion.div
@@ -303,7 +303,9 @@ function Tally({
           })}
         </div>
       ) : (
-        <p className="text-center text-sm text-muted">{beat.abstained > 0 ? 'Голосов за казнь нет' : 'Голосов нет'}</p>
+        <p className="text-center text-sm text-muted">
+          {beat.abstained > 0 ? (shieldMode ? 'Голосов за выдачу щита нет' : 'Голосов за казнь нет') : 'Голосов нет'}
+        </p>
       )}
       {entries.length > 0 || beat.abstained > 0 ? (
         <div className="mt-3 border-t border-white/8 pt-2.5 text-center">

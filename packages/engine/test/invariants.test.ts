@@ -377,12 +377,10 @@ describe('Инвариантный фаззер: 400 случайных парт
         expect(findLeaks(s, null), `seed ${seed} public`).toEqual([]);
       }
 
-      // На поздних кругах форсируем завершение, если случайные голоса затянули партию
-      if (s.phase !== 'ended') {
-        expect(guardSteps).toBe(121);
-      } else {
-        expect(s.result).not.toBeNull();
-      }
+      // Ни одна случайная партия не должна зависать на лимите шагов
+      expect(guardSteps, `seed ${seed}: exceeded step guard`).toBeLessThan(120);
+      expect(s.phase, `seed ${seed}: game did not end`).toBe('ended');
+      expect(s.result, `seed ${seed}: missing result`).not.toBeNull();
     }
   }, 60_000);
 });

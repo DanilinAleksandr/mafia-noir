@@ -132,6 +132,7 @@ describe('Случайные игры: инварианты', () => {
         if (p.role === 'survivor' || p.role === 'mistress' || p.role === 'bomber') expect(won, `${p.role} win-${i}`).toBe(p.alive);
         else if (p.role === 'jester') expect(won).toBe(state.personalWinners.includes(p.id));
         else if (p.role === 'maniac') expect(won).toBe(result.outcome === 'maniac' && p.alive);
+        else if (p.role === 'arsonist') expect(won).toBe(result.outcome === 'arsonist' && p.alive);
         else if (p.team === 'red') expect(won).toBe(result.outcome === 'red');
         else if (p.team === 'black') expect(won).toBe(result.outcome === 'black');
       }

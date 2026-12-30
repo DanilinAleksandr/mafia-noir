@@ -338,13 +338,19 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
     }
     p.catch((err: unknown) => {
       if (putdownPlayTokenRef.current !== token || completedRef.current) return;
-      if (err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError') return;
+      if (err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError') {
+        if (hiding.current && !completedRef.current) runFallbackFlyDown();
+        return;
+      }
       v.muted = true;
       const retry = v.play();
       if (retry && typeof retry.catch === 'function') {
         retry.catch((retryErr: unknown) => {
           if (putdownPlayTokenRef.current !== token || completedRef.current) return;
-          if (retryErr && typeof retryErr === 'object' && 'name' in retryErr && (retryErr as { name?: string }).name === 'AbortError') return;
+          if (retryErr && typeof retryErr === 'object' && 'name' in retryErr && (retryErr as { name?: string }).name === 'AbortError') {
+            if (hiding.current && !completedRef.current) runFallbackFlyDown();
+            return;
+          }
           runFallbackFlyDown();
         });
       } else {
@@ -481,6 +487,7 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
   const hide = useCallback(() => {
     if (hiding.current) return;
     hiding.current = true;
+    timelineRef.current?.pause();
     setHoloUnlocked(false);
     setShowEmptyTable(true);
     stopPickupVideo();
@@ -550,6 +557,11 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
               preload="auto"
               muted={!prefs.sound}
               onLoadedMetadata={(e) => applyVideoDuration(e.currentTarget, prefs.videoDuration)}
+              onPlaying={() => {
+                if (!pickupActiveRef.current) return;
+                if (pickupTimerRef.current !== null) window.clearTimeout(pickupTimerRef.current);
+                pickupTimerRef.current = window.setTimeout(finishVideoToFlip, Math.round(prefs.videoDuration * 1000) + 1500);
+              }}
               onEnded={() => {
                 if (pickupActiveRef.current) finishVideoToFlip();
               }}
@@ -576,6 +588,11 @@ export default function DeckScene({ view, name, quality, onComplete }: SceneOf<'
               preload="auto"
               muted={!prefs.sound}
               onLoadedMetadata={(e) => applyVideoDuration(e.currentTarget, prefs.videoDuration)}
+              onPlaying={() => {
+                if (!pickupActiveRef.current) return;
+                if (pickupTimerRef.current !== null) window.clearTimeout(pickupTimerRef.current);
+                pickupTimerRef.current = window.setTimeout(finishVideoToFlip, Math.round(prefs.videoDuration * 1000) + 1500);
+              }}
               onEnded={() => {
                 if (hiding.current) finishPutdown();
               }}

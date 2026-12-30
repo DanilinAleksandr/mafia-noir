@@ -27,11 +27,9 @@ export function SettingsSummary({ room }: { room: RoomSnapshot }) {
   const killerLabel =
     s.composition.maxKillers === 'auto'
       ? 'авто'
-      : s.composition.maxKillers === 1
-        ? 'до 1 убийства'
-        : s.composition.maxKillers === 2
-          ? 'до 2 убийств'
-          : 'без лимита';
+      : typeof s.composition.maxKillers === 'number'
+        ? `до ${s.composition.maxKillers} ${s.composition.maxKillers === 1 ? 'убийства' : 'убийств'}`
+        : 'без лимита';
   return (
     <div className="space-y-2.5 text-sm" data-testid="settings-summary">
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted">

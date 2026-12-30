@@ -275,7 +275,7 @@ export function checkSettingsPatch(input: unknown): Checked<SettingsPatch> {
         mk === 'auto' ||
         (typeof mk === 'number' && Number.isInteger(mk) && mk >= 1 && mk <= 5);
       if (!valid) {
-        return fail('Лимит убийц должен быть «auto», выключен или целым числом от 1 до 5');
+        return fail('Лимит убийств должен быть «auto», выключен или целым числом от 1 до 5');
       }
       composition.maxKillers = mk as 'auto' | number | null;
     }

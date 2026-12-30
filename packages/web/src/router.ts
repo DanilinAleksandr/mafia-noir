@@ -32,11 +32,12 @@ export function parseRoute(pathname: string, search = ''): Route {
     const code = normalizeRoomCode(decoded);
     return code ? { name: 'room', code } : { name: 'join', code: null };
   }
-  if (pathname === '/create') return { name: 'create' };
-  if (pathname === '/join') return { name: 'join', code: normalizeRoomCode(new URLSearchParams(search).get('code')) };
-  if (pathname === '/roles') return { name: 'roles' };
-  if (pathname === '/guide') return { name: 'guide' };
-  if (import.meta.env.DEV && pathname === '/dev/scenes') return { name: 'devScenes' };
+  const clean = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  if (clean === '/create') return { name: 'create' };
+  if (clean === '/join') return { name: 'join', code: normalizeRoomCode(new URLSearchParams(search).get('code')) };
+  if (clean === '/roles') return { name: 'roles' };
+  if (clean === '/guide') return { name: 'guide' };
+  if (import.meta.env.DEV && clean === '/dev/scenes') return { name: 'devScenes' };
   return { name: 'home' };
 }
 

@@ -13,6 +13,7 @@ export interface Player {
   name: string;
   context: BrowserContext;
   page: Page;
+  errors: string[];
 }
 
 /** Отдельный контекст браузера — отдельный «телефон» со своим хранилищем. */
@@ -20,10 +21,16 @@ export async function newPlayer(browser: Browser, name: string): Promise<Player>
   const baseURL = process.env.PW_BASE_URL ?? 'http://127.0.0.1:5173';
   const context = await browser.newContext({ ...devices['Pixel 7'], locale: 'ru-RU', baseURL });
   const page = await context.newPage();
+  const errors: string[] = [];
   page.on('pageerror', (error) => {
-    throw new Error(`Ошибка на странице ${name}: ${error.message}`);
+    errors.push(`Ошибка на странице ${name}: ${error.message}`);
   });
-  return { name, context, page };
+  return { name, context, page, errors };
+}
+
+export function assertNoPageErrors(players: readonly Player[]): void {
+  const all = players.flatMap((p) => p.errors);
+  if (all.length > 0) throw new Error(all.join('\n'));
 }
 
 export async function createRoom(page: Page, name: string, password: string, narrator = false): Promise<string> {

@@ -110,6 +110,7 @@ export function quality(p: Prefs = prefs): Quality {
 export function downgradeQuality(): void {
   if (runtimeLite) return;
   runtimeLite = true;
+  prefs = { ...prefs };
   emit();
 }
 

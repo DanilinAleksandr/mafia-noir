@@ -213,6 +213,15 @@ function normalizeQuota(
   return { min, max };
 }
 
+function pluralRu(n: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(n) % 100;
+  const last = abs % 10;
+  if (abs >= 11 && abs <= 19) return many;
+  if (last === 1) return one;
+  if (last >= 2 && last <= 4) return few;
+  return many;
+}
+
 /**
  * Сгенерировать состав на playerCount игроков.
  *
@@ -252,7 +261,10 @@ export function generateComposition(
       return {
         ok: false,
         errors: [
-          { code: 'PRESET_INVALID', message: `В составе ${preset.length} ролей, а игроков ${n}` },
+          {
+            code: 'PRESET_INVALID',
+            message: `В составе ${preset.length} ${pluralRu(preset.length, 'роль', 'роли', 'ролей')}, а игроков ${n}`,
+          },
         ],
       };
     }
@@ -313,6 +325,14 @@ export function generateComposition(
         code: 'QUOTA_INVALID',
         role: def.id,
         message: `${def.name}: минимум копий должен быть целым неотрицательным числом`,
+      });
+      continue;
+    }
+    if (s?.max !== undefined && s.max !== null && (!Number.isInteger(s.max) || s.max < 0)) {
+      errors.push({
+        code: 'QUOTA_INVALID',
+        role: def.id,
+        message: `${def.name}: максимум копий должен быть целым неотрицательным числом`,
       });
       continue;
     }
@@ -504,9 +524,12 @@ export function generateComposition(
         message: `Квоты требуют минимум ${minTotal} игроков (чёрные ${bounds.black.lo} + нейтральные ${bounds.neutral.lo} + красные ${redLo}), а игроков ${n}`,
       });
     } else if (maxTotal < n) {
+      const maxLabel = Number.isFinite(maxTotal)
+        ? `${maxTotal} ${pluralRu(maxTotal, 'роль', 'роли', 'ролей')}`
+        : `${fmt(maxTotal)} ролей`;
       errors.push({
         code: 'NOT_ENOUGH_ROLES',
-        message: `Квоты и лимиты ролей позволяют раздать максимум ${fmt(maxTotal)} ролей (чёрные ${fmt(bounds.black.hi)} + нейтральные ${fmt(bounds.neutral.hi)} + красные ${fmt(redHi)}), а игроков ${n}. Включите Мирного жителя, поднимите лимиты копий или ослабьте максимумы квот`,
+        message: `Квоты и лимиты ролей позволяют раздать максимум ${maxLabel} (чёрные ${fmt(bounds.black.hi)} + нейтральные ${fmt(bounds.neutral.hi)} + красные ${fmt(redHi)}), а игроков ${n}. Включите Мирного жителя, поднимите лимиты копий или ослабьте максимумы квот`,
       });
     }
   }
@@ -635,7 +658,7 @@ export function generateComposition(
         errors: [
           {
             code: 'NOT_ENOUGH_ROLES',
-            message: `Не удалось заполнить ${remaining} мест: не осталось ролей, подходящих под квоты`,
+            message: `Не удалось заполнить ${remaining} ${pluralRu(remaining, 'место', 'места', 'мест')}: не осталось ролей, подходящих под квоты`,
           },
         ],
       };
@@ -669,15 +692,14 @@ export function generateComposition(
         swap(rng.pick(replaceable), need);
         continue;
       }
-      // б) иначе сама роль уступает место другой роли своей категории
-      if (isRequiredMore(def.id)) break;
+      // б) иначе сама роль уступает место другой роли своей категории (все лишние копии)
       const ownCat = categoryOf(def.id, rules);
-      const alternatives = pools[ownCat].filter(
-        (r) => r !== def.id && free(r) && ROLES[r].needs.every(inComposition),
-      );
-      if (alternatives.length > 0) {
+      while (inComposition(def.id) && !isRequiredMore(def.id)) {
+        const alternatives = pools[ownCat].filter(
+          (r) => r !== def.id && free(r) && ROLES[r].needs.every(inComposition),
+        );
+        if (alternatives.length === 0) break;
         swap(def.id, pickWithBudget(alternatives));
-        break;
       }
       // в) заменить нечем — роль остаётся, validateComposition добавит предупреждение
     }

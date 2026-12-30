@@ -55,7 +55,7 @@ export type Beat =
     }
   | { kind: 'ballots'; ballots: Record<PlayerId, PlayerId | null> }
   | { kind: 'revote'; candidates: PlayerId[] }
-  | { kind: 'noExecution'; reason: 'noVotes' | 'tie' | 'abstained' | 'amnesty' | 'appeal' }
+  | { kind: 'noExecution'; reason: 'noVotes' | 'tie' | 'abstained' | 'amnesty' | 'appeal'; mode?: 'execute' | 'shield' }
   | { kind: 'prevented'; target: PlayerId }
   | { kind: 'cancelled'; target: PlayerId }
   | { kind: 'personalWin'; player: PlayerId; role: RoleId | null }
@@ -265,7 +265,13 @@ export function digest(
         pub.push({ kind: 'revote', candidates: event.targets });
         break;
       case 'noExecution':
-        if (event.data.reason) pub.push({ kind: 'noExecution', reason: event.data.reason });
+        if (event.data.reason) {
+          pub.push({
+            kind: 'noExecution',
+            reason: event.data.reason,
+            ...(event.data.mode ? { mode: event.data.mode } : {}),
+          });
+        }
         break;
       case 'executionPrevented':
         if (event.targets[0]) pub.push({ kind: 'prevented', target: event.targets[0] });

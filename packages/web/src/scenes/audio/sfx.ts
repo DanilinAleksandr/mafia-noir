@@ -175,6 +175,10 @@ let unlockBound = false;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
+  if (audioCtx && audioCtx.state === 'closed') {
+    audioCtx = null;
+    masterGain = null;
+  }
   if (!audioCtx) {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return null;
@@ -208,6 +212,8 @@ function bindUnlock(): void {
   // Не снимаем слушатели навсегда: на iOS Safari контекст переходит в 'interrupted' после блокировки/сворачивания
   window.addEventListener('pointerdown', unlock, { passive: true, capture: true });
   window.addEventListener('touchstart', unlock, { passive: true, capture: true });
+  window.addEventListener('touchend', unlock, { passive: true, capture: true });
+  window.addEventListener('click', unlock, { passive: true, capture: true });
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
 }
 
@@ -270,7 +276,7 @@ export const sfx = {
       const ctx = syncCtx ?? getAudioContext();
       if (!ctx || !masterGain) return;
       if (ctx.state !== 'running') {
-        const running = await ensureRunning(ctx, 150);
+        const running = await ensureRunning(ctx, 250);
         if (!running || !getPrefs().sound || mutedState) return;
       }
       try {

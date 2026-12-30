@@ -619,7 +619,7 @@ export function resolveNight(state: GameState): StepResult {
         emit(ctx, 'saved', {
           actors: [victim],
           targets: [victim],
-          data: { by: 'armor', attack: attack.cause, ...(saveCauseHidden ? { causeHidden: true } : {}) },
+          data: { by: 'armor', attack: attack.cause, tempArmor: true, ...(saveCauseHidden ? { causeHidden: true } : {}) },
           visibility: toPlayers(victim),
           stealth: saveStealth(s),
         });
@@ -719,13 +719,14 @@ export function resolveNight(state: GameState): StepResult {
         visibility: toTeam('black'),
       });
     } else if (act.def.id === 'douse') {
+      const publicShownTarget = applyCitySwap(act.originalTargets[0] as PlayerId);
       const list = (s.doused ??= []);
       const shownList = (s.dousedShown ??= [...list]);
       if (!list.includes(target)) list.push(target);
-      if (!shownList.includes(shownTarget)) shownList.push(shownTarget);
+      if (!shownList.includes(publicShownTarget)) shownList.push(publicShownTarget);
       emit(ctx, 'doused', {
         actors: [act.actor.id],
-        targets: [shownTarget],
+        targets: [publicShownTarget],
         data: {},
         visibility: toPlayers(act.actor.id),
       });
@@ -759,7 +760,7 @@ export function resolveNight(state: GameState): StepResult {
       case 'investigate':
         emit(ctx, 'roleLearned', {
           actors: [actor],
-          targets: [act.originalTargets[0] as PlayerId],
+          targets: [applyCitySwap(act.originalTargets[0] as PlayerId)],
           data: { role: target.role },
           visibility: toPlayers(actor),
         });
@@ -767,7 +768,7 @@ export function resolveNight(state: GameState): StepResult {
       case 'scout':
         emit(ctx, 'roleLearned', {
           actors: [actor],
-          targets: [act.originalTargets[0] as PlayerId],
+          targets: [applyCitySwap(act.originalTargets[0] as PlayerId)],
           data: { role: target.role },
           visibility: toTeam('black'),
         });

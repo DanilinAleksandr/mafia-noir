@@ -159,6 +159,10 @@ class Bot {
           event.code === CLOSE_CODES.REPLACED ||
           event.code === CLOSE_CODES.ROOM_CLOSED;
         if (!fatal && this.autoReconnect && this.token) {
+          if (this.reconnecting !== null) {
+            failConnect(new Error(`${this.name}: соединение закрыто (${event.code} ${event.reason})`));
+            return;
+          }
           void this.reconnect();
           return;
         }
@@ -369,7 +373,7 @@ async function playGame(base: string, options: Options, gameIndex: number): Prom
       if (reply.t === 'error') {
         if (reply.code === 'STALE' || reply.code === 'WRONG_STAGE') return false;
         if (reply.code === 'RATE_LIMITED' && attempt < 3) {
-          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+          await new Promise((r) => setTimeout(r, 10_500));
           continue;
         }
         throw new Error(`${bot.name}: сервер отклонил ${message.t} — ${reply.code} ${reply.message}`);
@@ -533,10 +537,10 @@ async function joinRoom(base: string, options: Options): Promise<void> {
           if (reply.code === 'RATE_LIMITED') {
             bot.memory.readyStep = -1;
             bot.memory.voteStep = -1;
-            await new Promise((resolve) => setTimeout(resolve, 1100));
+            await new Promise((resolve) => setTimeout(resolve, 10_500));
             continue;
           }
-          if (['STALE', 'WRONG_STAGE', 'INVALID_TARGET', 'INVALID_ACTION', 'CHAT_FORBIDDEN'].includes(reply.code)) {
+          if (['STALE', 'WRONG_STAGE', 'GAME_INVALID_TARGET', 'GAME_INVALID_ACTION', 'CHAT_FORBIDDEN'].includes(reply.code)) {
             if (move.t === 'ready' && bot.memory.readyStep === move.step) bot.memory.readyStep = -1;
             if (move.t === 'advance' && bot.memory.voteStep === move.step) bot.memory.voteStep = -1;
             continue;

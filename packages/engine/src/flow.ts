@@ -130,7 +130,7 @@ export function strike(ctx: Ctx, attacker: PlayerId, targetId: PlayerId, cause: 
     emit(ctx, 'saved', {
       actors: [target.id],
       targets: [target.id],
-      data: { by: 'armor', attack: cause, ...(causeHidden ? { causeHidden: true } : {}) },
+      data: { by: 'armor', attack: cause, tempArmor: true, ...(causeHidden ? { causeHidden: true } : {}) },
       visibility: toPlayers(target.id),
       stealth: saveStealth(s),
     });

@@ -187,7 +187,10 @@ export function resolveVote(state: GameState): StepResult {
   };
 
   if (outcome === 'noVotes' || outcome === 'abstained') {
-    emit(ctx, 'noExecution', { data: { reason: outcome }, visibility: ALL });
+    emit(ctx, 'noExecution', {
+      data: { reason: outcome, ...(day.mode === 'shield' ? { mode: 'shield' as const } : {}) },
+      visibility: ALL,
+    });
     endDay();
     return finish(ctx);
   }
@@ -237,7 +240,11 @@ export function resolveVote(state: GameState): StepResult {
       if (day.ghostVotes) day.ghostVotes = {};
       emit(ctx, 'revoteStarted', { targets: leaders, data: {}, visibility: ALL });
     } else {
-      emit(ctx, 'noExecution', { targets: leaders, data: { reason: 'tie' }, visibility: ALL });
+      emit(ctx, 'noExecution', {
+        targets: leaders,
+        data: { reason: 'tie', ...(day.mode === 'shield' ? { mode: 'shield' as const } : {}) },
+        visibility: ALL,
+      });
       endDay();
     }
     return finish(ctx);

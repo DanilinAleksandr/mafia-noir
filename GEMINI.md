@@ -10,10 +10,10 @@
 
 | Пакет | Роль | Тесты |
 |---|---|---:|
-| `@mafia/engine` | Чистая логика (JSON state, seed RNG), без браузера и Cloudflare | 288 (14) |
+| `@mafia/engine` | Чистая логика (JSON state, seed RNG), без браузера и Cloudflare | 289 (14) |
 | `@mafia/protocol` | Сообщения (`PROTOCOL_VERSION = 3`), коды закрытия, настройки, валидация | 16 (1) |
-| `@mafia/server` | Worker `mafia-noir`: `/api/*` + статика, DO `Room` и `Gate` | 134 (3) |
-| `@mafia/web` | Vite + React PWA, сцены GSAP/видео, синтез звука Web Audio | 108 (7) |
+| `@mafia/server` | Worker `mafia-noir`: `/api/*` + статика, DO `Room` и `Gate` | 137 (3) |
+| `@mafia/web` | Vite + React PWA, сцены GSAP/видео, синтез звука Web Audio | 112 (7) |
 
 ```text
 packages/engine/src/   types, rng, roles, config, composition, state, flow, night, day,
@@ -55,7 +55,7 @@ scripts/check-bundle.mjs  проверка прод-бандла Worker и кл�
 npm run dev                   # :8787 (wrangler dev) + :5173 (Vite)
 npm run dev:server | dev:web  # раздельный запуск
 npm run typecheck             # tsc --noEmit во всех пакетах
-npm test                      # 546 тестов (engine 288, protocol 16, server 134, web 108)
+npm test                      # 554 теста (engine 289, protocol 16, server 137, web 112)
 npm run test:engine | test:protocol | test:server | test:web
 npm run build                 # сборка клиента в packages/web/dist
 node scripts/check-bundle.mjs # dry-run Worker + запрет /api/debug и /dev/scenes
@@ -78,9 +78,9 @@ npm run bots [-- --url URL --join КОД --password 1234 --count N]
 - **3 режима показа:** `stealth` (личные сцены без ролей и проверок/Бомжа; ручной `preset` скрыт от игроков), `open` (состав без владельцев), `cinema` (состав + личные сцены с ролью действовавшего).
 - **Стадии сервера:** `night` → `decision` → `morning` (`sync`, 25 с) → `discussion` → `day` → `evening` (`sync`, 25 с) → `ended`.
 - **Стол, PWA, сеть, звук:**
-  - 4 темы стола (`granite`, `casino`, `marble`, `mahogany` + `auto`); роль по тапу/удержанию; единая ночная панель, блокнот, метки; чат мафии — только ночью живым чёрным (до 200 сообщений).
-  - `RoomConnection`: `PING_MS = 25_000`, `PONG_TIMEOUT_MS = 5_000`, probe-`ping` на `visibilitychange`/`online`/`reconnectNow()` и таймауте `request()`. `HELLO_TIMEOUT` (`1013`) → retry; `4000` без `lastError` → `BAD_MESSAGE` (токен не стирается; `KICKED` только для `4001`).
-  - `RoomStore`: `pendingReadyStep`, `autoReadyNarrator` на реконнекте в `sameMatch`, временный `#p=` в `sessionStorage` (`mafia.invitePwd.<code>`).
+  - 4 темы стола (`granite`, `casino`, `marble`, `mahogany` + `auto`); роль по тапу (`MyCardDock`); раздельные карточки ночных ходов, инлайн-метки игроков днём.
+  - `RoomConnection`: `PING_MS = 25_000`, `PONG_TIMEOUT_MS = 5_000`, probe-`ping` на `visibilitychange`/`online`/`pageshow`/`reconnectNow()` и таймауте `request()`. `HELLO_TIMEOUT` (`1013`) → retry; `4000` без `lastError` → `BAD_MESSAGE` (токен не стирается; `KICKED` только для `4001`).
+  - `RoomStore`: `inFlightReadyStep` / `retryReadyStep`, `autoReadyNarrator` на реконнекте, временный `#p=` в `sessionStorage` (`mafia.invitePwd.<code>`).
   - `sfx.ts`: синтез Web Audio (`OfflineAudioContext` → `AudioBuffer`), без Howler и аудиофайлов.
 
 ## Жёсткие инварианты
@@ -108,8 +108,8 @@ npm run bots [-- --url URL --join КОД --password 1234 --count N]
 
 ## Недавние коммиты
 
-- `754b548` — волна 1 полного аудита: `ally` (Консильери+Фокусник), `open` без ролей в сценах, `scheduleAlarm`, `Object.hasOwn`, `verifiedPasswordDigest`, `openSockets`, чанки `Gate.alarm`, `storageOf`+fallback, `CONNECTING`-таймаут, `safe-area` в `@layer utilities`, `LocalErrorBoundary`, SVG `Spinner`.
-- `d8748a8` — 2-й аудит: `dropDeadSocket`, Поджигатель+Фокусник (`dousedShown`), `DeckScene` альбомная вёрстка, `pausedAt` при `ghostVote`, синхронизация `wiretap.ts`.
-- `4ef6041` — `withLock` + `Tx` в DO, `HELLO_TIMEOUT` (`1013`), `pausedAt`, лимиты 15/30, `RATE_LIMITED` `re`, `pong`-таймаут, `pendingReadyStep`, `#p=`, `DeckScene` скролл, `NightPanel`, `neutralized`.
-- `d461735` — лимиты Wi-Fi + retry `ROOM_BUSY`, `ErrorBoundary` + `vite:preloadError`, `sw.js` MIME guard, iOS Web Audio, Фокусник/Любовница/Телохранитель.
-- `f2ce967` — аудит волн 1–4 (движок, сервер/безопасность, UI, бандл/SEO).
+- `263e63a` — волна A аудита: retry `alarm()`, single-flight PBKDF2 и освобождение `authInFlight` до лока, `tx.byes`/`tx.chats` после `storage.put`, `badFrames`→`onSocketGone`, `Origin` на `POST /api/rooms`, `poison` в `truceNight`, детерминизм `soloOnlyMode`, `inFlightReadyStep`/`retryReadyStep`, `no-cache` для SPA, `ExecutionCard`, `MyCardDock`, `useRef`-гарды, чистка `import-cards.mjs`.
+- `a7c7040` — `LocalErrorBoundary` `overlay` + reload, ожидание `AudioContext.resume()`, сохранение `history.state`.
+- `4fe34fc` — волна 2 аудита: `soloOnlyMode`, `neutralized` при смерти цели, `twoVersions` с пресетом, `legacyCopy`, `router` `__mafiaDepth`.
+- `754b548` — волна 1 аудита: `ally`, `open` без ролей в сценах, `scheduleAlarm`, `Object.hasOwn`, `verifiedPasswordDigest`, `LocalErrorBoundary`.
+- `d8748a8` — 2-й аудит: `dropDeadSocket`, `dousedShown`, альбомный `DeckScene`, `pausedAt` при `ghostVote`, `wiretap.ts`.

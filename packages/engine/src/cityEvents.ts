@@ -262,13 +262,14 @@ function pickPressLeakRole(ctx: Ctx): RoleId | null {
 }
 
 /** Внеочередная «Утечка в прессе» (например, награда за «Премию за поимку»). */
-export function emitBonusPressLeak(ctx: Ctx): void {
+export function emitBonusPressLeak(ctx: Ctx): boolean {
   const role = pickPressLeakRole(ctx);
-  if (!role) return;
+  if (!role) return false;
   emit(ctx, 'cityEvent', {
     data: { eventId: 'pressLeak', role, bonus: true },
     visibility: ALL,
   });
+  return true;
 }
 
 function isRoleEnabledInConfig(ctx: Ctx, role: RoleId): boolean {
@@ -522,9 +523,10 @@ function applyCityEvent(ctx: Ctx, id: CityEventId, lastNightVisitors: readonly P
  */
 export function triggerMorningCityEvent(ctx: Ctx, lastNightVisitors: readonly PlayerId[]): void {
   const s = ctx.state;
+  let bonusLeakEmitted = false;
   if (s.pendingBonusLeak) {
     s.pendingBonusLeak = false;
-    emitBonusPressLeak(ctx);
+    bonusLeakEmitted = emitBonusPressLeak(ctx);
   }
 
   const chance = s.config.rules.cityEventsChance ?? 0;
@@ -532,7 +534,9 @@ export function triggerMorningCityEvent(ctx: Ctx, lastNightVisitors: readonly Pl
   if (ctx.rng.next() * 100 >= chance) return;
 
   const disabled = new Set<CityEventId>(s.config.rules.disabledCityEvents ?? []);
-  const eligible = CITY_EVENT_IDS.filter((id) => !disabled.has(id) && isEligible(ctx, id, lastNightVisitors));
+  const eligible = CITY_EVENT_IDS.filter(
+    (id) => !disabled.has(id) && !(bonusLeakEmitted && id === 'pressLeak') && isEligible(ctx, id, lastNightVisitors),
+  );
   if (eligible.length === 0) return;
 
   const history = (s.cityEventsHistory ??= []);

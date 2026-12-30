@@ -3,7 +3,7 @@
  * во второй партии к ним подсаживаются боты из `npm run bots`.
  */
 import { expect, test } from '@playwright/test';
-import { type Player, createRoom, joinByLink, newPlayer, playUntilEnd, startBots } from './helpers';
+import { type Player, assertNoPageErrors, createRoom, joinByLink, newPlayer, playUntilEnd, startBots } from './helpers';
 
 test('полная партия: пять телефонов от создания комнаты до финала и новой партии', async ({ browser }) => {
   const names = ['Аня', 'Борис', 'Вера', 'Гоша', 'Даша'];
@@ -65,6 +65,7 @@ test('полная партия: пять телефонов от создани
   await host.page.getByTestId('play-again').click();
   for (const p of players) await expect(p.page.getByTestId('room-code')).toHaveText(code);
   for (const p of players) await p.context.close();
+  assertNoPageErrors(players);
 });
 
 test('ведущий, живой игрок и боты из npm run bots', async ({ browser }) => {
@@ -89,4 +90,5 @@ test('ведущий, живой игрок и боты из npm run bots', asyn
   }
   await host.context.close();
   await human.context.close();
+  assertNoPageErrors([host, human]);
 });

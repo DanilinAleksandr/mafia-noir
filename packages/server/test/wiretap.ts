@@ -128,6 +128,7 @@ export class Wiretap {
   private readonly cursor = new Map<Client, number>();
   private verifiedRev = -1;
   private logLength = 0;
+  private prevPendingNightRound: number | null = null;
 
   constructor(table: Table) {
     this.table = table;
@@ -146,6 +147,8 @@ export class Wiretap {
     }
     this.verifiedRev = state.rev;
     this.logLength = state.game ? state.game.log.length : 0;
+    this.prevPendingNightRound =
+      state.game && state.game.phase === 'night' && state.game.pending.length > 0 ? state.game.round : null;
   }
 
   /** Проверить одно сообщение (открыто для самопроверки детектора). */
@@ -235,10 +238,15 @@ export class Wiretap {
       }
     }
 
-    // 6. личные сцены (во всех режимах; в «Скрытном» — без ролей)
+    // 6. личные сцены (во всех режимах; без ролей в stealth/open; не уходят на ночном decision)
     if (scenes.length > 0 && viewer === null) report('сцены пришли не игроку');
-    if (display === 'stealth' && scenes.some((s) => s.role !== null)) report('в скрытном режиме сцена называет роль');
-    const mine = viewer === null ? [] : expectedScenes(game, game.log, viewer, display);
+    if (display !== 'cinema' && scenes.some((s) => s.role !== null)) {
+      report(display === 'stealth' ? 'в скрытном режиме сцена называет роль' : 'в открытом режиме сцена называет роль');
+    }
+    const isNightDecision = game.phase === 'night' && game.pending.length > 0;
+    const filterNightDecision = (list: readonly GameEvent[]) =>
+      isNightDecision ? list.filter((e) => !(e.phase === 'night' && e.round === game.round)) : list;
+    const mine = viewer === null ? [] : expectedScenes(game, filterNightDecision(game.log), viewer, display);
     for (const scene of scenes) {
       this.scenesChecked++;
       const keys = Object.keys(scene).sort().join(',');
@@ -250,7 +258,11 @@ export class Wiretap {
       if (message.t === 'welcome') {
         if (!same(scenes, mine)) report('сцены при входе отличаются от положенных');
       } else if (message.t === 'game' && oneStep) {
-        if (!same(scenes, expectedScenes(game, game.log.slice(this.logLength), viewer, display))) {
+        const expectedEvents =
+          this.prevPendingNightRound !== null && !isNightDecision
+            ? game.log.filter((e) => e.phase === 'night' && e.round === this.prevPendingNightRound)
+            : filterNightDecision(game.log.slice(this.logLength));
+        if (!same(scenes, expectedScenes(game, expectedEvents, viewer, display))) {
           report('сцены шага отличаются от положенных');
         }
       }
@@ -258,7 +270,9 @@ export class Wiretap {
 
     // 3. поиск по тексту: названия ролей, которых получатель знать не должен
     if (!narrator) {
-      const text = scrub(message, display !== 'stealth' || client.memberId === state.hostId);
+      const msgStage = message.t === 'room' || message.t === 'welcome' ? message.room.stage : state.stage;
+      const isPlayingHost = msgStage === 'game' && state.players.includes(state.hostId);
+      const text = scrub(message, display !== 'stealth' || (client.memberId === state.hostId && !isPlayingHost));
       const allowed = allowedToKnow(game, viewer);
       const knownRoles = new Set(game.players.filter((p) => allowed.has(p.id)).map((p) => p.role));
       // при подмене Фокусника зритель может законно видеть роль из собственного/командного roleLearned

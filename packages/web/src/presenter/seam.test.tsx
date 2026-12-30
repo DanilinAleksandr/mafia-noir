@@ -111,25 +111,38 @@ const NO_SCENE_ABILITIES: readonly AbilityId[] = ['poison', 'douse'];
 const STEALTH_SAVE_ONLY_ABILITIES: readonly AbilityId[] = ['heal', 'potionHeal', 'guard', 'bless', 'cover'];
 const NO_REDIRECT_ABILITIES: readonly AbilityId[] = ['link', 'block', 'swap', 'ignite'];
 
-function redirectForRound(log: readonly GameEvent[], round: number): (id: PlayerId) => PlayerId {
-  const swapMap = new Map<PlayerId, PlayerId>();
+function citySwapForRound(log: readonly GameEvent[], round: number): (id: PlayerId) => PlayerId {
   const citySwapMap = new Map<PlayerId, PlayerId>();
   for (const e of log) {
     if (e.round !== round || e.phase !== 'night') continue;
-    if (e.type === 'swapped' && e.targets.length >= 2) {
-      const [a, b] = e.targets as [PlayerId, PlayerId];
-      swapMap.set(a, b);
-      swapMap.set(b, a);
-    } else if (e.type === 'addressesSwapped' && e.targets.length >= 2) {
+    if (e.type === 'addressesSwapped' && e.targets.length >= 2) {
       const [a, b] = e.targets as [PlayerId, PlayerId];
       citySwapMap.set(a, b);
       citySwapMap.set(b, a);
     }
   }
-  if (swapMap.size === 0 && citySwapMap.size === 0) return (id) => id;
+  if (citySwapMap.size === 0) return (id) => id;
+  return (id) => citySwapMap.get(id) ?? id;
+}
+
+function redirectForRound(log: readonly GameEvent[], round: number): (id: PlayerId) => PlayerId {
+  const magicianSwaps: [PlayerId, PlayerId][] = [];
+  const citySwap = citySwapForRound(log, round);
+  for (const e of log) {
+    if (e.round !== round || e.phase !== 'night') continue;
+    if (e.type === 'swapped' && e.targets.length >= 2) {
+      const [a, b] = e.targets as [PlayerId, PlayerId];
+      magicianSwaps.push([a, b]);
+    }
+  }
+  if (magicianSwaps.length === 0) return citySwap;
   return (id) => {
-    const afterMagician = swapMap.get(id) ?? id;
-    return citySwapMap.get(afterMagician) ?? afterMagician;
+    let cur = id;
+    for (const [a, b] of magicianSwaps) {
+      if (cur === a) cur = b;
+      else if (cur === b) cur = a;
+    }
+    return citySwap(cur);
   };
 }
 
@@ -141,11 +154,20 @@ function mirrorPersonalScenes(
 ): Scene[] {
   const scenes: Scene[] = [];
   const redirectByRound = new Map<number, (id: PlayerId) => PlayerId>();
+  const citySwapByRound = new Map<number, (id: PlayerId) => PlayerId>();
   const redirectOf = (round: number) => {
     let fn = redirectByRound.get(round);
     if (!fn) {
       fn = redirectForRound(game.log, round);
       redirectByRound.set(round, fn);
+    }
+    return fn;
+  };
+  const citySwapOf = (round: number) => {
+    let fn = citySwapByRound.get(round);
+    if (!fn) {
+      fn = citySwapForRound(game.log, round);
+      citySwapByRound.set(round, fn);
     }
     return fn;
   };
@@ -158,23 +180,29 @@ function mirrorPersonalScenes(
     if (!actor || !ability || ability.step === 'attack' || !ability.visit || NO_SCENE_ABILITIES.includes(ability.id)) continue;
     const effectiveTargets = NO_REDIRECT_ABILITIES.includes(ability.id)
       ? event.targets
-      : event.targets.map(redirectOf(event.round));
+      : ability.id === 'block'
+        ? event.targets.map(citySwapOf(event.round))
+        : event.targets.map(redirectOf(event.round));
     if (!effectiveTargets.includes(playerId)) continue;
-    if (display === 'stealth' && STEALTH_HIDDEN_ABILITIES.includes(ability.id)) continue;
-    const saved = game.log.some(
-      (e) =>
-        e.type === 'saved' &&
-        e.round === event.round &&
-        e.phase === 'night' &&
-        e.actors[0] === actorId &&
-        e.targets[0] === playerId,
-    );
-    if (display === 'stealth' && STEALTH_SAVE_ONLY_ABILITIES.includes(ability.id) && !saved) continue;
+    if (ability.id === 'silence') {
+      const diedThatNight = game.log.some(
+        (e) => e.type === 'death' && e.phase === 'night' && e.round === event.round && e.targets.includes(playerId),
+      );
+      if (diedThatNight) continue;
+    }
+    const hideRoles = display !== 'cinema';
+    if (hideRoles && STEALTH_HIDDEN_ABILITIES.includes(ability.id)) continue;
+    const saved = game.log.some((e) => {
+      if (e.type !== 'saved' || e.round !== event.round || e.phase !== 'night' || e.actors[0] !== actorId) return false;
+      const actualTarget = e.data.publicTarget ?? e.targets[0];
+      return actualTarget === playerId;
+    });
+    if (hideRoles && STEALTH_SAVE_ONLY_ABILITIES.includes(ability.id) && !saved) continue;
     scenes.push({
       id: event.id,
       round: event.round,
       ability: event.data.ability,
-      role: display === 'stealth' ? null : actor.role,
+      role: hideRoles ? null : actor.role,
       saved,
     });
   }
@@ -419,7 +447,7 @@ describe('Каталог событий города и дедупликация
     expect(items.some((s) => s.includes('Адвокат'))).toBe(true);
     expect(items.some((s) => s.includes('МАФИЯ'))).toBe(true);
     // Сцена silence не дублирует публичный плаш-бейдж
-    expect(items.some((s) => s.includes('запретил вам говорить'))).toBe(false);
+    expect(items.some((s) => s.includes('заставили замолчать'))).toBe(false);
     // Публичный бейдж немоты показан
     expect(container.textContent).toContain(t.game.morning.silenced('Аня'));
   });
@@ -743,7 +771,7 @@ describe('Инвариантный фаззер React DOM (30 партий)', ()
     expect(seenRoles.size).toBe(ROLE_IDS.length);
     expect(morningRenders).toBeGreaterThan(20);
     expect(verdictRenders).toBeGreaterThan(10);
-    expect(decisionRenders).toBeGreaterThanOrEqual(0);
+    expect(decisionRenders).toBeGreaterThan(0);
     expect(seenStages.has('night')).toBe(true);
     expect(seenStages.has('morning')).toBe(true);
     expect(seenStages.has('discussion')).toBe(true);

@@ -290,9 +290,9 @@ describe('События города: каталог и механики', () =
     );
     expect(ev).toBeDefined();
     expect(ev?.data.roles).toHaveLength(2);
-    const [liveRole, absentRole] = ev!.data.roles!;
-    expect(preset).toContain(liveRole);
-    expect(preset).not.toContain(absentRole);
+    const pair = ev!.data.roles!;
+    expect(pair.filter((r) => preset.includes(r))).toHaveLength(1);
+    expect(pair.filter((r) => !preset.includes(r))).toHaveLength(1);
   });
 
   it('50 случайных партий со 100% шансом событий проходят без утечек и доходят до конца', () => {

@@ -234,19 +234,21 @@ function sameRoles(set: RoleSet, settings: RoomSettings): boolean {
   });
 }
 
-type KillerMode = 'auto' | 'one' | 'two' | 'unlimited';
+type KillerMode = 'auto' | 'one' | 'two' | 'custom' | 'unlimited';
 
 function toKillerMode(value: 'auto' | number | null | undefined): KillerMode {
   if (value === 'auto') return 'auto';
   if (value === 1) return 'one';
   if (value === 2) return 'two';
+  if (typeof value === 'number') return 'custom';
   return 'unlimited';
 }
 
-function fromKillerMode(mode: KillerMode): 'auto' | number | null {
+function fromKillerMode(mode: KillerMode, current: 'auto' | number | null | undefined): 'auto' | number | null {
   if (mode === 'auto') return 'auto';
   if (mode === 'one') return 1;
   if (mode === 'two') return 2;
+  if (mode === 'custom' && typeof current === 'number') return current;
   return null;
 }
 
@@ -270,7 +272,9 @@ function PacingSection({
       ? `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийства' : 'постоянных убийств'} за ночь, доп. летальные роли без ограничения.`
       : budget.extra === 0
         ? `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийства' : 'постоянных убийств'} за ночь, без доп. летальных ролей (оптимум ~4 ночи).`
-        : `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийства' : 'постоянных убийств'} и не более ${budget.extra} ${plural(budget.extra, ['доп. летальной роли', 'доп. летальных ролей', 'доп. летальных ролей'])} (~3–5 ночей).`
+        : budget.permanent >= 2 && n <= 11
+          ? `До ${budget.permanent} постоянных убийств за ночь (либо 1 постоянное + ${budget.extra} ${plural(budget.extra, ['доп. летальная роль', 'доп. летальные роли', 'доп. летальных ролей'])}, ~3–5 ночей).`
+          : `До ${budget.permanent} ${budget.permanent === 1 ? 'постоянного убийства' : 'постоянных убийств'} и не более ${budget.extra} ${plural(budget.extra, ['доп. летальной роли', 'доп. летальных ролей', 'доп. летальных ролей'])} (~3–5 ночей).`
     : 'Без ограничений: могут выпасть и мафия, и маньяк, и охотник одновременно.';
 
   return (
@@ -290,11 +294,14 @@ function PacingSection({
           label="Постоянных убийств за ночь"
           value={mode}
           disabled={!editable}
-          onChange={(next) => onChange({ composition: { maxKillers: fromKillerMode(next) } })}
+          onChange={(next) => onChange({ composition: { maxKillers: fromKillerMode(next, settings.composition.maxKillers) } })}
           options={[
             { value: 'auto', label: 'Авто' },
             { value: 'one', label: '1' },
             { value: 'two', label: '2' },
+            ...(mode === 'custom' && typeof settings.composition.maxKillers === 'number'
+              ? [{ value: 'custom' as const, label: String(settings.composition.maxKillers) }]
+              : []),
             { value: 'unlimited', label: 'Без лимита' },
           ]}
         />
@@ -304,7 +311,7 @@ function PacingSection({
         disabled={!editable}
         onChange={(allowSoloKillerWithoutMafia) => onChange({ composition: { allowSoloKillerWithoutMafia } })}
         label="Соло-убийца вместо мафии"
-        description="При лимите 1 убийство за ночь игра может выпасть только с Маньяком или Поджигателем без мафии."
+        description="При лимите 1 убийство за ночь игра может выпасть с Маньяком или Поджигателем без мафии (сработает, если снять обязательность с Дона и других чёрных)."
       />
     </Section>
   );
@@ -525,11 +532,11 @@ function RolesSection({
 
   return (
     <section className="rounded-xl border border-gold-400/28 bg-gradient-to-b from-[#211c17]/88 to-[#121012]/94 p-3.5 shadow-[inset_0_1px_0_rgba(241,223,168,0.08)]">
-      <div className="mb-2.5 flex items-center justify-between gap-3">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <h3 className="shrink-0 text-xs font-bold tracking-[0.18em] text-gold-300/95 uppercase">
           {t.settings.roles} · {enabledCount}/{ROLE_LIST.length}
         </h3>
-        <div className="relative flex min-w-0 max-w-[210px] flex-1 items-center">
+        <div className="relative flex min-w-[140px] flex-1 items-center sm:max-w-[210px]">
           <IconSearch size={14} className="pointer-events-none absolute left-2.5 text-gold-300/60" />
           <input
             type="search"
@@ -677,7 +684,7 @@ function QuotasSection({
                 </div>
               ) : null}
               {mode === 'range' ? (
-                <div className="mt-2 flex items-center justify-end gap-2 text-xs text-muted">
+                <div className="mt-2 flex flex-wrap items-center justify-end gap-2 text-xs text-muted">
                   от
                   <Stepper
                     label={`${t.categories[key]}: от`}
@@ -921,12 +928,12 @@ function CityEventsSection({
           onChange={(e) => onChange({ cityEventsChance: Number(e.target.value) })}
           className="noir-slider w-full cursor-pointer disabled:cursor-default disabled:opacity-50"
         />
-        <div className="relative mt-1.5 h-4 text-[10px] text-faint select-none" data-testid="city-events-ticks">
+        <div className="relative mt-1 h-8 text-[10px] text-faint select-none" data-testid="city-events-ticks">
           <button
             type="button"
             disabled={!editable}
             onClick={() => onChange({ cityEventsChance: 0 })}
-            className="absolute left-0 top-0 text-[10px] text-faint hover:text-gold-300 disabled:pointer-events-none"
+            className="absolute left-0 top-0 flex min-h-8 items-center px-1 text-[10px] text-faint hover:text-gold-300 disabled:pointer-events-none"
           >
             0%
           </button>
@@ -935,7 +942,7 @@ function CityEventsSection({
             disabled={!editable}
             onClick={() => onChange({ cityEventsChance: 15 })}
             style={{ left: 'calc(15% + 6.3px)' }}
-            className="absolute top-0 -translate-x-1/2 text-[10px] text-faint hover:text-gold-300 disabled:pointer-events-none"
+            className="absolute top-0 flex min-h-8 -translate-x-1/2 items-center px-1 text-[10px] text-faint hover:text-gold-300 disabled:pointer-events-none"
           >
             15%
           </button>
@@ -943,7 +950,7 @@ function CityEventsSection({
             type="button"
             disabled={!editable}
             onClick={() => onChange({ cityEventsChance: 50 })}
-            className="absolute left-1/2 top-0 -translate-x-1/2 text-[10px] text-faint hover:text-gold-300 disabled:pointer-events-none"
+            className="absolute left-1/2 top-0 flex min-h-8 -translate-x-1/2 items-center px-1 text-[10px] text-faint hover:text-gold-300 disabled:pointer-events-none"
           >
             50%
           </button>
@@ -951,7 +958,7 @@ function CityEventsSection({
             type="button"
             disabled={!editable}
             onClick={() => onChange({ cityEventsChance: 100 })}
-            className="absolute right-0 top-0 text-[10px] text-faint hover:text-gold-300 disabled:pointer-events-none"
+            className="absolute right-0 top-0 flex min-h-8 items-center px-1 text-[10px] text-faint hover:text-gold-300 disabled:pointer-events-none"
           >
             100%
           </button>

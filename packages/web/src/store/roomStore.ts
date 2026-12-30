@@ -356,14 +356,13 @@ export class RoomStore {
     }
   }
 
-  /** Ключ «роль этой партии показана»: комната, партия, участник, роль и порядок мест. */
+  /** Ключ «роль этой партии показана»: комната, партия, участник и порядок мест (без самой роли). */
   private roleKey(): string {
     const view = this.state.game?.view;
     return [
       this.state.code,
       this.state.game?.matchId ?? 0,
       this.state.memberId,
-      view?.you?.role ?? '',
       (view?.players ?? []).map((p) => p.id).join(','),
     ].join('.');
   }

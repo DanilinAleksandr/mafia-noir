@@ -505,7 +505,7 @@ function RolesGuideTab({ rules }: { rules?: Rules }) {
           })}
         </div>
 
-        <section ref={detailRef} className="panel space-y-4 p-4 lg:sticky lg:top-4 lg:col-span-7 lg:p-5" data-testid="role-guide-detail">
+        <section ref={detailRef} className="panel space-y-4 p-4 lg:sticky lg:top-16 lg:col-span-7 lg:p-5" data-testid="role-guide-detail">
           <div className="flex items-start gap-4">
             <div className="shrink-0">
               <RoleCard role={activeRole.id} team={activeTeam} faceUp width={88} />

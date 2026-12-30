@@ -103,10 +103,20 @@ interface Tx {
   welcome: { ws: WebSocket; member: Member; token: string | null } | null;
   byes: { ws: WebSocket; code: ErrorCode; closeCode: number }[];
   chats: { recipients: Set<MemberId>; message: ChatMessage }[];
+  nightScenesRound: number | null;
 }
 
 function emptyTx(): Tx {
-  return { dirty: false, roomTouched: false, gameTouched: false, events: [], welcome: null, byes: [], chats: [] };
+  return {
+    dirty: false,
+    roomTouched: false,
+    gameTouched: false,
+    events: [],
+    welcome: null,
+    byes: [],
+    chats: [],
+    nightScenesRound: null,
+  };
 }
 
 function extractMessageId(raw: string | ArrayBuffer): number | null {
@@ -942,9 +952,13 @@ export class Room extends DurableObject<Env> {
     if (from === 'night' && to === 'day') {
       // ночь закончилась: ждём, пока клиенты покажут её итоги
       room.sync = { kind: 'morning', ready: [], deadline: this.now() + LIMITS_SERVER.syncMs };
+      if (before.pending.length > 0) tx.nightScenesRound = before.round;
     } else if (from === 'day' && to === 'night') {
       // день закончился: ждём, пока клиенты покажут приговор
       room.sync = { kind: 'evening', ready: [], deadline: this.now() + LIMITS_SERVER.syncMs };
+    }
+    if (from === 'night' && before.pending.length > 0 && to === 'ended') {
+      tx.nightScenesRound = before.round;
     }
     room.step += 1;
     this.setStageDeadline();
@@ -1109,7 +1123,7 @@ export class Room extends DurableObject<Env> {
 
     let startIssues: string[] = [];
     let startWarnings: string[] = [];
-    if (room.stage === 'lobby') {
+    if (room.stage === 'lobby' && !presetHidden) {
       const check = generateComposition(
         playingNow.size,
         { rules: room.settings.rules, composition: room.settings.composition },
@@ -1217,7 +1231,11 @@ export class Room extends DurableObject<Env> {
   private scenesFor(memberId: MemberId, events: readonly GameEvent[]): ReturnType<typeof personalScenes> {
     const room = this.room as RoomState;
     if (!room.game || !room.players.includes(memberId)) return [];
-    return personalScenes(room.game, events, memberId, room.settings.display);
+    const filtered =
+      stageOf(room) === 'decision' && room.game.phase === 'night'
+        ? events.filter((e) => !(e.phase === 'night' && e.round === room.game!.round))
+        : events;
+    return personalScenes(room.game, filtered, memberId, room.settings.display);
   }
 
   // ───────────────────────────── запись и рассылка ─────────────────────────────
@@ -1282,6 +1300,10 @@ export class Room extends DurableObject<Env> {
     }
 
     if (tx.gameTouched && game && common) {
+      const sceneEvents =
+        tx.nightScenesRound !== null
+          ? game.log.filter((e) => e.phase === 'night' && e.round === tx.nightScenesRound)
+          : tx.events;
       const cache = new Map<MemberId, string>();
       for (const socket of sockets) {
         const memberId = socket.att.m;
@@ -1293,7 +1315,7 @@ export class Room extends DurableObject<Env> {
             t: 'game',
             game: this.gameSnapshot(memberId, common),
             events: projectEvents(game, tx.events, this.viewerOf(memberId), this.viewOptions(memberId)),
-            scenes: this.scenesFor(memberId, tx.events),
+            scenes: this.scenesFor(memberId, sceneEvents),
           } satisfies ServerMessage);
           cache.set(memberId, text);
         }
@@ -1317,6 +1339,7 @@ export class Room extends DurableObject<Env> {
     tx.welcome = null;
     tx.byes = [];
     tx.chats = [];
+    tx.nightScenesRound = null;
   }
 
   /** Один будильник на все таймеры: заводится на ближайший срок. */
@@ -1364,6 +1387,7 @@ export class Room extends DurableObject<Env> {
     tx.welcome = null;
     tx.byes = [];
     tx.chats = [];
+    tx.nightScenesRound = null;
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     afterWipe?.();
@@ -1399,6 +1423,7 @@ export class Room extends DurableObject<Env> {
     tx.welcome = null;
     tx.byes = [];
     tx.chats = [];
+    tx.nightScenesRound = null;
     this.sendError(ws, error, re);
   }
 

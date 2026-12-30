@@ -42,7 +42,7 @@ export function describeCityEvent(
     case 'pressLeak': {
       const r = data.role ? roleName(data.role) : '?';
       return data.bonus
-        ? `Награда за поимку! Внеплановая утечка: среди живых точно есть ${r}.`
+        ? `Премия за поимку! Внеплановая утечка: среди живых точно есть ${r}.`
         : `Среди живых точно есть роль: ${r}.`;
     }
     case 'twoAlibi':
@@ -53,7 +53,8 @@ export function describeCityEvent(
     }
     case 'precinctReport': {
       const n = data.count ?? 0;
-      return `В городе осталось ${n} ${plural(n, ['угроза', 'угрозы', 'угроз'])} (чёрные, маньяк и поджигатель).`;
+      const verb = n % 10 === 1 && n % 100 !== 11 ? 'осталась' : 'осталось';
+      return `В городе ${verb} ${n} ${plural(n, ['угроза', 'угрозы', 'угроз'])} (чёрные, маньяк и поджигатель).`;
     }
     case 'threeSuspects':
       return `Среди ${list(targets, name)} точно есть хотя бы один не-красный.`;
@@ -157,7 +158,7 @@ export function describeEvent(event: ViewEvent, name: NameOf, me?: PlayerId | nu
         };
       }
       return {
-        text: `Спасение: ${who}${event.data.by ? ` (${t.saveKinds[event.data.by]})` : ''}.`,
+        text: `Спасение: ${who}${event.data.by ? ` (${event.data.tempArmor ? 'бронежилет' : t.saveKinds[event.data.by]})` : ''}.`,
         tone: 'save',
       };
     case 'death': {
@@ -212,6 +213,17 @@ export function describeEvent(event: ViewEvent, name: NameOf, me?: PlayerId | nu
     case 'revoteStarted':
       return { text: `Ничья — переголосование между: ${list(event.targets, name)}.`, tone: 'vote' };
     case 'noExecution':
+      if (event.data.mode === 'shield') {
+        return {
+          text:
+            event.data.reason === 'tie'
+              ? 'Голоса разделились — бронежилет никому не достался.'
+              : event.data.reason === 'abstained'
+                ? 'Большинство воздержалось — бронежилет никому не достался.'
+                : 'Никто не голосовал — бронежилет никому не достался.',
+          tone: 'vote',
+        };
+      }
       return {
         text:
           event.data.reason === 'tie'
@@ -281,6 +293,7 @@ export function describeBeat(beat: Beat, name: NameOf): Line | null {
     case 'blockedMe':
       return { text: 'Этой ночью вас заблокировали — способность не сработала.', tone: 'private' };
     case 'myAction': {
+      if (beat.ability === 'ignite') return { text: 'Ваш ход: поджечь всех.', tone: 'private' };
       const label = t.abilities[beat.ability].label.toLowerCase();
       return { text: `Ваш ход: ${label} — ${list(beat.targets, name)}.`, tone: 'private' };
     }
@@ -336,6 +349,17 @@ export function describeBeat(beat: Beat, name: NameOf): Line | null {
     case 'revote':
       return { text: t.game.evening.revote, tone: 'vote' };
     case 'noExecution':
+      if (beat.mode === 'shield') {
+        return {
+          text:
+            beat.reason === 'tie'
+              ? 'Голоса снова разделились — бронежилет никому не достался.'
+              : beat.reason === 'abstained'
+                ? 'Большинство воздержалось — бронежилет никому не достался.'
+                : 'Никто не голосовал — бронежилет никому не достался.',
+          tone: 'vote',
+        };
+      }
       return {
         text:
           beat.reason === 'tie'

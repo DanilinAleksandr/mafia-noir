@@ -6,8 +6,9 @@
 export type ShareResult = 'shared' | 'copied' | 'failed' | 'cancelled';
 
 function legacyCopy(text: string): boolean {
+  let area: HTMLTextAreaElement | null = null;
   try {
-    const area = document.createElement('textarea');
+    area = document.createElement('textarea');
     area.value = text;
     area.contentEditable = 'true';
     area.readOnly = false;
@@ -17,13 +18,13 @@ function legacyCopy(text: string): boolean {
     area.style.fontSize = '16px';
     area.style.opacity = '0';
     document.body.appendChild(area);
-    area.focus();
+    area.focus({ preventScroll: true });
     area.setSelectionRange(0, text.length);
-    const ok = document.execCommand('copy');
-    document.body.removeChild(area);
-    return ok;
+    return document.execCommand('copy');
   } catch {
     return false;
+  } finally {
+    area?.remove();
   }
 }
 

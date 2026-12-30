@@ -263,8 +263,9 @@ export function PlayerPicker({
             key={p.id}
             type="button"
             role="option"
+            disabled={disabled}
             aria-selected={on}
-            aria-disabled={uniform ? undefined : !can}
+            aria-disabled={disabled || (uniform ? undefined : !can)}
             aria-label={p.name}
             data-tone={tone ?? undefined}
             whileTap={(can || uniform) && !disabled ? { scale: 0.95 } : undefined}

@@ -37,6 +37,8 @@ function shuffled<T>(random: Random, items: readonly T[]): T[] {
 }
 
 export interface BotMemory {
+  /** Номер партии, к которой относится память. */
+  matchId: number | null;
   /** Шаг, на котором бот уже отправил «готов». */
   readyStep: number;
   /** Круг, в котором бот-мафиози уже написал в чат. */
@@ -63,6 +65,7 @@ export interface BotMemory {
 
 export function newBotMemory(): BotMemory {
   return {
+    matchId: null,
     readyStep: -1,
     chatRound: 0,
     voteStep: -1,
@@ -90,6 +93,7 @@ export function cloneBotMemory(memory: BotMemory): BotMemory {
     roundVisitors.set(round, hostCopy);
   }
   return {
+    matchId: memory.matchId,
     readyStep: memory.readyStep,
     chatRound: memory.chatRound,
     voteStep: memory.voteStep,
@@ -125,9 +129,13 @@ function addSuspicion(memory: BotMemory, id: PlayerId, delta: number): void {
 /** Прочитать новые собственные события и обновить дедукцию бота. */
 function ingestEvents(game: GameSnapshot, memory: BotMemory, events: readonly ViewEvent[]): void {
   const lastEvent = events[events.length - 1];
-  if (lastEvent && lastEvent.id < memory.processedEventId) {
+  if (
+    (game.matchId !== undefined && memory.matchId !== null && game.matchId !== memory.matchId) ||
+    (lastEvent && lastEvent.id < memory.processedEventId)
+  ) {
     resetBotMemory(memory);
   }
+  if (game.matchId !== undefined) memory.matchId = game.matchId;
   const view = game.view;
   const me = view.you?.id ?? null;
 

@@ -60,6 +60,7 @@ export function TableBackdrop({
   const [displayedLit, setDisplayedLit] = useState(lit);
   const [videoState, setVideoState] = useState<{ kind: 'off' | 'on'; url: string } | null>(null);
   const [videoVisible, setVideoVisible] = useState(false);
+  const fadingOutRef = useRef(false);
 
   const clearFallbackTimer = useCallback(() => {
     if (fallbackTimerRef.current !== null) {
@@ -70,6 +71,7 @@ export function TableBackdrop({
 
   const finishTransition = useCallback(() => {
     clearFallbackTimer();
+    fadingOutRef.current = false;
     setDisplayedLit(litRef.current);
     setVideoVisible(false);
     setVideoState(null);
@@ -144,10 +146,11 @@ export function TableBackdrop({
     });
 
     clearFallbackTimer();
-    // щедрый таймаут на буферизацию до старта воспроизведения (на 3G/4G клип не обрывается раньше времени)
+    fadingOutRef.current = false;
+    // таймаут на буферизацию до старта воспроизведения (не держим экран скрытым 8 с при энергосбережении)
     fallbackTimerRef.current = window.setTimeout(() => {
       if (!cancelled) finishTransition();
-    }, 8000);
+    }, 4000);
     return () => {
       cancelled = true;
       clearFallbackTimer();
@@ -182,6 +185,7 @@ export function TableBackdrop({
             muted={!prefs.sound}
             onLoadedMetadata={(e) => applyVideoDuration(e.currentTarget, prefs.videoDuration)}
             onPlaying={() => {
+              if (fadingOutRef.current) return;
               setVideoVisible(true);
               setDisplayedLit(litRef.current);
               clearFallbackTimer();
@@ -193,6 +197,7 @@ export function TableBackdrop({
               const el = e.currentTarget;
               const fadeWindow = 0.32 * (el.playbackRate || 1);
               if (Number.isFinite(el.duration) && el.duration > 0 && el.currentTime >= el.duration - fadeWindow) {
+                fadingOutRef.current = true;
                 setVideoVisible(false);
               }
             }}

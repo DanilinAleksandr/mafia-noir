@@ -510,7 +510,7 @@ export interface EventDataMap {
     decidedBy: 'votes' | 'don' | 'random';
   };
   /** actors: [спаситель], targets: [спасённый]. */
-  saved: { by: SaveKind; attack: DeathCause; causeHidden?: boolean; publicTarget?: PlayerId };
+  saved: { by: SaveKind; attack: DeathCause; causeHidden?: boolean; publicTarget?: PlayerId; tempArmor?: boolean };
   /** actors: [убийца] (если есть), targets: [погибший]. */
   death: { cause: DeathCause; causeHidden?: boolean };
   /** targets: [игрок]. */
@@ -542,7 +542,7 @@ export interface EventDataMap {
   ballotsRevealed: { ballots: Record<PlayerId, PlayerId | null> };
   /** targets: кандидаты переголосования. */
   revoteStarted: NoData;
-  noExecution: { reason: 'noVotes' | 'tie' | 'abstained' | 'amnesty' | 'appeal' };
+  noExecution: { reason: 'noVotes' | 'tie' | 'abstained' | 'amnesty' | 'appeal'; mode?: 'execute' | 'shield' };
   /** actors: [Священник], targets: [приговорённый]. Все видят скрытный вид. */
   executionPrevented: { reason: 'blessing' };
   /** actors: [Судья], targets: [приговорённый]. Все видят скрытный вид. */
