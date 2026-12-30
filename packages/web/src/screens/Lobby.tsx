@@ -275,7 +275,7 @@ export function Lobby() {
       </div>
 
       {settingsOpen ? (
-        <LocalErrorBoundary resetKey={settingsOpen} onClose={() => setSettingsOpen(false)}>
+        <LocalErrorBoundary overlay resetKey={settingsOpen} onClose={() => setSettingsOpen(false)}>
           <Suspense fallback={null}>
             <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} editable={isHost} />
           </Suspense>
@@ -340,7 +340,7 @@ export function Lobby() {
         </div>
       </Sheet>
       {prefsOpen ? (
-        <LocalErrorBoundary resetKey={prefsOpen} onClose={() => setPrefsOpen(false)}>
+        <LocalErrorBoundary overlay resetKey={prefsOpen} onClose={() => setPrefsOpen(false)}>
           <Suspense fallback={null}>
             <PrefsSheet open={prefsOpen} onClose={() => setPrefsOpen(false)} />
           </Suspense>

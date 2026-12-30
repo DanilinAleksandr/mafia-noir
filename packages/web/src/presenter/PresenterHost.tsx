@@ -54,6 +54,7 @@ export function PresenterHost({ holdNightReport = false }: { holdNightReport?: b
         >
           <SceneStage hostSkip={isHost && live ? () => void store.advance() : null}>
             <LocalErrorBoundary
+              overlay
               resetKey={presentation.id}
               onClose={() => store.presenter.complete(presentation.id)}
               title="Не удалось загрузить сцену"

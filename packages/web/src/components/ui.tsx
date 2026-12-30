@@ -338,7 +338,7 @@ export function Spinner({ className }: { className?: string }) {
 }
 
 export class LocalErrorBoundary extends Component<
-  { children: ReactNode; onClose?: () => void; resetKey?: unknown; title?: string },
+  { children: ReactNode; onClose?: () => void; resetKey?: unknown; title?: string; overlay?: boolean },
   { hasError: boolean; prevResetKey: unknown }
 > {
   override state = { hasError: false, prevResetKey: this.props.resetKey };
@@ -363,20 +363,16 @@ export class LocalErrorBoundary extends Component<
 
   override render(): ReactNode {
     if (this.state.hasError) {
-      return (
+      const card = (
         <div
           role="alert"
-          className="mx-auto my-4 max-w-sm space-y-3 rounded-2xl border border-gold-400/25 bg-[#120f15]/95 p-5 text-center shadow-xl"
+          className="mx-auto my-4 w-full max-w-sm space-y-3 rounded-2xl border border-gold-400/25 bg-[#120f15]/95 p-5 text-center shadow-xl"
         >
           <p className="gold-text font-display text-lg font-bold">{this.props.title ?? 'Не удалось загрузить экран'}</p>
           <p className="text-xs text-muted">Проверьте интернет и попробуйте снова.</p>
           <div className="flex flex-wrap justify-center gap-2">
-            <Button
-              tone="gold"
-              size="sm"
-              onClick={() => this.setState({ hasError: false, prevResetKey: this.props.resetKey })}
-            >
-              Повторить
+            <Button tone="gold" size="sm" onClick={() => window.location.reload()}>
+              Обновить страницу
             </Button>
             {this.props.onClose ? (
               <Button tone="quiet" size="sm" onClick={this.props.onClose}>
@@ -386,6 +382,14 @@ export class LocalErrorBoundary extends Component<
           </div>
         </div>
       );
+      if (this.props.overlay) {
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4 backdrop-blur-sm">
+            {card}
+          </div>
+        );
+      }
+      return card;
     }
     return this.props.children;
   }

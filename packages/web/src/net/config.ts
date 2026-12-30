@@ -37,7 +37,7 @@ export function peekInvitePasswordFromHash(): string | null {
 /** Убрать `#p=...` из адресной строки после того, как пароль уже сохранился в состоянии экрана. */
 export function clearInvitePasswordHash(): void {
   if (peekInvitePasswordFromHash() === null) return;
-  window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
 }
 
 /** Прочитать пароль из `#p=...` (QR-ссылка) и сразу убрать хэш из адресной строки. */

@@ -265,7 +265,7 @@ function PlayerGame() {
         ) : null}
       </Sheet>
       {sheet === 'prefs' ? (
-        <LocalErrorBoundary resetKey={sheet} onClose={() => setSheet(null)}>
+        <LocalErrorBoundary overlay resetKey={sheet} onClose={() => setSheet(null)}>
           <Suspense fallback={null}>
             <PrefsSheet open onClose={() => setSheet(null)} />
           </Suspense>

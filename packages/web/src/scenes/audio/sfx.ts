@@ -235,6 +235,22 @@ function applyMute(muted: boolean): void {
   }
 }
 
+async function ensureRunning(ctx: AudioContext, timeoutMs = 150): Promise<boolean> {
+  if (ctx.state === 'running') return true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      ctx.resume().catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+  return (ctx.state as AudioContextState) === 'running';
+}
+
 bindUnlock();
 subscribePrefs(() => applyMute(!getPrefs().sound));
 
@@ -249,13 +265,13 @@ export const sfx = {
     bindUnlock();
     // Создаём/пробуждаем AudioContext синхронно внутри user gesture (критично для iOS Safari)
     const syncCtx = getAudioContext();
-    void load(id).then((buffer) => {
+    void load(id).then(async (buffer) => {
       if (!buffer || !getPrefs().sound || mutedState) return;
       const ctx = syncCtx ?? getAudioContext();
       if (!ctx || !masterGain) return;
       if (ctx.state !== 'running') {
-        void ctx.resume().catch(() => undefined);
-        return;
+        const running = await ensureRunning(ctx, 150);
+        if (!running || !getPrefs().sound || mutedState) return;
       }
       try {
         const src = ctx.createBufferSource();
