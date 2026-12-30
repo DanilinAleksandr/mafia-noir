@@ -4,7 +4,7 @@
  */
 import type { PlayerId } from '@mafia/engine';
 import { motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PlayerPicker, TagPill } from '../../components/players';
 import { Button, Panel } from '../../components/ui';
 import { t } from '../../i18n';
@@ -92,6 +92,7 @@ function TargetDecision({ kind, options }: { kind: 'hunterShot' | 'bomberBlast';
   const view = game!.view;
   const [selected, setSelected] = useState<PlayerId[]>([]);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const hunter = kind === 'hunterShot';
   const optionsKey = options.join(',');
   useEffect(() => {
@@ -99,10 +100,16 @@ function TargetDecision({ kind, options }: { kind: 'hunterShot' | 'bomberBlast';
   }, [kind, optionsKey]);
 
   const send = async (target: PlayerId | null) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
-    if (hunter) await store.decision({ kind: 'hunterShot', target });
-    else if (target) await store.decision({ kind: 'bomberBlast', target });
-    setBusy(false);
+    try {
+      if (hunter) await store.decision({ kind: 'hunterShot', target });
+      else if (target) await store.decision({ kind: 'bomberBlast', target });
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   };
 
   const marks: Record<PlayerId, import('react').ReactNode> = {};
@@ -115,14 +122,24 @@ function TargetDecision({ kind, options }: { kind: 'hunterShot' | 'bomberBlast';
       <div data-testid="decision">
         <h2 className="gold-text font-display text-2xl font-bold">{hunter ? t.game.decision.hunterTitle : t.game.decision.bomberTitle}</h2>
         <p className="mt-1 mb-4 text-[15px] text-paper/85">{hunter ? t.game.decision.hunterText : t.game.decision.bomberText}</p>
-        <PlayerPicker players={view.players} candidates={options} selected={selected} max={1} marks={marks} onChange={setSelected} />
-        <div className="mt-4 flex gap-3">
+        <PlayerPicker players={view.players} candidates={options} selected={selected} max={1} disabled={busy} marks={marks} onChange={setSelected} />
+        <div className="mt-4 flex flex-wrap gap-2.5 sm:flex-nowrap sm:gap-3">
           {hunter ? (
-            <Button tone="quiet" block disabled={busy} onClick={() => void send(null)}>
+            <Button
+              tone="quiet"
+              disabled={busy}
+              onClick={() => void send(null)}
+              className="min-w-0 flex-1 basis-[120px] px-3 text-sm sm:px-5 sm:text-[15px]"
+            >
               {t.game.decision.hunterSkip}
             </Button>
           ) : null}
-          <Button tone="wine" block disabled={busy || selected.length !== 1} onClick={() => void send(selected[0] ?? null)}>
+          <Button
+            tone="wine"
+            disabled={busy || selected.length !== 1}
+            onClick={() => void send(selected[0] ?? null)}
+            className="min-w-0 flex-1 basis-[120px] px-3 text-sm sm:px-5 sm:text-[15px]"
+          >
             {hunter ? t.game.decision.shoot : t.game.decision.blast}
           </Button>
         </div>
@@ -135,10 +152,17 @@ function JudgeDecision({ condemned, condemnedList }: { condemned: PlayerId | nul
   const store = useStore();
   const name = useNames();
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const send = async (veto: boolean) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
-    await store.decision({ kind: 'judgeVeto', veto });
-    setBusy(false);
+    try {
+      await store.decision({ kind: 'judgeVeto', veto });
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   };
   const label =
     condemnedList && condemnedList.length > 1
@@ -155,11 +179,20 @@ function JudgeDecision({ condemned, condemnedList }: { condemned: PlayerId | nul
       <div data-testid="decision">
         <h2 className="gold-text font-display text-2xl font-bold">{t.game.decision.judgeTitle}</h2>
         <p className="mt-1 mb-5 text-[15px] text-paper/85">{prompt}</p>
-        <div className="flex gap-3">
-          <Button tone="quiet" block disabled={busy} onClick={() => void send(false)}>
+        <div className="flex flex-wrap gap-2.5 sm:flex-nowrap sm:gap-3">
+          <Button
+            tone="quiet"
+            disabled={busy}
+            onClick={() => void send(false)}
+            className="min-w-0 flex-1 basis-[120px] px-3 text-sm sm:px-5 sm:text-[15px]"
+          >
             {t.game.decision.noVeto}
           </Button>
-          <Button block disabled={busy} onClick={() => void send(true)}>
+          <Button
+            disabled={busy}
+            onClick={() => void send(true)}
+            className="min-w-0 flex-1 basis-[120px] px-3 text-sm sm:px-5 sm:text-[15px]"
+          >
             {t.game.decision.veto}
           </Button>
         </div>

@@ -125,9 +125,10 @@ export function digest(
     myTeam?: Team | null;
     rules?: Rules;
     blackIds?: ReadonlySet<PlayerId>;
+    silencedIds?: ReadonlySet<PlayerId>;
   },
 ): Report {
-  const { me, scenes = [], night = false, myTeam, rules, blackIds } = options;
+  const { me, scenes = [], night = false, myTeam, rules, blackIds, silencedIds } = options;
   const isBlack = myTeam === 'black';
   const pub: Beat[] = [];
   const priv: Beat[] = [];
@@ -139,7 +140,7 @@ export function digest(
       case 'death': {
         const player = event.targets[0];
         if (!player) break;
-        const showCause = !rules || event.data.cause === 'execution' || rules.revealDeathCause;
+        const showCause = !event.data.causeHidden && (!rules || event.data.cause === 'execution' || rules.revealDeathCause);
         const showBy =
           !event.redacted &&
           (me === null || myTeam === undefined || event.actors.includes(me) || (isBlack && event.data.cause === 'mafiaKill'));
@@ -174,12 +175,12 @@ export function digest(
           phase,
         };
         if (mine) priv.push(beat);
-        else if (!rules || rules.announceSaves) pub.push({ kind: 'saved', target: null, by: null, mine: false, phase });
+        else if (!event.data.causeHidden && (!rules || rules.announceSaves)) pub.push({ kind: 'saved', target: null, by: null, mine: false, phase });
         break;
       }
       case 'silenced': {
         const player = event.targets[0];
-        if (player) pub.push({ kind: 'silenced', player });
+        if (player && (!silencedIds || silencedIds.has(player))) pub.push({ kind: 'silenced', player });
         break;
       }
       case 'blocked':

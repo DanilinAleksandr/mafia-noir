@@ -27,21 +27,26 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   }
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let response: Response;
+  let body: unknown = null;
   try {
     response = await fetch(apiUrl(path), { ...init, signal: controller.signal });
-  } catch {
+    try {
+      body = await response.json();
+    } catch {
+      if (controller.signal.aborted) throw new ApiError('NETWORK', t.errors.network);
+      // тело не JSON — разберёмся по статусу
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw new ApiError('NETWORK', t.errors.network);
   } finally {
     clearTimeout(timer);
     if (outer) outer.removeEventListener('abort', onOuterAbort);
   }
-  let body: unknown = null;
-  try {
-    body = await response.json();
-  } catch {
-    // тело не JSON — разберёмся по статусу
+  if (response.ok) {
+    if (body === null || typeof body !== 'object') throw new ApiError('NETWORK', t.errors.network);
+    return body as T;
   }
-  if (response.ok) return body as T;
   const error = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
   if (error && isErrorCode(error.code)) {
     throw new ApiError(error.code, typeof error.message === 'string' ? error.message : ERROR_MESSAGES[error.code]);

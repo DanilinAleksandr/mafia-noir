@@ -80,7 +80,8 @@ export class RoomStore {
   private joinPassword: string | null = null;
   private authToken: string | null = null;
   private matchId: number | null = null;
-  private pendingReadyStep: number | null = null;
+  private inFlightReadyStep: number | null = null;
+  private retryReadyStep: number | null = null;
   private lastReadyStep: number | null = null;
 
   constructor(
@@ -130,7 +131,11 @@ export class RoomStore {
     this.joinName = 'name' in auth ? auth.name : null;
     this.joinPassword = 'password' in auth ? auth.password : null;
     this.authToken = 'token' in auth ? auth.token : null;
-    this.set({ status: 'connecting', close: null });
+    if (this.state.status === 'closed') {
+      this.set({ status: 'connecting', close: null, room: null, game: null, events: [], scenes: [], chat: [] });
+    } else {
+      this.set({ status: 'connecting', close: null });
+    }
     this.connection = new RoomConnection(
       this.state.code,
       auth,
@@ -192,7 +197,8 @@ export class RoomStore {
         const sameMatch = game !== null && this.matchId !== null && incomingMatch === this.matchId;
         if (!sameMatch) {
           this.presenter.reset();
-          this.pendingReadyStep = null;
+          this.inFlightReadyStep = null;
+          this.retryReadyStep = null;
           this.lastReadyStep = null;
         }
         let nextNotes = this.state.notes;
@@ -236,15 +242,15 @@ export class RoomStore {
           nightChoice: keepNightChoice ? this.state.nightChoice : null,
         });
         if (game) {
-          if (this.pendingReadyStep !== null && this.pendingReadyStep !== game.step) {
-            this.pendingReadyStep = null;
+          if (this.retryReadyStep !== null && this.retryReadyStep !== game.step) {
+            this.retryReadyStep = null;
           }
           this.feedPresenter(game, [], !sameMatch);
           if (this.isNarrator()) {
             this.autoReadyNarrator(game);
           } else if (
             (game.stage === 'morning' || game.stage === 'evening') &&
-            (readyStep(this.state.code) === game.step || this.pendingReadyStep === game.step)
+            (readyStep(this.state.code) === game.step || this.retryReadyStep === game.step)
           ) {
             void this.ready(game.step);
           }
@@ -255,7 +261,8 @@ export class RoomStore {
         if (message.room.stage === 'lobby' && this.state.room?.stage !== 'lobby') {
           // партия закончилась или прервана: всё, что относилось к ней, забываем
           this.matchId = null;
-          this.pendingReadyStep = null;
+          this.inFlightReadyStep = null;
+          this.retryReadyStep = null;
           this.lastReadyStep = null;
           this.presenter.reset();
           this.set({ room: message.room, game: null, events: [], scenes: [], chat: [], unreadChat: 0, nightChoice: null });
@@ -275,10 +282,12 @@ export class RoomStore {
         const base = startedNew ? [] : this.state.events;
         if (startedNew) {
           this.presenter.reset();
-          this.pendingReadyStep = null;
+          this.inFlightReadyStep = null;
+          this.retryReadyStep = null;
+          this.lastReadyStep = null;
           this.clearNotes();
-        } else if (this.pendingReadyStep !== null && message.game.step !== this.pendingReadyStep) {
-          this.pendingReadyStep = null;
+        } else if (this.retryReadyStep !== null && message.game.step !== this.retryReadyStep) {
+          this.retryReadyStep = null;
         }
         const known = new Set(base.map((e) => e.id));
         const fresh = message.events.filter((e) => !known.has(e.id));
@@ -289,6 +298,7 @@ export class RoomStore {
           events: fresh.length > 0 ? sortEvents([...base, ...fresh]) : base,
           scenes,
           chat: startedNew ? [] : this.state.chat,
+          unreadChat: startedNew ? 0 : this.state.unreadChat,
           nightChoice: startedNew || nightChanged ? null : this.state.nightChoice,
           clockOffset: message.game.serverTime - Date.now(),
         });
@@ -338,7 +348,7 @@ export class RoomStore {
     if (!this.isNarrator()) return;
     if (
       (game.stage === 'morning' || game.stage === 'evening') &&
-      this.pendingReadyStep !== game.step &&
+      this.inFlightReadyStep !== game.step &&
       this.lastReadyStep !== game.step &&
       readyStep(this.state.code) !== game.step
     ) {
@@ -421,12 +431,19 @@ export class RoomStore {
     return this.send({ t: 'decision', decision });
   }
   async ready(step: number): Promise<Reply> {
-    this.pendingReadyStep = step;
-    const reply = await this.send({ t: 'ready', step }, { quiet: true });
+    this.inFlightReadyStep = step;
+    let reply: Reply;
+    try {
+      reply = await this.send({ t: 'ready', step }, { quiet: true });
+    } finally {
+      if (this.inFlightReadyStep === step) this.inFlightReadyStep = null;
+    }
     if (reply.ok) {
-      if (this.pendingReadyStep === step) this.pendingReadyStep = null;
+      if (this.retryReadyStep === step) this.retryReadyStep = null;
       this.lastReadyStep = step;
       rememberReady(this.state.code, step);
+    } else if (this.state.game?.step === step) {
+      this.retryReadyStep = step;
     }
     return reply;
   }

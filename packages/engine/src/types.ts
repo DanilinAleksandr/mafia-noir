@@ -512,7 +512,7 @@ export interface EventDataMap {
   /** actors: [спаситель], targets: [спасённый]. */
   saved: { by: SaveKind; attack: DeathCause; causeHidden?: boolean; publicTarget?: PlayerId };
   /** actors: [убийца] (если есть), targets: [погибший]. */
-  death: { cause: DeathCause };
+  death: { cause: DeathCause; causeHidden?: boolean };
   /** targets: [игрок]. */
   roleRevealed: { role: RoleId };
   /** actors: [Адвокат], targets: [прикрытый]. */

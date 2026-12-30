@@ -697,6 +697,36 @@ describe('Игровой экран и ведущий', () => {
     expect(screen.getByText('Голосов нет')).toBeInTheDocument();
   });
 
+  it('ExecutionCard при cause: null не пишет «Приговор города» / «приговорили», а при execution — пишет «Приговор города»', () => {
+    const dayState = nightKill(newGame(['mafia', 'commissioner', 'doctor', 'civilian', 'civilian']), 'm5');
+    const snap = snapshot(dayState, 'm2', 'evening');
+    const Verdict = renderers.verdict;
+    render(
+      <Verdict
+        presentation={{
+          id: 2,
+          kind: 'verdict',
+          round: 1,
+          step: snap.step,
+          report: {
+            public: [
+              { kind: 'death', player: 'm1', cause: 'execution', role: null, by: [] },
+              { kind: 'death', player: 'm3', cause: null, role: null, by: [] },
+            ],
+            private: [],
+          },
+        }}
+        view={snap.view}
+        name={(id) => ({ m1: 'Аня', m2: 'Борис', m3: 'Вера', m4: 'Гоша', m5: 'Даша' })[id] ?? id}
+        live
+        onDone={() => {}}
+      />,
+    );
+    expect(screen.queryByText(/приговорили/i)).toBeNull();
+    expect(screen.getAllByText('Приговор города')).toHaveLength(1);
+    expect(screen.getByText('Выбыл днём')).toBeInTheDocument();
+  });
+
   it('Поджигатель: после поджога подтверждение показывает «Чиркнуть спичкой» и «Поджечь всех» без имени', () => {
     const state = newGame(['mafia', 'arsonist', 'doctor', 'civilian', 'civilian']);
     const arsonist = state.players.find((p) => p.role === 'arsonist')!;

@@ -47,8 +47,8 @@ export function RoomScreen({ code }: { code: string }) {
   const [mode, setMode] = useState<'form' | 'room'>(() => (pendingRef.current || sessionFor(code) ? 'room' : 'form'));
   const [formError, setFormError] = useState<string | null>(null);
   const [formErrorCode, setFormErrorCode] = useState<string | null>(null);
-  const [lastName, setLastName] = useState('');
-  const [lastPassword, setLastPassword] = useState<string | null>(null);
+  const [lastName, setLastName] = useState(() => pendingRef.current?.join.name ?? '');
+  const [lastPassword, setLastPassword] = useState<string | null>(() => pendingRef.current?.join.password ?? null);
   const [passwordEdited, setPasswordEdited] = useState(false);
   const [invitePassword] = useState<string | null>(() => {
     const fromHash = peekInvitePasswordFromHash();
@@ -63,15 +63,18 @@ export function RoomScreen({ code }: { code: string }) {
     const fromHash = peekInvitePasswordFromHash();
     if (fromHash) rememberInvitePassword(code, fromHash);
     clearInvitePasswordHash();
-    const session = sessionFor(code);
-    if (session) {
-      pendingRef.current = null;
-      store.connect({ token: session.token });
-      setMode('room');
-    } else if (pendingRef.current?.forCode === code) {
+    if (pendingRef.current?.forCode === code) {
       const join = pendingRef.current.join;
+      setLastName(join.name);
+      setLastPassword(join.password);
       store.connect({ name: join.name, password: join.password });
       setMode('room');
+    } else {
+      const session = sessionFor(code);
+      if (session) {
+        store.connect({ token: session.token });
+        setMode('room');
+      }
     }
     return () => store.disconnect();
   }, [code, store]);

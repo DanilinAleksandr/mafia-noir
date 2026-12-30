@@ -261,6 +261,51 @@ describe('Presenter — очередь представлений', () => {
     expect(report.public.find((b) => b.kind === 'death')).toMatchObject({ player: 'm5', role: 'civilian' });
   });
 
+  it('digest скрывает причину смерти и публичное спасение при causeHidden и фильтрует silenced по silencedIds', () => {
+    const report = digest(
+      [
+        {
+          id: 1,
+          round: 2,
+          phase: 'night',
+          type: 'death',
+          actors: [],
+          targets: ['m2'],
+          data: { cause: 'mafiaKill', causeHidden: true },
+          redacted: false,
+        },
+        {
+          id: 2,
+          round: 2,
+          phase: 'night',
+          type: 'saved',
+          actors: ['m3'],
+          targets: ['m4'],
+          data: { by: 'heal', attack: 'mafiaKill', causeHidden: true },
+          redacted: false,
+        },
+        {
+          id: 3,
+          round: 2,
+          phase: 'night',
+          type: 'silenced',
+          actors: ['m1'],
+          targets: ['m5'],
+          data: {},
+          redacted: false,
+        },
+      ],
+      {
+        me: 'm1',
+        night: true,
+        silencedIds: new Set(),
+      },
+    );
+    expect(report.public.find((b) => b.kind === 'death')).toMatchObject({ player: 'm2', cause: null });
+    expect(report.public.some((b) => b.kind === 'saved')).toBe(false);
+    expect(report.public.some((b) => b.kind === 'silenced')).toBe(false);
+  });
+
   it('openCourt показывает ballots в приговоре даже при votingMode: secret', () => {
     const disabledCityEvents = CITY_EVENT_IDS.filter((id) => id !== 'openCourt');
     let s = createGame(

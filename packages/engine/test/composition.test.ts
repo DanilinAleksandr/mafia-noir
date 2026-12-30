@@ -644,6 +644,50 @@ describe('generateComposition: обязательные роли, бюджет �
       const r3 = expectOk(generateComposition(7, sevenCfg, `solo-7-${i}`));
       expect(r3.roles).toHaveLength(7);
     }
+
+    // 4) Детерминизм soloOnlyMode: если мафия не помещается в квоты, соло-режим выбирается без случайного броска
+    const tightRedCfg: GameConfigInput = {
+      composition: {
+        allowSoloKillerWithoutMafia: true,
+        maxKillers: 1,
+        quotas: { red: { min: 6 } },
+      },
+    };
+    for (let i = 0; i < 20; i++) {
+      const r4 = expectOk(generateComposition(7, tightRedCfg, `solo-tight-${i}`));
+      expect(r4.roles).toHaveLength(7);
+      expect(r4.roles.some((id) => ROLES[id].team === 'black')).toBe(false);
+    }
+
+    // 5) Явная квота black: { min: 0, max: 2 }: детерминированный soloOnlyMode при нехватке мест на мафию
+    const explicitZeroTightCfg: GameConfigInput = {
+      composition: {
+        allowSoloKillerWithoutMafia: true,
+        maxKillers: 1,
+        quotas: { red: { min: 6 }, neutral: { min: 1 }, black: { min: 0, max: 2 } },
+      },
+    };
+    for (let i = 0; i < 20; i++) {
+      const r5 = expectOk(generateComposition(7, explicitZeroTightCfg, `solo-zero-tight-${i}`));
+      expect(r5.roles).toHaveLength(7);
+      expect(r5.roles.some((id) => ROLES[id].team === 'black')).toBe(false);
+    }
+
+    // При 6 красных и black: { min: 0, max: 2 } допустимы и 1 мафия, и соло-убийца без мафии
+    const explicitZeroMixedCfg: GameConfigInput = {
+      composition: {
+        allowSoloKillerWithoutMafia: true,
+        maxKillers: 1,
+        quotas: { red: { min: 6 }, black: { min: 0, max: 2 } },
+      },
+    };
+    let sawSolo = false;
+    for (let i = 0; i < 30; i++) {
+      const r6 = expectOk(generateComposition(7, explicitZeroMixedCfg, `solo-zero-mix-${i}`));
+      expect(r6.roles).toHaveLength(7);
+      if (!r6.roles.some((id) => ROLES[id].team === 'black')) sawSolo = true;
+    }
+    expect(sawSolo).toBe(true);
   });
 
   it('у всех 30 событий города уникальные постоянные номера выпусков 1..30', () => {

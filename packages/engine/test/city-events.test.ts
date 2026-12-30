@@ -254,6 +254,24 @@ describe('События города: каталог и механики', () =
     expect(nightOptions(m, 'p2')?.abilities.find((a) => a.id === 'heal')?.candidates).toContain('p2');
   });
 
+  it('truceNight: Отравитель не накладывает яд и не убивает на следующую ночь', () => {
+    let s = forceOnlyEvent('truceNight', ['poisoner', 'doctor', 'civilian', 'civilian', 'civilian']);
+    s = resolveNight(passAllNight(s)).state;
+    expect(s.nextNightEffects?.truceNight).toBe(true);
+    s = resolveVote(s).state;
+    expect(s.night?.truceNight).toBe(true);
+
+    s = submitNightAction(s, 'p1', { kind: 'ability', ability: 'poison', targets: ['p3'] }).state;
+    s = submitNightAction(s, 'p1', { kind: 'mafiaVote', target: null }).state;
+    for (const id of ['p2', 'p3', 'p4', 'p5']) s = submitNightAction(s, id, { kind: 'pass' }).state;
+    const afterTruce = resolveNight(s).state;
+    expect(afterTruce.poisoned ?? []).toEqual([]);
+
+    const day2 = resolveVote(afterTruce).state;
+    const afterNext = resolveNight(passAllNight(day2)).state;
+    expect(afterNext.players.every((p) => p.alive)).toBe(true);
+  });
+
   it('twoVersions с ручным preset не ограничивает пул отсутствующих ролей только пресетом', () => {
     const preset: RoleId[] = ['mafia', 'doctor', 'civilian', 'civilian'];
     const disabled = CITY_EVENT_IDS.filter((id) => id !== 'twoVersions');

@@ -387,15 +387,31 @@ export function generateComposition(
     requiredByCat.black === 0 &&
     (blackQuotaNorm.min ?? 0) === 0 &&
     neutralMaxForSolo >= neededNeutralForSolo;
+  const balanceCap = Math.ceil(n / 2) - 1; // чёрных должно быть меньше остальных
+  const qMin = (q?: Quota): number => q?.exact ?? q?.min ?? 0;
+  const redLeafMinSum = RED_LEAVES.reduce((sum, cat) => sum + Math.max(qMin(quotas[cat]), requiredByCat[cat]), 0);
+  const redMinEst = Math.max(qMin(quotas.red), redLeafMinSum);
+  const neutralMinEst = Math.max(neutralQuotaNorm.min ?? 0, requiredByCat.neutral);
+  const blackCap = capacity('black');
+  const blackLoIfMafia = !quotas.black
+    ? Math.max(Math.min(defaultBlackCount(n), blackCap), requiredByCat.black)
+    : Math.max(1, blackQuotaNorm.min ?? 1, requiredByCat.black);
+  const mafiaCannotFit =
+    blackLoIfMafia > balanceCap || blackLoIfMafia > blackCap || redMinEst + neutralMinEst + blackLoIfMafia > n;
+  const soloMinFits = redMinEst + Math.max(neutralMinEst, neededNeutralForSolo) <= n;
+  const blackAllowsZero =
+    (quotas.black?.min === undefined || quotas.black.min === 0) && quotas.black?.exact === undefined;
   const soloCanFillSeats = redMaxForSolo + neutralMaxForSolo >= n;
   const soloRequired = reqSoloNeutral > 0;
   let soloOnlyMode = false;
   if (canPickSoloInstead && errors.length === 0) {
-    if (blackQuotaNorm.max === 0 || capacity('black') === 0) {
+    if (blackQuotaNorm.max === 0 || blackCap === 0) {
+      soloOnlyMode = true;
+    } else if (soloCanFillSeats && soloMinFits && mafiaCannotFit && blackAllowsZero) {
       soloOnlyMode = true;
     } else if (budget !== null && budget.permanent === 1 && soloCanFillSeats) {
       if (soloRequired) soloOnlyMode = true;
-      else if (quotas.black?.min === undefined && quotas.black?.exact === undefined && rng.int(3) === 0) {
+      else if (blackAllowsZero && rng.int(3) === 0) {
         soloOnlyMode = true;
       }
     }
@@ -403,7 +419,6 @@ export function generateComposition(
 
   // ── границы по категориям ──
   const bounds = {} as Record<Category, Bounds>;
-  const balanceCap = Math.ceil(n / 2) - 1; // чёрных должно быть меньше остальных
 
   for (const cat of LEAVES) {
     const q = cat === 'black' ? blackQuotaNorm : cat === 'neutral' ? neutralQuotaNorm : normalizeQuota(cat, quotas[cat], errors);

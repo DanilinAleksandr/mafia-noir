@@ -3,7 +3,7 @@
  * журнал целиком и кнопки ведения партии.
  */
 import type { NightEntry, PlayerId } from '@mafia/engine';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Countdown } from '../../components/Countdown';
 import { Journal } from '../../components/Journal';
 import { PrefsSheet } from '../../components/PrefsSheet';
@@ -45,6 +45,8 @@ export function NarratorScreen() {
   const desktop = useDesktopLayout();
   const [tab, setTab] = useState<Tab>('table');
   const [sheet, setSheet] = useState<'roles' | 'prefs' | null>(null);
+  const [advancing, setAdvancing] = useState(false);
+  const advancingRef = useRef(false);
   const [confirmNode, confirm] = useConfirm();
   const isHost = state.room?.hostId === state.memberId;
   const advance = t.game.advance[game.stage];
@@ -167,7 +169,21 @@ export function NarratorScreen() {
               Лобби
             </Button>
             {advance ? (
-              <Button block size="lg" onClick={() => void store.advance()} data-testid="narrator-advance">
+              <Button
+                block
+                size="lg"
+                disabled={advancing}
+                onClick={() => {
+                  if (advancingRef.current) return;
+                  advancingRef.current = true;
+                  setAdvancing(true);
+                  void store.advance().finally(() => {
+                    advancingRef.current = false;
+                    setAdvancing(false);
+                  });
+                }}
+                data-testid="narrator-advance"
+              >
                 {advance}
               </Button>
             ) : null}

@@ -592,4 +592,81 @@ describe('RoomStore', () => {
     expect(ws.json().filter((m) => m.t === 'ready' && m.step === 2)).toHaveLength(1);
     store.disconnect();
   });
+
+  it('реконнект ведущего после упавшего ready(step) повторно отправляет ready на welcome', async () => {
+    sessionStorage.removeItem('mafia.ready.K7MPQ');
+    const store = setup();
+    store.connect({ token: 'tok' });
+    const ws1 = FakeSocket.all[0]!;
+    ws1.open();
+    const game = newGame([...ROLES]);
+    const morning = nightKill(game, 'm5');
+
+    ws1.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'host',
+      token: null,
+      room: room(5, 'host', { stage: 'game' }),
+      game: snapshot(morning, null, 'morning', { matchId: 1, step: 2 }, true),
+      history: eventsFor(morning, null, true),
+      scenes: [],
+      chat: [],
+    });
+    expect(ws1.json().filter((m) => m.t === 'ready' && m.step === 2)).toHaveLength(1);
+
+    // Соединение обрывается до ack
+    ws1.drop(1006);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    vi.advanceTimersByTime(600);
+    const ws2 = FakeSocket.all[1]!;
+    ws2.open();
+    ws2.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'host',
+      token: null,
+      room: room(5, 'host', { stage: 'game' }),
+      game: snapshot(morning, null, 'morning', { matchId: 1, step: 2 }, true),
+      history: eventsFor(morning, null, true),
+      scenes: [],
+      chat: [],
+    });
+    expect(ws2.json().filter((m) => m.t === 'ready' && m.step === 2)).toHaveLength(1);
+    store.disconnect();
+  });
+
+  it('опоздавший error с re !== null после таймаута request() не перезаписывает lastError перед REPLACED (4002)', async () => {
+    const store = setup();
+    store.connect({ token: 'tok' });
+    const ws = FakeSocket.all[0]!;
+    ws.open();
+    const game = newGame([...ROLES]);
+    ws.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'm1',
+      token: null,
+      room: room(5, 'm1', { stage: 'game' }),
+      game: snapshot(game, 'm1', 'night', { matchId: 1, step: 1 }),
+      history: eventsFor(game, 'm1'),
+      scenes: [],
+      chat: [],
+    });
+
+    const reqPromise = store.vote('m2');
+    const sent = ws.json().find((m) => m.t === 'vote') as { id: number };
+    vi.advanceTimersByTime(15_000);
+    await expect(reqPromise).resolves.toMatchObject({ ok: false, code: 'NETWORK' });
+
+    // Приходит опоздавший STALE по этому же id
+    ws.receive({ t: 'error', code: 'STALE', message: 'Устаревшее действие', re: sent.id });
+    // Затем сокет закрывается кодом 4002 без отдельного bye
+    ws.drop(4002, 'REPLACED');
+    expect(store.getState().status).toBe('closed');
+    expect(store.getState().close?.code).toBe('REPLACED');
+    store.disconnect();
+  });
 });

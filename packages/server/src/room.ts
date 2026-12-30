@@ -42,6 +42,7 @@ import {
   parseClientMessage,
 } from '@mafia/protocol';
 import type {
+  ChatMessage,
   ClientMessage,
   ErrorCode,
   GameSnapshot,
@@ -100,10 +101,12 @@ interface Tx {
   gameTouched: boolean;
   events: GameEvent[];
   welcome: { ws: WebSocket; member: Member; token: string | null } | null;
+  byes: { ws: WebSocket; code: ErrorCode; closeCode: number }[];
+  chats: { recipients: Set<MemberId>; message: ChatMessage }[];
 }
 
 function emptyTx(): Tx {
-  return { dirty: false, roomTouched: false, gameTouched: false, events: [], welcome: null };
+  return { dirty: false, roomTouched: false, gameTouched: false, events: [], welcome: null, byes: [], chats: [] };
 }
 
 function extractMessageId(raw: string | ArrayBuffer): number | null {
@@ -133,6 +136,7 @@ export class Room extends DurableObject<Env> {
   private handshaking = new WeakSet<WebSocket>();
   private authInFlight = new Map<string, number>();
   private verifiedPasswordDigest: string | null = null;
+  private verifyingPassword = new Map<string, Promise<boolean>>();
 
   private withLock<T>(fn: () => Promise<T>): Promise<T> {
     const prev = this.lock;
@@ -253,7 +257,14 @@ export class Room extends DurableObject<Env> {
   override async fetch(request: Request): Promise<Response> {
     if (!this.room) return errorResponse('ROOM_NOT_FOUND', 404);
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
-      return new Response('Ожидается WebSocket', { status: 426, headers: { Upgrade: 'websocket' } });
+      return new Response('Ожидается WebSocket', {
+        status: 426,
+        headers: {
+          Upgrade: 'websocket',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
     }
     const now = this.now();
     const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
@@ -333,7 +344,11 @@ export class Room extends DurableObject<Env> {
       } else {
         const count = (this.badFrames.get(ws) ?? 0) + 1;
         this.badFrames.set(ws, count);
-        if (count >= 10) this.close(ws, CLOSE_CODES.REJECTED, 'RATE_LIMITED');
+        if (count >= 10) {
+          this.badFrames.delete(ws);
+          await this.onSocketGone(ws);
+          this.close(ws, CLOSE_CODES.REJECTED, 'RATE_LIMITED');
+        }
       }
       return;
     }
@@ -358,7 +373,11 @@ export class Room extends DurableObject<Env> {
         const member = currentRoom.members.find((m) => m.id === freshAtt.m);
         if (!member) throw new ProtocolError('BAD_TOKEN', undefined, true);
         currentRoom.lastActivityAt = this.now();
-        if (currentRoom.hostOfflineSince !== null) this.maybeTransferHost(currentRoom.lastActivityAt, tx);
+        if (currentRoom.hostOfflineSince !== null) {
+          const transferTx = emptyTx();
+          this.maybeTransferHost(currentRoom.lastActivityAt, transferTx);
+          if (transferTx.dirty) await this.commit(transferTx);
+        }
         this.dispatch(member, msg, tx);
         await this.commit(tx);
         // после commit комнаты может уже не быть (последний участник вышел)
@@ -415,6 +434,7 @@ export class Room extends DurableObject<Env> {
       } catch (error) {
         await this.reloadRoomFromStorage();
         console.error(JSON.stringify({ event: 'alarm_commit_error', error: String(error) }));
+        throw error;
       }
     });
   }
@@ -456,21 +476,37 @@ export class Room extends DurableObject<Env> {
           if (!isValidPassword(msg.password)) throw new ProtocolError('BAD_PASSWORD', undefined, true);
           // дешёвые отказы и защита от параллельного PBKDF2-флуда — до дорогой проверки пароля
           this.assertJoinable(att.ip);
-          const roomInFlight = this.authInFlight.get('room') ?? 0;
-          const ipInFlight = this.authInFlight.get(ipKey) ?? 0;
-          if (roomInFlight >= LIMITS_SERVER.authInFlightPerRoom || (att.ip !== 'local' && ipInFlight >= LIMITS_SERVER.authInFlightPerIp)) {
-            throw new ProtocolError('ROOM_BUSY', undefined, true);
-          }
-          this.authInFlight.set('room', roomInFlight + 1);
-          this.authInFlight.set(ipKey, ipInFlight + 1);
-          reservedAuthSlot = true;
           const storedPwd = (this.room as RoomState).password;
           const fastDigest = await hashToken(`${storedPwd.salt}:${msg.password}`);
           if (this.verifiedPasswordDigest !== null && this.verifiedPasswordDigest === fastDigest) {
             passwordOk = true;
           } else {
-            passwordOk = await verifyPassword(msg.password, storedPwd);
-            if (passwordOk) this.verifiedPasswordDigest = fastDigest;
+            const existing = this.verifyingPassword.get(fastDigest);
+            if (existing) {
+              passwordOk = await existing;
+            } else {
+              const roomInFlight = this.authInFlight.get('room') ?? 0;
+              const ipInFlight = this.authInFlight.get(ipKey) ?? 0;
+              if (
+                roomInFlight >= LIMITS_SERVER.authInFlightPerRoom ||
+                (att.ip !== 'local' && ipInFlight >= LIMITS_SERVER.authInFlightPerIp)
+              ) {
+                throw new ProtocolError('ROOM_BUSY', undefined, true);
+              }
+              this.authInFlight.set('room', roomInFlight + 1);
+              this.authInFlight.set(ipKey, ipInFlight + 1);
+              reservedAuthSlot = true;
+              const pending = verifyPassword(msg.password, storedPwd)
+                .then((ok) => {
+                  if (ok) this.verifiedPasswordDigest = fastDigest;
+                  return ok;
+                })
+                .finally(() => {
+                  this.verifyingPassword.delete(fastDigest);
+                });
+              this.verifyingPassword.set(fastDigest, pending);
+              passwordOk = await pending;
+            }
           }
           if (passwordOk) {
             token = newToken();
@@ -480,6 +516,16 @@ export class Room extends DurableObject<Env> {
       } catch (error) {
         this.sendError(ws, error, re);
         return;
+      } finally {
+        if (reservedAuthSlot) {
+          reservedAuthSlot = false;
+          const nextRoom = (this.authInFlight.get('room') ?? 1) - 1;
+          if (nextRoom <= 0) this.authInFlight.delete('room');
+          else this.authInFlight.set('room', nextRoom);
+          const nextIp = (this.authInFlight.get(ipKey) ?? 1) - 1;
+          if (nextIp <= 0) this.authInFlight.delete(ipKey);
+          else this.authInFlight.set(ipKey, nextIp);
+        }
       }
 
       await this.withLock(async () => {
@@ -522,10 +568,10 @@ export class Room extends DurableObject<Env> {
             room.members.push(member);
           }
 
-          // одно соединение на участника: старое закрывается
+          // одно соединение на участника: старое закрывается строго после commit(tx)
           for (const other of this.sockets()) {
             if (other.att.m === member.id && other.ws !== ws) {
-              this.bye(other.ws, 'REPLACED', CLOSE_CODES.REPLACED);
+              tx.byes.push({ ws: other.ws, code: 'REPLACED', closeCode: CLOSE_CODES.REPLACED });
             }
           }
           ws.serializeAttachment({ ...freshAtt, m: member.id } satisfies SocketAttachment);
@@ -570,14 +616,6 @@ export class Room extends DurableObject<Env> {
       });
     } finally {
       this.handshaking.delete(ws);
-      if (reservedAuthSlot) {
-        const nextRoom = (this.authInFlight.get('room') ?? 1) - 1;
-        if (nextRoom <= 0) this.authInFlight.delete('room');
-        else this.authInFlight.set('room', nextRoom);
-        const nextIp = (this.authInFlight.get(ipKey) ?? 1) - 1;
-        if (nextIp <= 0) this.authInFlight.delete(ipKey);
-        else this.authInFlight.set(ipKey, nextIp);
-      }
     }
   }
 
@@ -764,12 +802,13 @@ export class Room extends DurableObject<Env> {
   private removeMember(memberId: MemberId, reason: 'KICKED' | 'LEFT', tx: Tx): void {
     const room = this.room as RoomState;
     for (const socket of this.sockets()) {
-      if (socket.att.m === memberId) this.bye(socket.ws, reason, CLOSE_CODES.REMOVED);
+      if (socket.att.m === memberId) tx.byes.push({ ws: socket.ws, code: reason, closeCode: CLOSE_CODES.REMOVED });
     }
     room.members = room.members.filter((m) => m.id !== memberId);
     this.rate.delete(memberId);
     if (room.hostId === memberId && room.members.length > 0) {
       const online = this.onlineIds();
+      online.delete(memberId);
       const next = room.members.find((m) => online.has(m.id)) ?? (room.members[0] as Member);
       room.hostId = next.id;
       room.hostOfflineSince = online.has(next.id) ? null : this.now();
@@ -1016,10 +1055,7 @@ export class Room extends DurableObject<Env> {
     room.chat.push(message);
     if (room.chat.length > LIMITS_SERVER.chatHistory) room.chat.splice(0, room.chat.length - LIMITS_SERVER.chatHistory);
     tx.dirty = true;
-    const recipients = this.chatAudience();
-    for (const socket of this.sockets()) {
-      if (socket.att.m && recipients.has(socket.att.m)) this.send(socket.ws, { t: 'chat', message });
-    }
+    tx.chats.push({ recipients: this.chatAudience(), message });
   }
 
   /** Кому сейчас виден чат мафии: живые чёрные и ведущий-наблюдатель. */
@@ -1194,7 +1230,12 @@ export class Room extends DurableObject<Env> {
     const room = this.room;
     if (!room) return;
     if (room.members.length === 0) {
-      await this.destroy('ROOM_CLOSED', tx);
+      const pendingByes = tx.byes;
+      tx.byes = [];
+      const skip = new Set(pendingByes.map((b) => b.ws));
+      await this.destroy('ROOM_CLOSED', tx, skip, () => {
+        for (const b of pendingByes) this.bye(b.ws, b.code, b.closeCode);
+      });
       return;
     }
     const broadcast = tx.roomTouched || tx.gameTouched;
@@ -1204,6 +1245,10 @@ export class Room extends DurableObject<Env> {
     }
     await this.scheduleAlarm(tx);
     if (tx.dirty) await this.ctx.storage.put('room', room);
+
+    if (tx.byes.length > 0) {
+      for (const b of tx.byes) this.bye(b.ws, b.code, b.closeCode);
+    }
 
     const sockets = this.sockets(except);
     const online = new Set<MemberId>();
@@ -1256,18 +1301,33 @@ export class Room extends DurableObject<Env> {
       }
     }
 
+    if (tx.chats.length > 0) {
+      for (const item of tx.chats) {
+        const raw = JSON.stringify({ t: 'chat', message: item.message } satisfies ServerMessage);
+        for (const socket of sockets) {
+          if (socket.att.m && item.recipients.has(socket.att.m)) this.sendRaw(socket.ws, raw);
+        }
+      }
+    }
+
     tx.dirty = false;
     tx.roomTouched = false;
     tx.gameTouched = false;
     tx.events = [];
     tx.welcome = null;
+    tx.byes = [];
+    tx.chats = [];
   }
 
   /** Один будильник на все таймеры: заводится на ближайший срок. */
   private async scheduleAlarm(tx: Tx): Promise<void> {
     const room = this.room as RoomState;
     const now = this.now();
-    const online = this.onlineIds();
+    const byeSet = tx.byes.length > 0 ? new Set(tx.byes.map((b) => b.ws)) : null;
+    const online = new Set<MemberId>();
+    for (const socket of this.sockets()) {
+      if (socket.att.m && (!byeSet || !byeSet.has(socket.ws))) online.add(socket.att.m);
+    }
     const times = [room.idleCheckAt];
     if (room.stage === 'game' && online.size > 0) {
       if (room.sync) times.push(room.sync.deadline);
@@ -1287,25 +1347,39 @@ export class Room extends DurableObject<Env> {
     tx.dirty = true;
   }
 
-  private async destroy(reason: ErrorCode, tx: Tx): Promise<void> {
-    for (const ws of this.ctx.getWebSockets()) {
-      if (ws.readyState === OPEN) this.bye(ws, reason, CLOSE_CODES.ROOM_CLOSED);
-    }
+  private async destroy(
+    reason: ErrorCode,
+    tx: Tx,
+    skipByes?: ReadonlySet<WebSocket>,
+    afterWipe?: () => void,
+  ): Promise<void> {
     this.room = null;
     this.verifiedPasswordDigest = null;
+    this.verifyingPassword.clear();
     this.rate.clear();
     tx.dirty = false;
     tx.roomTouched = false;
     tx.gameTouched = false;
     tx.events = [];
     tx.welcome = null;
+    tx.byes = [];
+    tx.chats = [];
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    afterWipe?.();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState === OPEN && (!skipByes || !skipByes.has(ws))) {
+        this.bye(ws, reason, CLOSE_CODES.ROOM_CLOSED);
+      }
+    }
   }
 
   private async reloadRoomFromStorage(): Promise<void> {
     this.room = (await this.ctx.storage.get<RoomState>('room')) ?? null;
-    if (!this.room) this.verifiedPasswordDigest = null;
+    if (!this.room) {
+      this.verifiedPasswordDigest = null;
+      this.verifyingPassword.clear();
+    }
   }
 
   private async fail(ws: WebSocket, error: unknown, re: number | null, tx: Tx): Promise<void> {
@@ -1313,12 +1387,18 @@ export class Room extends DurableObject<Env> {
     const unexpected = !(error instanceof ProtocolError) && !(error instanceof EngineError);
     if (unexpected || tx.dirty) {
       this.room = (await this.ctx.storage.get<RoomState>('room')) ?? null;
+      if (!this.room) {
+        this.verifiedPasswordDigest = null;
+        this.verifyingPassword.clear();
+      }
     }
     tx.dirty = false;
     tx.roomTouched = false;
     tx.gameTouched = false;
     tx.events = [];
     tx.welcome = null;
+    tx.byes = [];
+    tx.chats = [];
     this.sendError(ws, error, re);
   }
 
@@ -1367,5 +1447,8 @@ export class Room extends DurableObject<Env> {
 }
 
 export function errorResponse(code: ErrorCode, status: number, headers: Record<string, string> = {}): Response {
-  return Response.json({ error: { code, message: ERROR_MESSAGES[code] } }, { status, headers });
+  return Response.json(
+    { error: { code, message: ERROR_MESSAGES[code] } },
+    { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } },
+  );
 }

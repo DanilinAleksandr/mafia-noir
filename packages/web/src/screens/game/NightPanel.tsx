@@ -158,6 +158,7 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
   const [selected, setSelected] = useState<PlayerId[]>([]);
   const [editingSolo, setEditingSolo] = useState(false);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const poisonedSet = new Set(night.poisonedTargets ?? []);
 
   const teamVotes = night.teamVotes ?? {};
@@ -166,16 +167,22 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
   const soloDone = submitted.mafiaVote !== undefined && !submitted.mafiaDraft;
 
   const sendSolo = async (skip: boolean) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
-    const reply = await store.night({
-      kind: 'mafiaVote',
-      target: skip ? null : (selected[0] ?? null),
-      confirm: true,
-    });
-    setBusy(false);
-    if (reply.ok) {
-      setEditingSolo(false);
-      setSelected([]);
+    try {
+      const reply = await store.night({
+        kind: 'mafiaVote',
+        target: skip ? null : (selected[0] ?? null),
+        confirm: true,
+      });
+      if (reply.ok) {
+        setEditingSolo(false);
+        setSelected([]);
+      }
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   };
 
@@ -220,6 +227,7 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
             candidates={candidates}
             selected={selected}
             max={1}
+            disabled={busy}
             onChange={setSelected}
             marks={buildNightMarks({ players: view.players, tags, poisoned: poisonedSet })}
             me={you.id}
@@ -268,16 +276,27 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
   const skipUnanimous = unanimous && unanimousTarget === null;
 
   const propose = async (target: PlayerId | null) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
-    await store.night({ kind: 'mafiaVote', target, confirm: false });
-    setBusy(false);
+    try {
+      await store.night({ kind: 'mafiaVote', target, confirm: false });
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   };
 
   const accept = async () => {
-    if (unanimousTarget === undefined) return;
+    if (unanimousTarget === undefined || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
-    await store.night({ kind: 'mafiaVote', target: unanimousTarget, confirm: true });
-    setBusy(false);
+    try {
+      await store.night({ kind: 'mafiaVote', target: unanimousTarget, confirm: true });
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   };
 
   return (
@@ -349,7 +368,10 @@ function MafiaVoteCard({ candidates }: { candidates: PlayerId[] }) {
             tone="quiet"
             block
             disabled={busy}
-            onClick={() => void propose(null)}
+            onClick={() => {
+              if (submitted.mafiaVote === null && (myConfirmed || submitted.mafiaDraft)) return;
+              void propose(null);
+            }}
             className={cx(
               skipUnanimous
                 ? 'border border-emerald-400/50 bg-emerald-400/15 text-emerald-200'
@@ -391,6 +413,7 @@ function SoloConsigliereCard({
   const [selected, setSelected] = useState<PlayerId[]>([]);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const poisonedSet = new Set(night.poisonedTargets ?? []);
   const activeCandidates = mode === 'kill' ? killCandidates : scoutOption.candidates;
 
@@ -400,16 +423,22 @@ function SoloConsigliereCard({
   };
 
   const send = async (skip: boolean) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
-    const reply = skip
-      ? await store.night({ kind: 'pass' })
-      : mode === 'kill'
-        ? await store.night({ kind: 'mafiaVote', target: selected[0] ?? null, confirm: true })
-        : await store.night({ kind: 'ability', ability: 'scout', targets: selected });
-    setBusy(false);
-    if (reply.ok) {
-      setEditing(false);
-      setSelected([]);
+    try {
+      const reply = skip
+        ? await store.night({ kind: 'pass' })
+        : mode === 'kill'
+          ? await store.night({ kind: 'mafiaVote', target: selected[0] ?? null, confirm: true })
+          : await store.night({ kind: 'ability', ability: 'scout', targets: selected });
+      if (reply.ok) {
+        setEditing(false);
+        setSelected([]);
+      }
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   };
 
@@ -484,6 +513,7 @@ function SoloConsigliereCard({
           candidates={activeCandidates}
           selected={selected}
           max={1}
+          disabled={busy}
           onChange={setSelected}
           marks={buildNightMarks({ players: view.players, tags, poisoned: poisonedSet })}
           me={you.id}
@@ -511,6 +541,7 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
   const activeId = nightChoice ?? view.night?.submitted.ability?.id ?? null;
   const option = options.find((o) => o.id === activeId) ?? options[0]!;
   const [igniteBusy, setIgniteBusy] = useState(false);
+  const igniteBusyRef = useRef(false);
   const [abilityResetSeq, setAbilityResetSeq] = useState(0);
   const truceNight = Boolean(view.night?.cityEvents?.includes('truceNight'));
 
@@ -554,6 +585,8 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
                     tone="wine"
                     disabled={igniteBusy}
                     onClick={() => {
+                      if (igniteBusyRef.current) return;
+                      igniteBusyRef.current = true;
                       setIgniteBusy(true);
                       store.setNightChoice('ignite');
                       void store
@@ -561,7 +594,10 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
                         .then((reply) => {
                           if (reply.ok) setAbilityResetSeq((n) => n + 1);
                         })
-                        .finally(() => setIgniteBusy(false));
+                        .finally(() => {
+                          igniteBusyRef.current = false;
+                          setIgniteBusy(false);
+                        });
                     }}
                   >
                     {t.game.notebook.igniteNow}
@@ -611,6 +647,7 @@ function AbilityCard({
   }, [resetSeq]);
   const poisonedSet = you.team === 'black' ? new Set(night.poisonedTargets ?? []) : undefined;
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const prevOptionId = useRef(option.id);
   useEffect(() => {
     if (prevOptionId.current !== option.id) {
@@ -623,17 +660,23 @@ function AbilityCard({
   const abilityText = t.abilities[option.id];
   const truceBlocked =
     Boolean(night.cityEvents?.includes('truceNight')) &&
-    ['kill', 'snipe', 'potionKill', 'potionHeal', 'ignite', 'heal', 'guard'].includes(option.id);
+    ['kill', 'snipe', 'potionKill', 'potionHeal', 'ignite', 'heal', 'guard', 'poison'].includes(option.id);
 
   const send = async (skip: boolean) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
-    const reply = skip
-      ? await store.night({ kind: 'pass' })
-      : await store.night({ kind: 'ability', ability: option.id, targets: selected });
-    setBusy(false);
-    if (reply.ok) {
-      setEditing(false);
-      setSelected([]);
+    try {
+      const reply = skip
+        ? await store.night({ kind: 'pass' })
+        : await store.night({ kind: 'ability', ability: option.id, targets: selected });
+      if (reply.ok) {
+        setEditing(false);
+        setSelected([]);
+      }
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   };
 
@@ -702,6 +745,7 @@ function AbilityCard({
           candidates={option.candidates}
           selected={selected}
           max={option.targets}
+          disabled={busy}
           onChange={setSelected}
           marks={buildNightMarks({ players: view.players, tags, poisoned: poisonedSet })}
           me={you.id}
@@ -728,11 +772,18 @@ function PassiveCard() {
   const done = night.submitted.ability !== undefined;
   const passive = (you && t.passiveNight[you.role]) ?? { title: 'Спокойная ночь', button: 'Лечь спать' };
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
   const finishNight = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
-    await store.night({ kind: 'pass' });
-    setBusy(false);
+    try {
+      await store.night({ kind: 'pass' });
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   };
 
   if (done) {

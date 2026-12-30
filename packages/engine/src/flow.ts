@@ -90,7 +90,7 @@ export function applyDeaths(ctx: Ctx, kills: Kill[]): void {
     emit(ctx, 'death', {
       actors: kill.killer ? [kill.killer] : [],
       targets: [p.id],
-      data: { cause: kill.cause },
+      data: { cause: kill.cause, ...(hideNightCause ? { causeHidden: true } : {}) },
       visibility,
       stealth: visibility.all
         ? null

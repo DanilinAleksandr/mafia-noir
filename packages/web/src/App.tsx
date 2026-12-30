@@ -35,11 +35,24 @@ function metaForRoute(route: Route): { title: string; canonicalPath: string | nu
   }
 }
 
-class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
-  override state = { hasError: false };
+class ErrorBoundary extends Component<
+  { children: ReactNode; resetKey?: string },
+  { hasError: boolean; prevResetKey?: string }
+> {
+  override state = { hasError: false, prevResetKey: this.props.resetKey };
 
   static getDerivedStateFromError(): { hasError: boolean } {
     return { hasError: true };
+  }
+
+  static getDerivedStateFromProps(
+    props: { resetKey?: string },
+    state: { hasError: boolean; prevResetKey?: string },
+  ): { hasError: boolean; prevResetKey?: string } | null {
+    if (props.resetKey !== state.prevResetKey) {
+      return { hasError: false, prevResetKey: props.resetKey };
+    }
+    return null;
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
@@ -119,7 +132,7 @@ export function App() {
   return (
     <MotionConfig reducedMotion={prefs.reduceMotion ? 'always' : 'user'}>
       <div className="scene-bg grain min-h-dvh">
-        <ErrorBoundary>
+        <ErrorBoundary resetKey={screen.key}>
           <Suspense fallback={<RouteFallback />}>
             <AnimatePresence mode="wait" initial={false}>
               <motion.div

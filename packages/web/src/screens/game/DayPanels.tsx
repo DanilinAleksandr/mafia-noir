@@ -2,7 +2,7 @@
  * День: обсуждение (голоса ещё не принимаются) и голосование.
  */
 import { CITY_EVENTS, ROLE_LIST, teamOf, type PlayerId, type RoleId, type Rules, type Team, type ViewEvent, type ViewPlayer } from '@mafia/engine';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { NewspaperStack, type NewspaperIssue } from '../../components/NewspaperCard';
 import { PlayerPicker, PlayerRow, TagPill } from '../../components/players';
 import { IconCheck, IconMute } from '../../components/icons';
@@ -384,11 +384,18 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
   // при переголосовании — итоги первого круга
   const firstRound = revote ? segment(state.events, 'dayStarted').find((e) => e.type === 'voteResult') : undefined;
 
+  const busyRef = useRef(false);
   const send = async (target: PlayerId | null) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
-    const reply = await store.vote(target);
-    setBusy(false);
-    if (reply.ok) setEditing(false);
+    try {
+      const reply = await store.vote(target);
+      if (reply.ok) setEditing(false);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   };
 
   return (
@@ -448,6 +455,7 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
               candidates={candidates}
               selected={selected}
               max={1}
+              disabled={busy}
               onChange={setSelected}
               marks={marks}
               me={me}

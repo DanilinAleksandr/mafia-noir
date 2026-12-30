@@ -721,16 +721,76 @@ describe('Ручной состав и скрытный режим', () => {
     }
     table.clients.push(...clients);
 
-    // Имитация перегрузки PBKDF2 с одного IP: сервер должен закрыть сокет кодом 1013 (временная ошибка), а не 4000
+    // Имитация перегрузки PBKDF2 с одного IP (непрогретый пароль): сервер должен закрыть сокет кодом 1013 (временная ошибка), а не 4000
     const busyIp = '198.51.100.77';
     await runInDurableObject(stubOf(table.code), (instance: Room) => {
       (instance as unknown as { authInFlight: Map<string, number> }).authInFlight.set(`ip:${busyIp}`, 8);
     });
     const extra = await Client.open(table.code, { 'CF-Connecting-IP': busyIp });
-    extra.send({ t: 'hello', v: PROTOCOL_VERSION, name: 'Extra', password: 'пароль' });
+    extra.send({ t: 'hello', v: PROTOCOL_VERSION, name: 'Extra', password: 'другой-пароль' });
     await extra.untilClosed();
     expect(extra.lastError()?.code).toBe('ROOM_BUSY');
     expect(extra.closed?.code).toBe(1013);
+    await table.closeAll();
+  });
+
+  it('single-flight PBKDF2: 10 одновременных входов с одного IP после сброса verifiedPasswordDigest проходят без ROOM_BUSY', async () => {
+    const table = await Table.create(0);
+    await runInDurableObject(stubOf(table.code), (instance: Room) => {
+      (instance as unknown as { verifiedPasswordDigest: string | null }).verifiedPasswordDigest = null;
+    });
+    const wifiIp = '198.51.100.55';
+    const sockets = await Promise.all(
+      Array.from({ length: 10 }, () => Client.open(table.code, { 'CF-Connecting-IP': wifiIp })),
+    );
+    await Promise.all(
+      sockets.map(async (client, i) => {
+        client.send({ t: 'hello', v: PROTOCOL_VERSION, name: `SF-${i + 1}`, password: 'пароль' });
+        await client.until(() => client.memberId !== '' || client.closed !== null);
+      }),
+    );
+    for (const client of sockets) {
+      expect(client.memberId).not.toBe('');
+      expect(client.closed).toBeNull();
+    }
+    table.clients.push(...sockets);
+    await table.closeAll();
+  });
+
+  it('POST /api/rooms с чужим Origin возвращает 403 BAD_ORIGIN с security-заголовками', async () => {
+    const response = await http('/api/rooms', {
+      method: 'POST',
+      headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Взлом', password: '123' }),
+    });
+    expect(response.status).toBe(403);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(await response.json()).toMatchObject({ error: { code: 'BAD_ORIGIN' } });
+  });
+
+  it('сбой storage.put в alarm() перезагружает состояние из storage и пробрасывает ошибку для retry', async () => {
+    const table = await Table.create(3);
+    await table.host.ok({ t: 'settings', patch: { timers: { night: 20, discussion: 20, day: 20, decision: 20 } } });
+    await table.start();
+
+    await runInDurableObject(stubOf(table.code), async (instance: Room, state) => {
+      const originalPut = state.storage.put.bind(state.storage);
+      let threw = false;
+      state.storage.put = (async (...args: unknown[]) => {
+        if (!threw) {
+          threw = true;
+          throw new Error('simulated put failure');
+        }
+        return (originalPut as (...a: unknown[]) => Promise<unknown>)(...args);
+      }) as typeof state.storage.put;
+      try {
+        await expect(instance.alarm()).rejects.toThrow('simulated put failure');
+        expect(threw).toBe(true);
+      } finally {
+        state.storage.put = originalPut;
+      }
+    });
     await table.closeAll();
   });
 
@@ -941,7 +1001,7 @@ describe('Ручной состав и скрытный режим', () => {
     await runInDurableObject(stubOf(table.code), async (instance: Room) => {
       const r = instance.room!;
       r.lastActivityAt = Date.now() + instance.skewMs;
-      await (instance as unknown as { scheduleAlarm(tx: { dirty: boolean }): Promise<void> }).scheduleAlarm({ dirty: false });
+      await (instance as unknown as { scheduleAlarm(tx: { dirty: boolean; byes: [] }): Promise<void> }).scheduleAlarm({ dirty: false, byes: [] });
       expect(r.alarmAt).toBe(beforeAlarm);
     });
 
@@ -961,7 +1021,7 @@ describe('Ручной состав и скрытный режим', () => {
     await runInDurableObject(stubOf(table.code), async (instance: Room) => {
       const r = instance.room!;
       r.hostOfflineSince = Date.now() + instance.skewMs - 125_000;
-      await (instance as unknown as { scheduleAlarm(tx: { dirty: boolean }): Promise<void> }).scheduleAlarm({ dirty: false });
+      await (instance as unknown as { scheduleAlarm(tx: { dirty: boolean; byes: [] }): Promise<void> }).scheduleAlarm({ dirty: false, byes: [] });
       expect((r.alarmAt as number) < r.idleCheckAt).toBe(true);
     });
     // Сообщение онлайн-игрока сразу передаёт права хоста (и разрешает host-only команду toLobby)

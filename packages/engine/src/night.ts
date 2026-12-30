@@ -44,7 +44,16 @@ import type {
 } from './types';
 
 /** Способности, которые в «Ночь перемирия» не тратятся и не применяются (сохраняя заряды, бензин и повтор). */
-const TRUCE_INERT_ABILITIES = new Set<AbilityId>(['kill', 'snipe', 'potionKill', 'potionHeal', 'ignite', 'heal', 'guard']);
+const TRUCE_INERT_ABILITIES = new Set<AbilityId>([
+  'kill',
+  'snipe',
+  'potionKill',
+  'potionHeal',
+  'ignite',
+  'heal',
+  'guard',
+  'poison',
+]);
 
 function nightOpen(state: GameState): boolean {
   return state.phase === 'night' && state.night !== null && state.transition === null && state.pending.length === 0;

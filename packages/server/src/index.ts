@@ -146,6 +146,7 @@ export default {
         if (request.method !== 'POST') {
           return new Response('Метод не поддерживается', { status: 405, headers: { Allow: 'POST', ...API_SECURITY_HEADERS } });
         }
+        if (!originAllowed(request)) return fail('BAD_ORIGIN', 403);
         return await createRoom(request, env);
       }
 

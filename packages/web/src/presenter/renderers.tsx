@@ -336,9 +336,13 @@ function ExecutionCard({
   index: number;
   reduced: boolean;
 }) {
-  const isExecution = beat.cause === 'execution' || beat.cause === null;
-  const heading = isExecution ? `${name(beat.player)} приговорили` : name(beat.player);
-  const subtitle = isExecution ? 'Город вынес решение' : t.deathCauses[beat.cause!];
+  const isExecution = beat.cause === 'execution';
+  const heading = name(beat.player);
+  const subtitle = isExecution
+    ? 'Приговор города'
+    : beat.cause
+      ? t.deathCauses[beat.cause]
+      : 'Выбыл днём';
   const variants = reduced ? instantItem : item;
   return (
     <motion.li

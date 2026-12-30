@@ -6,7 +6,14 @@
  *  - /manifest.webmanifest и /icons/*: stale-while-revalidate.
  */
 const CACHE = 'mafia-shell-v6';
-const SHELL = ['/', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
+const SHELL = [
+  '/',
+  '/manifest.webmanifest',
+  '/icons/icon.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/icon-maskable-512.png',
+];
 
 function isSpaRoute(pathname) {
   return (
@@ -41,12 +48,12 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then((response) => {
           const contentType = response.headers.get('content-type') || '';
-          if (response.ok && contentType.includes('text/html') && isSpaRoute(url.pathname)) {
+          if (response.ok && !response.redirected && contentType.includes('text/html') && isSpaRoute(url.pathname)) {
             const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put('/', copy));
+            event.waitUntil(caches.open(CACHE).then((cache) => cache.put('/', copy)));
           }
           return response;
         })
@@ -62,7 +69,10 @@ self.addEventListener('fetch', (event) => {
           const network = fetch(request)
             .then((response) => {
               const contentType = response.headers.get('content-type') || '';
-              if (response.ok && !contentType.includes('text/html')) cache.put(request, response.clone());
+              if (response.ok && !contentType.includes('text/html')) {
+                const copy = response.clone();
+                event.waitUntil(cache.put(request, copy));
+              }
               return response;
             })
             .catch(() => cached || Response.error());
@@ -78,14 +88,16 @@ self.addEventListener('fetch', (event) => {
       caches.match(request).then(
         (cached) =>
           cached ||
-          fetch(request).then((response) => {
-            const contentType = response.headers.get('content-type') || '';
-            if (response.ok && !contentType.includes('text/html')) {
-              const copy = response.clone();
-              caches.open(CACHE).then((cache) => cache.put(request, copy));
-            }
-            return response;
-          }),
+          fetch(request)
+            .then((response) => {
+              const contentType = response.headers.get('content-type') || '';
+              if (response.ok && !contentType.includes('text/html')) {
+                const copy = response.clone();
+                event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)));
+              }
+              return response;
+            })
+            .catch(() => new Response('', { status: 504 })),
       ),
     );
   }

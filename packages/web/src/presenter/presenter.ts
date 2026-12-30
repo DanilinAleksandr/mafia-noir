@@ -155,6 +155,12 @@ export class Presenter {
       myTeam: view.you?.team ?? null,
       rules: view.rules,
       blackIds: new Set(view.players.filter((p) => p.team === 'black').map((p) => p.id)),
+      silencedIds:
+        view.phase === 'day'
+          ? new Set(view.players.filter((p) => p.silenced).map((p) => p.id))
+          : view.phase === 'ended'
+            ? new Set<PlayerId>()
+            : undefined,
     };
   }
 

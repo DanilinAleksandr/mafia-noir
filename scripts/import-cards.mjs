@@ -13,7 +13,7 @@
  * передать через `BG_TOOLS_DIR` или аргумент `--bg-tools <dir>`).
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -24,58 +24,49 @@ const WIDTH = 600;
 const HEIGHT = 900;
 const WEBP_QUALITY = 0.86;
 
-/** Исходная колода: роль (или `back`) → путь к исходному изображению. */
-const DEFAULT_SOURCES = {
-  commissioner: 'd:\\Mafia_cards\\Gemini_Generated_Image_8su9b58su9b58su9.jfif',
-  detective: 'd:\\Mafia_cards\\Gemini_Generated_Image_a8txvya8txvya8tx.jfif',
-  patrol: 'd:\\Mafia_cards\\Gemini_Generated_Image_234zp7234zp7234z.jfif',
-  journalist: 'd:\\Mafia_cards\\Gemini_Generated_Image_s4gmo3s4gmo3s4gm.jfif',
-  hobo: 'd:\\Mafia_cards\\Gemini_Generated_Image_ieokcuieokcuieok.jfif',
-  doctor: 'd:\\Mafia_cards\\Gemini_Generated_Image_ajw4b3ajw4b3ajw4.jfif',
-  bodyguard: 'd:\\Mafia_cards\\Gemini_Generated_Image_9arnqv9arnqv9arn.jfif',
-  priest: 'd:\\Mafia_cards\\Gemini_Generated_Image_rhnluzrhnluzrhnl.jfif',
-  hero: 'd:\\Mafia_cards\\Gemini_Generated_Image_nqjbv2nqjbv2nqjb.jfif',
-  witch: 'd:\\Mafia_cards\\Gemini_Generated_Image_46tr5u46tr5u46tr.jfif',
-  hunter: 'd:\\Mafia_cards\\Gemini_Generated_Image_9w15le9w15le9w15.jfif',
-  mayor: 'd:\\Mafia_cards\\Gemini_Generated_Image_2jvxl82jvxl82jvx.jfif',
-  judge: 'd:\\Mafia_cards\\Gemini_Generated_Image_rnnhj3rnnhj3rnnh.jfif',
-  cupid: 'd:\\Mafia_cards\\Gemini_Generated_Image_7cp0g37cp0g37cp0.jfif',
-  civilian: 'd:\\Mafia_cards\\Gemini_Generated_Image_alq2ssalq2ssalq2.jfif',
-  mafia: 'd:\\Mafia_cards\\Gemini_Generated_Image_su8bz6su8bz6su8b.jfif',
-  don: 'd:\\Mafia_cards\\Gemini_Generated_Image_lotiprlotiprloti.jfif',
-  lawyer: 'd:\\Mafia_cards\\Gemini_Generated_Image_8nkhc68nkhc68nkh.jfif',
-  blackmailer: 'd:\\Mafia_cards\\Gemini_Generated_Image_uu1shkuu1shkuu1s.jfif',
-  consigliere: 'd:\\Mafia_cards\\Gemini_Generated_Image_4xe8ru4xe8ru4xe8.jfif',
-  maniac:
-    'C:\\Users\\Александр\\.gemini\\antigravity\\brain\\b05d91f8-f9a4-4b1a-b057-a5d91361f340\\.user_uploaded\\media_1797454547936_85893c35.jpg',
-  mistress: 'd:\\Mafia_cards\\Gemini_Generated_Image_z4qedaz4qedaz4qe.jfif',
-  jester: 'd:\\Mafia_cards\\Gemini_Generated_Image_pe1jtqpe1jtqpe1j.jfif',
-  survivor: 'd:\\Mafia_cards\\Gemini_Generated_Image_vk3pc2vk3pc2vk3p.jfif',
-  bomber: 'd:\\Mafia_cards\\Gemini_Generated_Image_gd40tmgd40tmgd40.jfif',
-  magician:
-    'C:\\Users\\Александр\\.gemini\\antigravity\\brain\\b05d91f8-f9a4-4b1a-b057-a5d91361f340\\.user_uploaded\\media_1797527889776_1ab4f86e.jpg',
-  sniper:
-    'C:\\Users\\Александр\\.gemini\\antigravity\\brain\\b05d91f8-f9a4-4b1a-b057-a5d91361f340\\.user_uploaded\\media_1797527524772_970ac46b.jpg',
-  poisoner:
-    'C:\\Users\\Александр\\.gemini\\antigravity\\brain\\b05d91f8-f9a4-4b1a-b057-a5d91361f340\\.user_uploaded\\media_1797527524757_c6f10ff6.jpg',
-  arsonist:
-    'C:\\Users\\Александр\\.gemini\\antigravity\\brain\\b05d91f8-f9a4-4b1a-b057-a5d91361f340\\.user_uploaded\\media_1797527524751_03a6edb2.jpg',
-  back: 'd:\\Mafia_cards\\Gemini_Generated_Image_f34c3ef34c3ef34c.jfif',
-};
+const SRC_EXTENSIONS = new Set(['.webp', '.png', '.jpg', '.jpeg', '.jfif']);
+
+function printUsage() {
+  console.error(
+    [
+      'Использование:',
+      '  node scripts/import-cards.mjs [--force] [--bg-tools <папка>] <id> <путь-к-файлу>',
+      '  node scripts/import-cards.mjs [--force] [--bg-tools <папка>] --dir <папка-с-исходниками>',
+      '  CARDS_SRC_DIR=<папка> node scripts/import-cards.mjs [--force]',
+    ].join('\n'),
+  );
+}
+
+function entriesFromDir(dir) {
+  const abs = resolve(dir);
+  if (!existsSync(abs)) throw new Error(`Папка не найдена: ${abs}`);
+  const out = [];
+  for (const name of readdirSync(abs)) {
+    const ext = extname(name).toLowerCase();
+    if (!SRC_EXTENSIONS.has(ext)) continue;
+    const id = name.slice(0, name.length - ext.length);
+    if (!id) continue;
+    out.push([id, join(abs, name)]);
+  }
+  if (out.length === 0) throw new Error(`В папке нет поддерживаемых изображений: ${abs}`);
+  return out;
+}
 
 function parseCli(argv) {
   let force = false;
   let phase = null;
   let bgTools = process.env.BG_TOOLS_DIR || '';
+  let dir = process.env.CARDS_SRC_DIR || '';
   const positional = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--force') force = true;
     else if (arg === '--phase') phase = argv[++i] ?? null;
     else if (arg === '--bg-tools') bgTools = argv[++i] ?? '';
+    else if (arg === '--dir') dir = argv[++i] ?? '';
     else positional.push(arg);
   }
-  return { force, phase, bgTools, positional };
+  return { force, phase, bgTools, dir, positional };
 }
 
 function mimeFor(filePath) {
@@ -185,15 +176,16 @@ async function cutoutAll(entries, force, bgTools) {
 }
 
 async function main() {
-  const { force, phase, bgTools, positional } = parseCli(process.argv.slice(2));
+  const { force, phase, bgTools, dir, positional } = parseCli(process.argv.slice(2));
   let entries;
   if (positional.length === 2) {
     const [id, src] = positional;
     entries = [[id, resolve(src)]];
-  } else if (positional.length === 0) {
-    entries = Object.entries(DEFAULT_SOURCES);
+  } else if (positional.length === 0 && dir) {
+    entries = entriesFromDir(dir);
   } else {
-    throw new Error('Использование: node scripts/import-cards.mjs [--force] [<id> <путь>]');
+    printUsage();
+    process.exit(1);
   }
 
   if (phase === 'resize') {
@@ -210,6 +202,7 @@ async function main() {
   if (force) baseArgs.push('--force');
   if (bgTools) baseArgs.push('--bg-tools', bgTools);
   if (positional.length === 2) baseArgs.push(...positional);
+  else baseArgs.push('--dir', dir);
 
   console.log(`Фаза 1/2: конвертация в ${WIDTH}×${HEIGHT} WebP...`);
   execFileSync(process.execPath, [...baseArgs, '--phase', 'resize'], { stdio: 'inherit' });

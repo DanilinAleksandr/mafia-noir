@@ -97,7 +97,7 @@ export class RoomConnection {
       this.sendPing(true);
       return;
     }
-    if (this.ws && this.ws.readyState === 0) {
+    if (this.ws && (this.ws.readyState === 0 || this.ws.readyState === 2)) {
       this.detachSocket(this.ws);
     }
     if (this.retryTimer) clearTimeout(this.retryTimer);
@@ -109,15 +109,25 @@ export class RoomConnection {
     if (this.listenersAttached) return;
     this.listenersAttached = true;
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisible);
-    if (typeof window !== 'undefined') window.addEventListener('online', this.onVisible);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', this.onVisible);
+      window.addEventListener('pageshow', this.onPageShow);
+    }
   }
 
   private detachListeners(): void {
     if (!this.listenersAttached) return;
     this.listenersAttached = false;
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible);
-    if (typeof window !== 'undefined') window.removeEventListener('online', this.onVisible);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', this.onVisible);
+      window.removeEventListener('pageshow', this.onPageShow);
+    }
   }
+
+  private onPageShow = (event: PageTransitionEvent): void => {
+    if (event.persisted) this.onVisible(event);
+  };
 
   /** Отправить сообщение и дождаться `ack` или `error`. */
   request(message: ClientMessage): Promise<Reply> {
@@ -139,6 +149,7 @@ export class RoomConnection {
         clearTimeout(timer);
         this.pending.delete(id);
         resolve({ ok: false, code: 'NETWORK', message: 'Нет связи с сервером' });
+        this.dropDeadSocket(ws);
       }
     });
   }
@@ -264,6 +275,7 @@ export class RoomConnection {
           event.code === CLOSE_CODES.REPLACED ||
           event.code === CLOSE_CODES.ROOM_CLOSED);
       if (final) {
+        this.detachListeners();
         const code: ErrorCode =
           this.lastError?.code ??
           (event.code === CLOSE_CODES.REPLACED
@@ -308,8 +320,8 @@ export class RoomConnection {
             clearTimeout(entry.timer);
             this.pending.delete(message.re);
             entry.resolve({ ok: false, code: message.code, message: message.message });
-            return;
           }
+          return;
         }
         // ошибка без номера — отказ во входе (за ним последует закрытие)
         this.lastError = { code: message.code, message: message.message };

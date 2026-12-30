@@ -95,7 +95,7 @@ export function defaultRoomSettings(hostMode: HostMode = 'player'): RoomSettings
     display: 'stealth',
     tableTheme: 'auto',
     timers: { night: null, discussion: 45, day: null, decision: null },
-    rules: { ...DEFAULT_ROOM_RULES },
+    rules: { ...DEFAULT_ROOM_RULES, disabledCityEvents: [...DEFAULT_ROOM_RULES.disabledCityEvents] },
     composition: {
       roles: cloneClassicRoleSettings(),
       quotas: {},
