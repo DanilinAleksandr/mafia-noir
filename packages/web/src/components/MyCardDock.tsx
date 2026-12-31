@@ -112,7 +112,6 @@ export function MyCardDock({
             </div>
             <motion.div
               className="my-auto flex flex-col items-center text-center"
-              onClick={(e) => e.stopPropagation()}
               initial={fast ? { opacity: 0, scale: 0.94, y: 16 } : { opacity: 0.6, y: 40, scale: 0.92 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={fast ? { opacity: 0, scale: 0.94, y: 16 } : { opacity: 0, y: 40, scale: 0.92 }}
@@ -128,6 +127,7 @@ export function MyCardDock({
               </p>
               <motion.div
                 className="relative"
+                onClick={(e) => e.stopPropagation()}
                 style={{ width: cardW, height: cardH, transformStyle: 'preserve-3d' }}
                 initial={{ rotateY: fast ? 180 : 0 }}
                 animate={{ rotateY: 180 }}

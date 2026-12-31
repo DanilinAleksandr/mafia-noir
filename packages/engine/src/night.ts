@@ -448,7 +448,7 @@ export function resolveNight(state: GameState): StepResult {
   const blessedBy: Record<PlayerId, PlayerId[]> = {};
   for (const act of ofStep(live, 'protect')) {
     const target = act.targets[0] as PlayerId;
-    const shownTarget = act.originalTargets[0] as PlayerId;
+    const shownTarget = applyCitySwap(act.originalTargets[0] as PlayerId);
     if (act.def.id === 'heal') {
       healed.set(target, { by: 'heal', actor: act.actor.id, shownTarget });
     } else if (act.def.id === 'potionHeal') {
@@ -665,7 +665,7 @@ export function resolveNight(state: GameState): StepResult {
   const silenced: PlayerId[] = [];
   for (const act of ofStep(live, 'effect')) {
     const target = act.targets[0] as PlayerId;
-    const shownTarget = act.originalTargets[0] as PlayerId;
+    const shownTarget = applyCitySwap(act.originalTargets[0] as PlayerId);
     if (act.def.id === 'cover') {
       if (!night.fullMoon) {
         covered.add(target);
@@ -719,14 +719,13 @@ export function resolveNight(state: GameState): StepResult {
         visibility: toTeam('black'),
       });
     } else if (act.def.id === 'douse') {
-      const publicShownTarget = applyCitySwap(act.originalTargets[0] as PlayerId);
       const list = (s.doused ??= []);
       const shownList = (s.dousedShown ??= [...list]);
       if (!list.includes(target)) list.push(target);
-      if (!shownList.includes(publicShownTarget)) shownList.push(publicShownTarget);
+      if (!shownList.includes(shownTarget)) shownList.push(shownTarget);
       emit(ctx, 'doused', {
         actors: [act.actor.id],
-        targets: [publicShownTarget],
+        targets: [shownTarget],
         data: {},
         visibility: toPlayers(act.actor.id),
       });
@@ -751,7 +750,7 @@ export function resolveNight(state: GameState): StepResult {
         if (covered.has(target.id)) isMafia = false;
         emit(ctx, 'checked', {
           actors: [actor],
-          targets: [act.originalTargets[0] as PlayerId],
+          targets: [applyCitySwap(act.originalTargets[0] as PlayerId)],
           data: { isMafia },
           visibility: toPlayers(actor),
         });
@@ -777,7 +776,10 @@ export function resolveNight(state: GameState): StepResult {
         const other = getPlayer(s, act.targets[1] as PlayerId);
         emit(ctx, 'teamsCompared', {
           actors: [actor],
-          targets: [act.originalTargets[0] as PlayerId, act.originalTargets[1] as PlayerId],
+          targets: [
+            applyCitySwap(act.originalTargets[0] as PlayerId),
+            applyCitySwap(act.originalTargets[1] as PlayerId),
+          ],
           data: { sameTeam: faction(target) === faction(other) },
           visibility: toPlayers(actor),
         });
@@ -787,7 +789,7 @@ export function resolveNight(state: GameState): StepResult {
       case 'stay':
         emit(ctx, 'visitorsSeen', {
           actors: [actor],
-          targets: [act.originalTargets[0] as PlayerId],
+          targets: [applyCitySwap(act.originalTargets[0] as PlayerId)],
           data: { visitors: visitorsOf(target.id, actor) },
           visibility: toPlayers(actor),
         });

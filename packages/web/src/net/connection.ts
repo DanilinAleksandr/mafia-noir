@@ -89,10 +89,8 @@ export class RoomConnection {
 
   /** Немедленно переподключиться (кнопка «Повторить», возврат на вкладку). */
   reconnectNow(): void {
-    if (this.stopped) {
-      this.stopped = false;
-      this.attachListeners();
-    }
+    if (this.stopped) this.stopped = false;
+    this.attachListeners();
     if (this.ws && this.ws.readyState === 1) {
       this.sendPing(true);
       return;

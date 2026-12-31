@@ -5,7 +5,7 @@
 import { PROTOCOL_VERSION } from '@mafia/protocol';
 import type { ServerMessage } from '@mafia/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { lastSession, savedSession, tabSession } from '../net/session';
+import { lastSession, rememberRoomPassword, roomPassword, savedSession, storeSession, tabSession } from '../net/session';
 import { eventsFor, newGame, nightKill, room, snapshot } from '../test/fixtures';
 import { RoomStore } from './roomStore';
 
@@ -667,6 +667,58 @@ describe('RoomStore', () => {
     ws.drop(4002, 'REPLACED');
     expect(store.getState().status).toBe('closed');
     expect(store.getState().close?.code).toBe('REPLACED');
+    store.disconnect();
+  });
+
+  it('storeSession: 6-я комната с чисто цифровым кодом сохраняется и вытесняет самую старую', () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    const older = ['AAAAA', 'BBBBB', 'CCCCC', 'DDDDD', 'EEEEE'];
+    for (const code of older) {
+      storeSession({ code, memberId: 'm1', name: 'Аня', token: `tok-${code}` });
+    }
+    rememberRoomPassword('78923', 'secret');
+    storeSession({ code: '78923', memberId: 'm1', name: 'Аня', token: 'tok-78923' });
+
+    expect(savedSession('78923')?.token).toBe('tok-78923');
+    expect(roomPassword('78923')).toBe('secret');
+    expect(lastSession()?.code).toBe('78923');
+    expect(savedSession('AAAAA')).toBeNull();
+    expect(savedSession('BBBBB')).not.toBeNull();
+  });
+
+  it('ready(step) при RATE_LIMITED на живом сокете автоматически повторяется по таймеру', async () => {
+    sessionStorage.removeItem('mafia.ready.K7MPQ');
+    const store = setup();
+    store.connect({ token: 'tok' });
+    const ws = FakeSocket.all[0]!;
+    ws.open();
+    const game = newGame([...ROLES]);
+    const morning = nightKill(game, 'm5');
+
+    ws.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'm1',
+      token: null,
+      room: room(5, 'm1', { stage: 'game' }),
+      game: snapshot(morning, 'm1', 'morning', { matchId: 1, step: 2 }),
+      history: eventsFor(morning, 'm1'),
+      scenes: [],
+      chat: [],
+    });
+
+    const first = store.ready(2);
+    const req1 = ws.json().filter((m) => m.t === 'ready' && m.step === 2)[0] as { id: number };
+    ws.receive({ t: 'error', code: 'RATE_LIMITED', message: 'Слишком часто', re: req1.id });
+    await expect(first).resolves.toMatchObject({ ok: false, code: 'RATE_LIMITED' });
+
+    vi.advanceTimersByTime(2500);
+    await Promise.resolve();
+    const readyMsgs = ws.json().filter((m) => m.t === 'ready' && m.step === 2) as { id: number }[];
+    expect(readyMsgs).toHaveLength(2);
+    ws.receive({ t: 'ack', re: readyMsgs[1]!.id, rev: 10 });
+    await Promise.resolve();
     store.disconnect();
   });
 });

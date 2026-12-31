@@ -444,13 +444,15 @@ function pickAbilityMove(game: GameSnapshot, memory: BotMemory, random: Random, 
   return { t: 'night', action: { kind: 'ability', ability: opt.id, targets: [target] } };
 }
 
+const isMafiaAlly = (p: { ally?: boolean; team: string | null }): boolean => p.ally ?? p.team === 'black';
+
 function pickMafiaVote(game: GameSnapshot, memory: BotMemory, random: Random, candidates: readonly PlayerId[]): PlayerId | null {
   if (candidates.length === 0) return null;
   const view = game.view;
   const me = view.you?.id ?? null;
   const teamVotes = view.night?.teamVotes ?? {};
   const aliveBlack = view.players
-    .filter((p) => p.alive && p.team === 'black')
+    .filter((p) => p.alive && isMafiaAlly(p))
     .sort((a, b) => a.seat - b.seat);
 
   // 1. Если Дон уже проголосовал за допустимую цель — поддерживаем Дона (детерминированно)
@@ -500,7 +502,10 @@ function pickDayVote(game: GameSnapshot, memory: BotMemory, random: Random, cand
   // «Охрана мэрии»: голосуем за выдачу бронежилета, а не за казнь
   if (view.day?.mode === 'shield') {
     if (me.team === 'black') {
-      const mates = candidates.filter((id) => view.players.find((p) => p.id === id)?.team === 'black');
+      const mates = candidates.filter((id) => {
+        const vp = view.players.find((p) => p.id === id);
+        return vp ? isMafiaAlly(vp) : false;
+      });
       if (mates.length > 0) return pick(random, mates);
       const nonComm = candidates.filter((id) => memory.knownRoles.get(id) !== 'commissioner');
       return pick(random, nonComm.length > 0 ? nonComm : candidates);
@@ -531,12 +536,15 @@ function pickDayVote(game: GameSnapshot, memory: BotMemory, random: Random, cand
   };
 
   if (me.team === 'black') {
-    const nonBlack = candidates.filter((id) => view.players.find((p) => p.id === id)?.team !== 'black');
+    const nonBlack = candidates.filter((id) => {
+      const vp = view.players.find((p) => p.id === id);
+      return !vp || !isMafiaAlly(vp);
+    });
     const pool = nonBlack.length > 0 ? nonBlack : candidates;
     // в открытом голосовании поддерживаем голос напарника
     const ballots = view.day?.ballots ?? {};
     for (const p of view.players) {
-      if (p.alive && p.team === 'black' && ballots[p.id] && pool.includes(ballots[p.id] as PlayerId)) {
+      if (p.alive && isMafiaAlly(p) && ballots[p.id] && pool.includes(ballots[p.id] as PlayerId)) {
         return ballots[p.id] as PlayerId;
       }
     }
@@ -633,8 +641,14 @@ export function botMove(
       const shieldMode = view.day.mode === 'shield';
       let target: PlayerId;
       if (view.you?.team === 'black') {
-        const blackPool = pool.filter((id) => view.players.find((p) => p.id === id)?.team === 'black');
-        const nonBlackPool = pool.filter((id) => view.players.find((p) => p.id === id)?.team !== 'black');
+        const blackPool = pool.filter((id) => {
+          const vp = view.players.find((p) => p.id === id);
+          return vp ? isMafiaAlly(vp) : false;
+        });
+        const nonBlackPool = pool.filter((id) => {
+          const vp = view.players.find((p) => p.id === id);
+          return !vp || !isMafiaAlly(vp);
+        });
         target = shieldMode
           ? pick(random, blackPool.length > 0 ? blackPool : pool)
           : pick(random, nonBlackPool.length > 0 ? nonBlackPool : pool);
@@ -661,7 +675,7 @@ export function botMove(
       return { t: 'chat', text: pick(random, CHAT_LINES) };
     }
     // Одинокий Консильери выбирает что-то одно: убить или разведать (предпочитаем убийство)
-    const aliveBlackList = view.players.filter((p) => p.alive && p.team === 'black');
+    const aliveBlackList = view.players.filter((p) => p.alive && isMafiaAlly(p));
     if (
       view.you.role === 'consigliere' &&
       aliveBlackList.length === 1 &&
@@ -679,7 +693,7 @@ export function botMove(
     }
     if (nightOpts.mafiaVote) {
       const aliveBlack = view.players
-        .filter((p) => p.alive && p.team === 'black')
+        .filter((p) => p.alive && isMafiaAlly(p))
         .sort((a, b) => a.seat - b.seat);
       const desired = pickMafiaVote(game, memory, random, nightOpts.mafiaVote.candidates);
       if (aliveBlack.length < 2) {

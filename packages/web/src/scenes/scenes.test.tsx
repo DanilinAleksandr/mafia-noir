@@ -14,6 +14,9 @@ import { applyVideoDuration } from '../components/tableThemes';
 import { sceneClock } from './clock';
 import { SceneStage } from './SceneStage';
 import DeckScene from './deck/DeckScene';
+import { Suspense } from 'react';
+import { LocalErrorBoundary } from '../components/ui';
+import { createRetryableLazy } from './registry';
 import { type Burst, drawBursts } from './fx/particles';
 
 /** Холст-подделка: считает нарисованные частицы и запоминает их положения. */
@@ -194,5 +197,46 @@ describe('Шапка игры без кнопки «Блокнот» и чата
     renderWith(store, <NightPanel />);
     expect(screen.getByTestId('mafia-consensus-status')).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Гоша' })).toHaveAttribute('data-tone', 'yellow');
+  });
+});
+
+describe('createRetryableLazy + LocalErrorBoundary (React 19)', () => {
+  it('при ошибке import() вызывает loader ровно 1 раз, показывает fallback и позволяет повторить после reset', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let attempts = 0;
+    let shouldFail = true;
+    const entry = createRetryableLazy<{ label: string }>(async () => {
+      attempts += 1;
+      if (shouldFail) throw new Error('chunk load failed');
+      return { default: ({ label }: { label: string }) => <div data-testid="loaded-scene">{label}</div> };
+    });
+
+    const { rerender } = render(
+      <LocalErrorBoundary resetKey={1} onError={entry.reset} title="Не удалось загрузить сцену">
+        <Suspense fallback={<div data-testid="suspense-fallback" />}>
+          <entry.Component label="OK" />
+        </Suspense>
+      </LocalErrorBoundary>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Не удалось загрузить сцену');
+    });
+    expect(attempts).toBe(1);
+
+    shouldFail = false;
+    rerender(
+      <LocalErrorBoundary resetKey={2} onError={entry.reset} title="Не удалось загрузить сцену">
+        <Suspense fallback={<div data-testid="suspense-fallback" />}>
+          <entry.Component label="OK" />
+        </Suspense>
+      </LocalErrorBoundary>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('loaded-scene')).toHaveTextContent('OK');
+    });
+    expect(attempts).toBe(2);
+    errSpy.mockRestore();
   });
 });

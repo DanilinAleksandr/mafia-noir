@@ -204,6 +204,42 @@ describe('События города: каталог и механики', () =
     expect(sawSelfKill).toBe(true);
   });
 
+  it('swappedAddresses: единообразно обновляет видимые цели Отравителя, Комиссара, Следователя и Священника', () => {
+    let sawSwap = false;
+    for (let i = 0; i < 40; i++) {
+      let s = forceOnlyEvent(
+        'swappedAddresses',
+        ['poisoner', 'commissioner', 'detective', 'priest', 'civilian', 'civilian'],
+        {},
+        `swap-all-${i}`,
+      );
+      s = resolveNight(passAllNight(s)).state;
+      s = resolveVote(s).state;
+      s = submitNightAction(s, 'p1', { kind: 'ability', ability: 'poison', targets: ['p5'] }).state;
+      s = submitNightAction(s, 'p2', { kind: 'ability', ability: 'check', targets: ['p5'] }).state;
+      s = submitNightAction(s, 'p3', { kind: 'ability', ability: 'investigate', targets: ['p5'] }).state;
+      s = submitNightAction(s, 'p4', { kind: 'ability', ability: 'bless', targets: ['p5'] }).state;
+      s = passAllNight(s, (_st, id) => ['p1', 'p2', 'p3', 'p4'].includes(id));
+      const res = resolveNight(s);
+      const swapEv = res.events.find((e) => e.type === 'addressesSwapped');
+      if (!swapEv || !swapEv.targets.includes('p5')) continue;
+      sawSwap = true;
+      const other = swapEv.targets.find((id) => id !== 'p5')!;
+      expect(res.events.find((e) => e.type === 'poisoned')?.targets).toEqual([other]);
+      const poisonEntry = res.state.poisoned?.find((pe) => pe.target === other);
+      expect(poisonEntry).toBeDefined();
+      expect(poisonEntry?.shownTarget).toBeUndefined();
+      // на следующую ночь poisoner видит метку отравления именно на `other` (реальная цель после swappedAddresses)
+      const night3 = resolveVote(res.state).state;
+      expect(viewFor(night3, 'p1').night?.poisonedTargets).toEqual([other]);
+      expect(res.events.find((e) => e.type === 'checked')?.targets).toEqual([other]);
+      expect(res.events.find((e) => e.type === 'roleLearned')?.targets).toEqual([other]);
+      expect(res.events.find((e) => e.type === 'blessed')?.targets).toEqual([other]);
+      break;
+    }
+    expect(sawSwap).toBe(true);
+  });
+
   it('fullMoon, truceNight, volunteer и mercyNight работают на следующую ночь', () => {
     // fullMoon: блокировка Любовницы и прикрытие Адвоката игнорируются
     let fm = forceOnlyEvent('fullMoon', ['mafia', 'lawyer', 'mistress', 'commissioner', 'civilian']);

@@ -794,6 +794,39 @@ describe('Ручной состав и скрытный режим', () => {
     await table.closeAll();
   });
 
+  it('сбой storage.put при toLobby не перезаписывает реальный будильник DO на +6ч', async () => {
+    const table = await Table.create(3);
+    await table.host.ok({ t: 'settings', patch: { timers: { night: 20, discussion: 20, day: 20, decision: 20 } } });
+    await table.start();
+
+    let alarmBefore: number | null = null;
+    let originalPut: DurableObjectStorage['put'] | null = null;
+    await runInDurableObject(stubOf(table.code), async (_instance: Room, state) => {
+      alarmBefore = await state.storage.getAlarm();
+      expect(alarmBefore).not.toBeNull();
+      originalPut = state.storage.put.bind(state.storage);
+      state.storage.put = (async () => {
+        throw new Error('simulated put failure on toLobby');
+      }) as typeof state.storage.put;
+    });
+    try {
+      const reply = await table.host.request({ t: 'toLobby' });
+      expect(reply).toMatchObject({ ok: false, code: 'INTERNAL' });
+      await runInDurableObject(stubOf(table.code), async (instance: Room, state) => {
+        expect(await state.storage.getAlarm()).toBe(alarmBefore);
+        expect(instance.room?.stage).toBe('game');
+        expect(instance.room?.alarmAt).not.toBeNull();
+      });
+    } finally {
+      if (originalPut) {
+        await runInDurableObject(stubOf(table.code), async (_instance: Room, state) => {
+          state.storage.put = originalPut!;
+        });
+      }
+    }
+    await table.closeAll();
+  });
+
   it('HELLO_TIMEOUT закрывает висячий неавторизованный сокет кодом 1013', async () => {
     const { code } = await createRoom();
     const stale = await Client.open(code);

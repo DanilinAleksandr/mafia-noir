@@ -416,8 +416,15 @@ export function generateComposition(
   const blackLoIfMafia = !quotas.black
     ? Math.max(Math.min(defaultBlackCount(n), blackCap), requiredByCat.black)
     : Math.max(1, blackQuotaNorm.min ?? 1, requiredByCat.black);
+  const blackHiIfMafia = !quotas.black
+    ? Math.min(blackLoIfMafia, balanceCap)
+    : Math.min(blackQuotaNorm.max ?? Math.max(blackLoIfMafia, defaultBlackCount(n)), balanceCap, blackCap);
+  const neutralHiIfMafia = Math.min(neutralQuotaNorm.max ?? Math.max(neutralMinEst, defaultNeutralMax(n)), neutralCap);
   const mafiaCannotFit =
-    blackLoIfMafia > balanceCap || blackLoIfMafia > blackCap || redMinEst + neutralMinEst + blackLoIfMafia > n;
+    blackLoIfMafia > balanceCap ||
+    blackLoIfMafia > blackCap ||
+    redMinEst + neutralMinEst + blackLoIfMafia > n ||
+    redMaxForSolo + blackHiIfMafia + neutralHiIfMafia < n;
   const soloMinFits = redMinEst + Math.max(neutralMinEst, neededNeutralForSolo) <= n;
   const blackAllowsZero =
     (quotas.black?.min === undefined || quotas.black.min === 0) && quotas.black?.exact === undefined;

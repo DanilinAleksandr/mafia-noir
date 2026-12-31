@@ -53,7 +53,6 @@ function project(state: GameState, event: GameEvent, viewer: PlayerState | null,
       if (!everything && (!state.config.rules.revealDeathCause || data.causeHidden === true)) {
         delete data.attack;
       }
-      delete data.causeHidden;
       delete data.publicTarget;
     }
     return {

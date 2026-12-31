@@ -337,6 +337,7 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
   const [selected, setSelected] = useState<PlayerId[]>([]);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const dayStage = day?.stage;
   useEffect(() => {
     setSelected([]);
@@ -384,7 +385,6 @@ export function VotePanel({ isHost }: { isHost: boolean }) {
   // при переголосовании — итоги первого круга
   const firstRound = revote ? segment(state.events, 'dayStarted').find((e) => e.type === 'voteResult') : undefined;
 
-  const busyRef = useRef(false);
   const send = async (target: PlayerId | null) => {
     if (busyRef.current) return;
     busyRef.current = true;

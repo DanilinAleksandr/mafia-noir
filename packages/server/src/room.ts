@@ -147,6 +147,7 @@ export class Room extends DurableObject<Env> {
   private authInFlight = new Map<string, number>();
   private verifiedPasswordDigest: string | null = null;
   private verifyingPassword = new Map<string, Promise<boolean>>();
+  private alarmDirty = false;
 
   private withLock<T>(fn: () => Promise<T>): Promise<T> {
     const prev = this.lock;
@@ -1261,8 +1262,18 @@ export class Room extends DurableObject<Env> {
       room.rev += 1;
       tx.dirty = true;
     }
-    await this.scheduleAlarm(tx);
+    const nextAlarm = this.planAlarm(tx);
     if (tx.dirty) await this.ctx.storage.put('room', room);
+    if (nextAlarm !== null) {
+      try {
+        await this.ctx.storage.setAlarm(nextAlarm - this.skewMs);
+        this.alarmDirty = false;
+      } catch (error) {
+        room.alarmAt = null;
+        this.alarmDirty = true;
+        throw error;
+      }
+    }
 
     if (tx.byes.length > 0) {
       for (const b of tx.byes) this.bye(b.ws, b.code, b.closeCode);
@@ -1342,8 +1353,8 @@ export class Room extends DurableObject<Env> {
     tx.nightScenesRound = null;
   }
 
-  /** Один будильник на все таймеры: заводится на ближайший срок. */
-  private async scheduleAlarm(tx: Tx): Promise<void> {
+  /** Вычислить ближайший срок будильника без записи в storage (чтобы сначала записать room). */
+  private planAlarm(tx: Pick<Tx, 'dirty' | 'byes'>): number | null {
     const room = this.room as RoomState;
     const now = this.now();
     const byeSet = tx.byes.length > 0 ? new Set(tx.byes.map((b) => b.ws)) : null;
@@ -1361,13 +1372,27 @@ export class Room extends DurableObject<Env> {
     }
     const minTime = Math.min(...times);
     const next = Math.max(now + 250, minTime);
-    if (room.alarmAt !== null && room.alarmAt >= now - 1000 && room.alarmAt <= next && minTime <= room.alarmAt) {
-      return;
+    if (
+      !this.alarmDirty &&
+      room.alarmAt !== null &&
+      room.alarmAt >= now - 1000 &&
+      room.alarmAt <= next &&
+      minTime <= room.alarmAt
+    ) {
+      return null;
     }
-    if (next === room.alarmAt) return;
-    await this.ctx.storage.setAlarm(next - this.skewMs);
+    if (!this.alarmDirty && next === room.alarmAt) return null;
     room.alarmAt = next;
     tx.dirty = true;
+    return next;
+  }
+
+  /** Один будильник на все таймеры: заводится на ближайший срок. */
+  private async scheduleAlarm(tx: Pick<Tx, 'dirty' | 'byes'>): Promise<void> {
+    const next = this.planAlarm(tx);
+    if (next === null) return;
+    await this.ctx.storage.setAlarm(next - this.skewMs);
+    this.alarmDirty = false;
   }
 
   private async destroy(
@@ -1388,8 +1413,9 @@ export class Room extends DurableObject<Env> {
     tx.byes = [];
     tx.chats = [];
     tx.nightScenesRound = null;
-    await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    await this.ctx.storage.deleteAlarm();
+    this.alarmDirty = false;
     afterWipe?.();
     for (const ws of this.ctx.getWebSockets()) {
       if (ws.readyState === OPEN && (!skipByes || !skipByes.has(ws))) {

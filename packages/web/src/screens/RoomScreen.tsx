@@ -89,6 +89,9 @@ export function RoomScreen({ code }: { code: string }) {
               fixedCode={code}
               initialName={lastName}
               initialPassword={lastPassword ?? invitePassword}
+              passwordFromQr={Boolean(
+                invitePassword && !passwordEdited && (lastPassword === null || lastPassword === invitePassword),
+              )}
               initialError={formError}
               revealPasswordOnError={
                 passwordEdited || formErrorCode === 'WRONG_PASSWORD' || formErrorCode === 'BAD_PASSWORD'

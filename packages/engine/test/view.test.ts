@@ -467,6 +467,28 @@ describe('Представление ведущего (seeAll)', () => {
     expect(projectEvent(g.state, events[0] as never, null, { seeAll: true })).not.toBeNull();
   });
 
+  it('saved сохраняет causeHidden: true при thickFog даже для deadSeeAllRoles и в фазе ended', () => {
+    const fogRoles: RoleId[] = ['mafia', 'doctor', 'civilian', 'civilian'];
+    const g = new Sim(fogRoles, { rules: { announceSaves: true, deadSeeAllRoles: true, revealDeathCause: true } });
+    g.state.night!.thickFog = true;
+    g.mafia('mafia', 'p3').act('doctor', 'heal', 'p3');
+    const nightEvents = g.night();
+    const savedEv = nightEvents.find((e) => e.type === 'saved')!;
+    expect(savedEv.data.causeHidden).toBe(true);
+
+    // Имитируем мёртвого зрителя при deadSeeAllRoles: true
+    g.state.players.find((p) => p.id === 'p4')!.alive = false;
+    const deadView = projectEvent(g.state, savedEv, 'p4');
+    expect(deadView?.type).toBe('saved');
+    expect((deadView?.data as { causeHidden?: boolean } | undefined)?.causeHidden).toBe(true);
+
+    // Имитируем завершённую партию (phase === 'ended')
+    g.state.phase = 'ended';
+    const endedView = projectEvent(g.state, savedEv, 'p3');
+    expect(endedView?.type).toBe('saved');
+    expect((endedView?.data as { causeHidden?: boolean } | undefined)?.causeHidden).toBe(true);
+  });
+
   it('у игроков и у общего экрана «закулисья» нет никогда', () => {
     for (let i = 0; i < 10; i++) {
       playRandomGame(`backstage-${i}`, {}, undefined, {

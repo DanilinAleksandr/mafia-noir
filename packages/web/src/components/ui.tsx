@@ -338,7 +338,7 @@ export function Spinner({ className }: { className?: string }) {
 }
 
 export class LocalErrorBoundary extends Component<
-  { children: ReactNode; onClose?: () => void; resetKey?: unknown; title?: string; overlay?: boolean },
+  { children: ReactNode; onClose?: () => void; onError?: () => void; resetKey?: unknown; title?: string; overlay?: boolean },
   { hasError: boolean; prevResetKey: unknown }
 > {
   override state = { hasError: false, prevResetKey: this.props.resetKey };
@@ -359,6 +359,7 @@ export class LocalErrorBoundary extends Component<
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('Ошибка загрузки блока:', error, info);
+    this.props.onError?.();
   }
 
   override render(): ReactNode {

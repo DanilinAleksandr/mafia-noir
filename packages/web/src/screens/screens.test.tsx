@@ -122,7 +122,7 @@ describe('Лобби', () => {
   });
 
   it('JoinForm подставляет пароль из QR-кода и показывает компактную плашку с кнопкой «Изменить»', async () => {
-    const { unmount } = render(<JoinForm fixedCode="K7MPQ" initialPassword="1234" onJoin={() => {}} />);
+    const { unmount } = render(<JoinForm fixedCode="K7MPQ" initialPassword="1234" passwordFromQr onJoin={() => {}} />);
     expect(screen.getByTestId('qr-password-ready')).toHaveTextContent('Пароль подставлен из QR-кода');
     expect(screen.queryByLabelText(/Пароль комнаты/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Изменить' }));
@@ -133,6 +133,7 @@ describe('Лобби', () => {
       <JoinForm
         fixedCode="K7MPQ"
         initialPassword="1234"
+        passwordFromQr
         initialError="Имя уже занято"
         revealPasswordOnError={false}
         onJoin={() => {}}
@@ -142,16 +143,33 @@ describe('Лобби', () => {
     expect(screen.queryByLabelText(/Пароль комнаты/)).toBeNull();
     nameErr.unmount();
 
+    const manualNameErr = render(
+      <JoinForm
+        fixedCode="K7MPQ"
+        initialPassword="1234"
+        passwordFromQr={false}
+        initialError="Имя уже занято"
+        revealPasswordOnError={false}
+        onJoin={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId('qr-password-ready')).toBeNull();
+    expect(screen.getByLabelText(/Пароль комнаты/)).toHaveValue('1234');
+    expect(screen.queryByText('Пароль подставлен из QR-кода')).toBeNull();
+    manualNameErr.unmount();
+
     render(
       <JoinForm
         fixedCode="K7MPQ"
         initialPassword="1234"
+        passwordFromQr={false}
         initialError="Неверный пароль"
         revealPasswordOnError
         onJoin={() => {}}
       />,
     );
     expect(screen.getByLabelText(/Пароль комнаты/)).toHaveValue('1234');
+    expect(screen.queryByText('Пароль подставлен из QR-кода')).toBeNull();
   });
 
   it('inviteUrl кодирует пароль в #hash, а readInvitePasswordFromHash читает и очищает его', () => {

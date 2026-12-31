@@ -83,6 +83,8 @@ export class RoomStore {
   private inFlightReadyStep: number | null = null;
   private retryReadyStep: number | null = null;
   private lastReadyStep: number | null = null;
+  private readyRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private readyRetryCount = 0;
 
   constructor(
     code: string,
@@ -126,12 +128,26 @@ export class RoomStore {
 
   // ───────────────────────────── соединение ─────────────────────────────
 
+  private clearReadyRetry(): void {
+    if (this.readyRetryTimer) {
+      clearTimeout(this.readyRetryTimer);
+      this.readyRetryTimer = null;
+    }
+    this.readyRetryCount = 0;
+  }
+
   connect(auth: Auth): void {
     this.connection?.stop();
     this.joinName = 'name' in auth ? auth.name : null;
     this.joinPassword = 'password' in auth ? auth.password : null;
     this.authToken = 'token' in auth ? auth.token : null;
     if (this.state.status === 'closed') {
+      this.presenter.reset();
+      this.matchId = null;
+      this.inFlightReadyStep = null;
+      this.retryReadyStep = null;
+      this.lastReadyStep = null;
+      this.clearReadyRetry();
       this.set({ status: 'connecting', close: null, room: null, game: null, events: [], scenes: [], chat: [] });
     } else {
       this.set({ status: 'connecting', close: null });
@@ -151,6 +167,7 @@ export class RoomStore {
   disconnect(): void {
     this.connection?.stop();
     this.connection = null;
+    this.clearReadyRetry();
     if (this.toastTimer) {
       clearTimeout(this.toastTimer);
       this.toastTimer = null;
@@ -200,6 +217,7 @@ export class RoomStore {
           this.inFlightReadyStep = null;
           this.retryReadyStep = null;
           this.lastReadyStep = null;
+          this.clearReadyRetry();
         }
         let nextNotes = this.state.notes;
         let nextTags = this.state.tags;
@@ -244,6 +262,7 @@ export class RoomStore {
         if (game) {
           if (this.retryReadyStep !== null && this.retryReadyStep !== game.step) {
             this.retryReadyStep = null;
+            this.clearReadyRetry();
           }
           this.feedPresenter(game, [], !sameMatch);
           if (this.isNarrator()) {
@@ -264,6 +283,7 @@ export class RoomStore {
           this.inFlightReadyStep = null;
           this.retryReadyStep = null;
           this.lastReadyStep = null;
+          this.clearReadyRetry();
           this.presenter.reset();
           this.set({ room: message.room, game: null, events: [], scenes: [], chat: [], unreadChat: 0, nightChoice: null });
           this.clearNotes();
@@ -285,9 +305,11 @@ export class RoomStore {
           this.inFlightReadyStep = null;
           this.retryReadyStep = null;
           this.lastReadyStep = null;
+          this.clearReadyRetry();
           this.clearNotes();
         } else if (this.retryReadyStep !== null && message.game.step !== this.retryReadyStep) {
           this.retryReadyStep = null;
+          this.clearReadyRetry();
         }
         const known = new Set(base.map((e) => e.id));
         const fresh = message.events.filter((e) => !known.has(e.id));
@@ -439,10 +461,25 @@ export class RoomStore {
     }
     if (reply.ok) {
       if (this.retryReadyStep === step) this.retryReadyStep = null;
+      this.clearReadyRetry();
       this.lastReadyStep = step;
       rememberReady(this.state.code, step);
     } else if (this.state.game?.step === step) {
       this.retryReadyStep = step;
+      if (this.state.status === 'online' && this.readyRetryCount < 4 && !this.readyRetryTimer) {
+        this.readyRetryCount += 1;
+        this.readyRetryTimer = setTimeout(() => {
+          this.readyRetryTimer = null;
+          if (
+            this.state.status === 'online' &&
+            this.state.game?.step === step &&
+            this.inFlightReadyStep !== step &&
+            this.lastReadyStep !== step
+          ) {
+            void this.ready(step);
+          }
+        }, 2500);
+      }
     }
     return reply;
   }

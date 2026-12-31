@@ -16,6 +16,7 @@ export function JoinForm({
   initialCode,
   initialName,
   initialPassword,
+  passwordFromQr = false,
   initialError,
   revealPasswordOnError,
   onJoin,
@@ -24,6 +25,7 @@ export function JoinForm({
   initialCode?: string | null;
   initialName?: string | null;
   initialPassword?: string | null;
+  passwordFromQr?: boolean;
   initialError?: string | null;
   revealPasswordOnError?: boolean;
   onJoin: (join: { code: string; name: string; password: string }) => void;
@@ -31,7 +33,7 @@ export function JoinForm({
   const [code, setCode] = useState(fixedCode ?? initialCode ?? '');
   const [name, setName] = useState(() => initialName || savedNickname());
   const [password, setPassword] = useState(initialPassword ?? '');
-  const [editPassword, setEditPassword] = useState(() => !initialPassword || Boolean(revealPasswordOnError));
+  const [editPassword, setEditPassword] = useState(() => !passwordFromQr || !initialPassword || Boolean(revealPasswordOnError));
   const [error, setError] = useState<string | null>(initialError ?? null);
   const [busy, setBusy] = useState(false);
   const mountedRef = useRef(true);
@@ -98,7 +100,7 @@ export function JoinForm({
           autoFocus={Boolean(initialPassword)}
           onChange={(e) => setName(e.target.value)}
         />
-        {initialPassword && !editPassword ? (
+        {passwordFromQr && initialPassword && !editPassword ? (
           <div
             className="flex items-center justify-between gap-3 rounded-xl border border-ok/35 bg-ok/10 px-4 py-3 text-sm"
             data-testid="qr-password-ready"
@@ -115,7 +117,7 @@ export function JoinForm({
         ) : (
           <Field
             label={t.entry.password}
-            hint={initialPassword && password === initialPassword ? 'Пароль подставлен из QR-кода' : undefined}
+            hint={passwordFromQr && initialPassword && password === initialPassword ? 'Пароль подставлен из QR-кода' : undefined}
             value={password}
             maxLength={LIMITS.passwordMax}
             autoComplete="off"

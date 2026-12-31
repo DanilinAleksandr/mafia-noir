@@ -119,11 +119,12 @@ export function createGame(
   if (!Array.isArray(players) || players.length === 0) {
     throw new EngineError('INVALID_CONFIG', 'Нужен непустой список игроков');
   }
-  const FORBIDDEN_PLAYER_IDS = new Set(['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty']);
   const ids = new Set<PlayerId>();
   for (const p of players) {
     if (typeof p.id !== 'string' || p.id === '') throw new EngineError('INVALID_CONFIG', 'У игрока пустой id');
-    if (FORBIDDEN_PLAYER_IDS.has(p.id)) throw new EngineError('INVALID_CONFIG', `Недопустимый id игрока: «${p.id}»`);
+    if (p.id === '__proto__' || p.id === 'prototype' || p.id in Object.prototype) {
+      throw new EngineError('INVALID_CONFIG', `Недопустимый id игрока: «${p.id}»`);
+    }
     if (ids.has(p.id)) throw new EngineError('INVALID_CONFIG', `Повторяющийся id игрока: «${p.id}»`);
     ids.add(p.id);
   }

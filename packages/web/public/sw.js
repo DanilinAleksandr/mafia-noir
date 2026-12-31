@@ -16,13 +16,14 @@ const SHELL = [
 ];
 
 function isSpaRoute(pathname) {
+  const p = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   return (
-    pathname === '/' ||
-    pathname === '/guide' ||
-    pathname === '/roles' ||
-    pathname === '/create' ||
-    pathname === '/join' ||
-    pathname.startsWith('/r/')
+    p === '/' ||
+    p === '/guide' ||
+    p === '/roles' ||
+    p === '/create' ||
+    p === '/join' ||
+    p.startsWith('/r/')
   );
 }
 
@@ -47,58 +48,69 @@ self.addEventListener('fetch', (event) => {
   if (request.headers.has('range') || url.pathname.endsWith('.mp4')) return;
 
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request, { cache: 'no-cache' })
-        .then((response) => {
-          const contentType = response.headers.get('content-type') || '';
-          if (response.ok && !response.redirected && contentType.includes('text/html') && isSpaRoute(url.pathname)) {
-            const copy = response.clone();
-            event.waitUntil(caches.open(CACHE).then((cache) => cache.put('/', copy)));
-          }
-          return response;
-        })
-        .catch(() => caches.match('/').then((cached) => cached || Response.error())),
-    );
+    let cacheUpdate = Promise.resolve();
+    const responsePromise = fetch(request, { cache: 'no-cache' })
+      .then((response) => {
+        const contentType = response.headers.get('content-type') || '';
+        if (response.ok && !response.redirected && contentType.includes('text/html') && isSpaRoute(url.pathname)) {
+          const copy = response.clone();
+          cacheUpdate = caches
+            .open(CACHE)
+            .then((cache) => cache.put('/', copy))
+            .catch(() => undefined);
+        }
+        return response;
+      })
+      .catch(() => caches.match('/').then((cached) => cached || Response.error()));
+    event.respondWith(responsePromise);
+    event.waitUntil(responsePromise.then(() => cacheUpdate));
     return;
   }
 
   if (url.pathname === '/manifest.webmanifest' || url.pathname.startsWith('/icons/')) {
+    const updatePromise = fetch(request)
+      .then((response) => {
+        const contentType = response.headers.get('content-type') || '';
+        if (response.ok && !contentType.includes('text/html')) {
+          const copy = response.clone();
+          return caches
+            .open(CACHE)
+            .then((cache) => cache.put(request, copy))
+            .catch(() => undefined)
+            .then(() => response);
+        }
+        return response;
+      })
+      .catch(() => null);
+    event.waitUntil(updatePromise);
     event.respondWith(
       caches.open(CACHE).then((cache) =>
-        cache.match(request).then((cached) => {
-          const network = fetch(request)
-            .then((response) => {
-              const contentType = response.headers.get('content-type') || '';
-              if (response.ok && !contentType.includes('text/html')) {
-                const copy = response.clone();
-                event.waitUntil(cache.put(request, copy));
-              }
-              return response;
-            })
-            .catch(() => cached || Response.error());
-          return cached || network;
-        }),
+        cache.match(request).then((cached) => cached || updatePromise.then((res) => res || Response.error())),
       ),
     );
     return;
   }
 
   if (url.pathname.startsWith('/assets/')) {
-    event.respondWith(
-      caches.match(request).then(
-        (cached) =>
-          cached ||
-          fetch(request)
-            .then((response) => {
-              const contentType = response.headers.get('content-type') || '';
-              if (response.ok && !contentType.includes('text/html')) {
-                const copy = response.clone();
-                event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)));
-              }
-              return response;
-            })
-            .catch(() => new Response('', { status: 504 })),
-      ),
+    let cacheUpdate = Promise.resolve();
+    const responsePromise = caches.match(request).then(
+      (cached) =>
+        cached ||
+        fetch(request)
+          .then((response) => {
+            const contentType = response.headers.get('content-type') || '';
+            if (response.ok && !contentType.includes('text/html')) {
+              const copy = response.clone();
+              cacheUpdate = caches
+                .open(CACHE)
+                .then((cache) => cache.put(request, copy))
+                .catch(() => undefined);
+            }
+            return response;
+          })
+          .catch(() => new Response('', { status: 504 })),
     );
+    event.respondWith(responsePromise);
+    event.waitUntil(responsePromise.then(() => cacheUpdate));
   }
 });

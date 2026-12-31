@@ -553,7 +553,7 @@ function SingleAbilityCard({ options }: { options: AbilityOption[] }) {
       if (ev.type === 'doused') for (const id of ev.targets) dousedSet.add(id);
       if (ev.type === 'ignited') dousedSet.clear();
     }
-    aliveDoused = [...dousedSet].filter((id) => alive.includes(id));
+    aliveDoused = [...dousedSet].filter((id) => id !== you.id && alive.includes(id));
   }
   const hasIgnite = options.some((a) => a.id === 'ignite');
 

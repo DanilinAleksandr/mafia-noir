@@ -690,6 +690,23 @@ describe('generateComposition: обязательные роли, бюджет �
     expect(sawSolo).toBe(true);
   });
 
+  it('soloOnlyMode детерминированно собирается при нехватке мест сверху в мафиозном режиме (maxKillers: 1 и null)', () => {
+    for (const maxKillers of [1, null] as const) {
+      const cfg: GameConfigInput = {
+        composition: {
+          allowSoloKillerWithoutMafia: true,
+          maxKillers,
+          quotas: { red: { max: 4 } },
+        },
+      };
+      for (let i = 0; i < 30; i++) {
+        const res = expectOk(generateComposition(8, cfg, `solo-upper-${maxKillers}-${i}`));
+        expect(res.roles).toHaveLength(8);
+        expect(res.roles.some((id) => ROLES[id].team === 'black')).toBe(false);
+      }
+    }
+  });
+
   it('у всех 30 событий города уникальные постоянные номера выпусков 1..30', () => {
     expect(CITY_EVENT_LIST).toHaveLength(30);
     const issues = CITY_EVENT_LIST.map((ev) => ev.issue);

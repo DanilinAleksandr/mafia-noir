@@ -8,7 +8,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Suspense, useEffect, useRef } from 'react';
 import { LocalErrorBoundary } from '../components/ui';
 import { SceneStage } from '../scenes/SceneStage';
-import { SCENES } from '../scenes/registry';
+import { SCENES, resetSceneLoader } from '../scenes/registry';
 import { useNames } from '../screens/game/useNames';
 import { quality, usePrefs } from '../settings/prefs';
 import { useRoomState, useStore } from '../store/context';
@@ -57,6 +57,7 @@ export function PresenterHost({ holdNightReport = false }: { holdNightReport?: b
               overlay
               resetKey={presentation.id}
               onClose={() => store.presenter.complete(presentation.id)}
+              onError={() => resetSceneLoader(presentation.kind)}
               title="Не удалось загрузить сцену"
             >
               <Suspense fallback={<div className="fixed inset-0 z-30 bg-ink" />}>

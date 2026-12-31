@@ -13,6 +13,7 @@ export interface Session {
   memberId: string;
   name: string;
   token: string;
+  savedAt?: number;
 }
 
 const TAB_KEY = 'mafia.session';
@@ -113,30 +114,46 @@ function clearRoomScopedKeys(code: string): void {
 
 const memReadySteps = new Map<string, number>();
 const memSeenKeys = new Set<string>();
+let lastSavedAt = 0;
 
 export function storeSession(session: Session): void {
-  memTabSession = session;
-  memSavedSessions.delete(session.code);
-  memSavedSessions.set(session.code, session);
-  for (const code of [...memSavedSessions.keys()].slice(0, Math.max(0, memSavedSessions.size - 5))) {
-    memSavedSessions.delete(code);
-    clearRoomScopedKeys(code);
-  }
-  memLastRoom = session.code;
+  lastSavedAt = Math.max(Date.now(), lastSavedAt + 1);
+  const stamped: Session = { ...session, savedAt: lastSavedAt };
 
-  safeSet('session', TAB_KEY, JSON.stringify(session));
+  memTabSession = stamped;
+  memSavedSessions.delete(stamped.code);
+  memSavedSessions.set(stamped.code, stamped);
+  if (memSavedSessions.size > 5) {
+    const evictMem = [...memSavedSessions.entries()]
+      .filter(([code]) => code !== stamped.code)
+      .sort((a, b) => (a[1].savedAt ?? 0) - (b[1].savedAt ?? 0))
+      .slice(0, memSavedSessions.size - 5);
+    for (const [code] of evictMem) {
+      memSavedSessions.delete(code);
+      clearRoomScopedKeys(code);
+    }
+  }
+  memLastRoom = stamped.code;
+
+  safeSet('session', TAB_KEY, JSON.stringify(stamped));
   const map = savedMap();
-  delete map[session.code];
-  map[session.code] = session;
-  // храним не больше пяти комнат
-  const codes = Object.keys(map);
-  for (const code of codes.slice(0, Math.max(0, codes.length - 5))) {
-    delete map[code];
-    memSavedSessions.delete(code);
-    clearRoomScopedKeys(code);
+  delete map[stamped.code];
+  map[stamped.code] = stamped;
+  // храним не больше пяти комнат; сортируем по savedAt, т.к. Object.keys ставит цифровые коды первыми
+  const allCodes = Object.keys(map);
+  if (allCodes.length > 5) {
+    const evict = allCodes
+      .filter((code) => code !== stamped.code)
+      .sort((a, b) => (map[a]?.savedAt ?? 0) - (map[b]?.savedAt ?? 0))
+      .slice(0, allCodes.length - 5);
+    for (const code of evict) {
+      delete map[code];
+      memSavedSessions.delete(code);
+      clearRoomScopedKeys(code);
+    }
   }
   safeSet('local', SAVED_KEY, JSON.stringify(map));
-  safeSet('local', 'mafia.lastRoom', session.code);
+  safeSet('local', 'mafia.lastRoom', stamped.code);
 }
 
 /** Забыть сессию комнаты (исключили, вышли, комната закрыта, токен недействителен). */
