@@ -636,8 +636,11 @@ export function generateComposition(
     const leavesRoomForCivilians = (id: RoleId): boolean => {
       if (share <= 0) return true;
       const isRed = RED_LEAVES.includes(categoryOf(id, rules));
-      const redTotal = redNow + remaining - (isRed ? 0 : 1);
-      return counts.redPlain + remaining - 1 >= civiliansTarget(redTotal);
+      const redAfterPick = redNow + (isRed ? 1 : 0);
+      const maxMoreRed = Math.min(remaining - 1, Math.max(0, redHi - redAfterPick));
+      const maxMoreCiv = Math.min(maxMoreRed, Math.max(0, bounds.redPlain.hi - counts.redPlain));
+      const redTotal = redAfterPick + maxMoreRed;
+      return counts.redPlain + maxMoreCiv >= civiliansTarget(redTotal);
     };
     const fitting = specialIds.filter(fits);
     const budgetedFitting = fitting.filter(fitsBudget);

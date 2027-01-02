@@ -171,10 +171,24 @@ describe('Неизменяемость', () => {
   });
 
   it('конфиг вызывающего не меняется и не разделяется с состоянием', () => {
-    const config = deepFreeze({ rules: { votingMode: 'open' as const }, composition: { quotas: { black: { exact: 2 } } } });
-    const { state } = createGame(config, players(8), 'cfg');
+    const frozen = deepFreeze({ rules: { votingMode: 'open' as const }, composition: { quotas: { black: { exact: 2 } } } });
+    const { state } = createGame(frozen, players(8), 'cfg');
     expect(state.config.rules.votingMode).toBe('open');
     expect(state.config.composition.quotas).toEqual({ black: { exact: 2 } });
     expect(Object.isFrozen(state.config.rules)).toBe(false);
+    expect(Object.isFrozen(state.config.composition.quotas.black)).toBe(false);
+
+    const mutable = {
+      rules: { votingMode: 'open' as const },
+      composition: {
+        roles: { doctor: { enabled: true } },
+        quotas: { black: { exact: 2 } },
+      },
+    };
+    const res = createGame(mutable, players(8), 'cfg-mut');
+    mutable.composition.roles.doctor.enabled = false;
+    mutable.composition.quotas.black.exact = 1;
+    expect(res.state.config.composition.roles.doctor?.enabled).toBe(true);
+    expect(res.state.config.composition.quotas.black?.exact).toBe(2);
   });
 });

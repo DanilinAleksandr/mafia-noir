@@ -138,6 +138,7 @@ export class RoomStore {
 
   connect(auth: Auth): void {
     this.connection?.stop();
+    this.clearReadyRetry();
     this.joinName = 'name' in auth ? auth.name : null;
     this.joinPassword = 'password' in auth ? auth.password : null;
     this.authToken = 'token' in auth ? auth.token : null;
@@ -147,7 +148,6 @@ export class RoomStore {
       this.inFlightReadyStep = null;
       this.retryReadyStep = null;
       this.lastReadyStep = null;
-      this.clearReadyRetry();
       this.set({ status: 'connecting', close: null, room: null, game: null, events: [], scenes: [], chat: [] });
     } else {
       this.set({ status: 'connecting', close: null });
@@ -186,7 +186,9 @@ export class RoomStore {
   }
 
   private onStatus(status: ConnectionStatus, close: CloseInfo | null): void {
-    if (status === 'closed' && close && SESSION_DEAD.has(close.code)) forgetSession(this.state.code);
+    if (status === 'closed' && close && SESSION_DEAD.has(close.code)) {
+      forgetSession(this.state.code, { keepInvitePassword: close.code === 'BAD_TOKEN' });
+    }
     this.set({ status, close });
   }
 
@@ -260,9 +262,9 @@ export class RoomStore {
           nightChoice: keepNightChoice ? this.state.nightChoice : null,
         });
         if (game) {
+          this.clearReadyRetry();
           if (this.retryReadyStep !== null && this.retryReadyStep !== game.step) {
             this.retryReadyStep = null;
-            this.clearReadyRetry();
           }
           this.feedPresenter(game, [], !sameMatch);
           if (this.isNarrator()) {
@@ -372,6 +374,7 @@ export class RoomStore {
       (game.stage === 'morning' || game.stage === 'evening') &&
       this.inFlightReadyStep !== game.step &&
       this.lastReadyStep !== game.step &&
+      !this.readyRetryTimer &&
       readyStep(this.state.code) !== game.step
     ) {
       void this.ready(game.step);

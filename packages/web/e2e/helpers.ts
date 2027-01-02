@@ -146,12 +146,6 @@ async function playStepInner(page: Page, options: { host?: boolean } = {}): Prom
   lastBranch = 'finale';
   if (await clickIfVisible(page, '[data-testid="finale-ok"]')) return 'acted';
   if (await visible(page, '[data-testid="final"]')) return 'final';
-  // своя способность чёрных — в «Блокноте»
-  lastBranch = 'side';
-  const side = page.locator('[data-testid="side-ability"][data-done="0"]').first();
-  if (await side.isVisible().catch(() => false)) {
-    return (await playPicker(side, 'side-apply')) ? 'acted' : 'idle';
-  }
   lastBranch = 'dialog';
   if (await visible(page, '[role="dialog"]')) {
     await page.keyboard.press('Escape');
@@ -205,7 +199,13 @@ async function playStepInner(page: Page, options: { host?: boolean } = {}): Prom
         const yellow = mafiaVote.locator('[role="option"][data-tone="yellow"]');
         const green = mafiaVote.locator('[role="option"][data-tone="green"]');
         if ((await green.count()) === 0) {
-          const target = (await yellow.count()) > 0 ? yellow.first() : mafiaVote.locator('[role="option"]:not([aria-disabled="true"])').first();
+          const confirmedYellow = yellow.filter({ hasText: '✓' }).first();
+          const target =
+            (await confirmedYellow.count()) > 0
+              ? confirmedYellow
+              : (await yellow.count()) > 0
+                ? yellow.first()
+                : mafiaVote.locator('[role="option"]:not([aria-disabled="true"])').first();
           if ((await target.count()) > 0) {
             await target.click({ timeout: 3000 }).catch(() => undefined);
             return 'acted';

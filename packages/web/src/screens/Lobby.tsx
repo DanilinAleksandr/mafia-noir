@@ -3,12 +3,13 @@
  * На широких экранах (ПК) раскладывается в 2 колонки: слева код и участники, справа настройки и запуск.
  */
 import { AnimatePresence, motion } from 'framer-motion';
-import { Suspense, lazy, useRef, useState } from 'react';
+import { Suspense, useRef, useState } from 'react';
 import { Screen } from '../App';
 import { Avatar } from '../components/players';
 import { IconBook, IconCog, IconCrown, IconDoor, IconEye, IconGuide, IconQr, IconShare } from '../components/icons';
 import { Button, IconButton, LocalErrorBoundary, Panel, SectionTitle, Sheet, Toggle, cx, useConfirm } from '../components/ui';
 import { t } from '../i18n';
+import { createRetryableLazy } from '../lib/lazy';
 import { copyText, shareLink } from '../lib/share';
 import { inviteUrl } from '../net/config';
 import { roomPassword } from '../net/session';
@@ -16,11 +17,17 @@ import { navigate } from '../router';
 import { useRoomState, useStore } from '../store/context';
 import { SettingsSummary } from './settings/SettingsSummary';
 
-const SettingsSheet = lazy(() => import('./settings/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
-const GameGuide = lazy(() => import('../components/GameGuide').then((m) => ({ default: m.GameGuide })));
-const RoleReference = lazy(() => import('../components/RoleReference').then((m) => ({ default: m.RoleReference })));
-const QrCode = lazy(() => import('../components/QrCode').then((m) => ({ default: m.QrCode })));
-const PrefsSheet = lazy(() => import('../components/PrefsSheet').then((m) => ({ default: m.PrefsSheet })));
+const settingsEntry = createRetryableLazy(() => import('./settings/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
+const guideEntry = createRetryableLazy(() => import('../components/GameGuide').then((m) => ({ default: m.GameGuide })));
+const rolesEntry = createRetryableLazy(() => import('../components/RoleReference').then((m) => ({ default: m.RoleReference })));
+const qrEntry = createRetryableLazy(() => import('../components/QrCode').then((m) => ({ default: m.QrCode })));
+const prefsEntry = createRetryableLazy(() => import('../components/PrefsSheet').then((m) => ({ default: m.PrefsSheet })));
+
+const SettingsSheet = settingsEntry.Component;
+const GameGuide = guideEntry.Component;
+const RoleReference = rolesEntry.Component;
+const QrCode = qrEntry.Component;
+const PrefsSheet = prefsEntry.Component;
 
 export function Lobby() {
   const store = useStore();
@@ -275,7 +282,7 @@ export function Lobby() {
       </div>
 
       {settingsOpen ? (
-        <LocalErrorBoundary overlay resetKey={settingsOpen} onClose={() => setSettingsOpen(false)}>
+        <LocalErrorBoundary overlay resetKey={settingsOpen} onError={settingsEntry.reset} onClose={() => setSettingsOpen(false)}>
           <Suspense fallback={null}>
             <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} editable={isHost} />
           </Suspense>
@@ -283,7 +290,7 @@ export function Lobby() {
       ) : null}
       <Sheet open={rolesOpen} onClose={() => setRolesOpen(false)} title={t.home.rules} size="lg">
         {rolesOpen ? (
-          <LocalErrorBoundary resetKey={rolesOpen} onClose={() => setRolesOpen(false)}>
+          <LocalErrorBoundary resetKey={rolesOpen} onError={rolesEntry.reset} onClose={() => setRolesOpen(false)}>
             <Suspense fallback={null}>
               <RoleReference rules={room.settings.rules} />
             </Suspense>
@@ -292,7 +299,7 @@ export function Lobby() {
       </Sheet>
       <Sheet open={guideOpen} onClose={() => setGuideOpen(false)} title={t.home.guide} size="lg">
         {guideOpen ? (
-          <LocalErrorBoundary resetKey={guideOpen} onClose={() => setGuideOpen(false)}>
+          <LocalErrorBoundary resetKey={guideOpen} onError={guideEntry.reset} onClose={() => setGuideOpen(false)}>
             <Suspense fallback={null}>
               <GameGuide rules={room.settings.rules} />
             </Suspense>
@@ -302,7 +309,7 @@ export function Lobby() {
       <Sheet open={qrOpen} onClose={() => setQrOpen(false)} title="Вход по QR-коду">
         <div className="flex flex-col items-center gap-4 pb-2 text-center">
           {qrOpen ? (
-            <LocalErrorBoundary resetKey={qrOpen} onClose={() => setQrOpen(false)}>
+            <LocalErrorBoundary resetKey={qrOpen} onError={qrEntry.reset} onClose={() => setQrOpen(false)}>
               <Suspense fallback={null}>
                 <QrCode value={qrUrl} size={232} />
               </Suspense>
@@ -340,7 +347,7 @@ export function Lobby() {
         </div>
       </Sheet>
       {prefsOpen ? (
-        <LocalErrorBoundary overlay resetKey={prefsOpen} onClose={() => setPrefsOpen(false)}>
+        <LocalErrorBoundary overlay resetKey={prefsOpen} onError={prefsEntry.reset} onClose={() => setPrefsOpen(false)}>
           <Suspense fallback={null}>
             <PrefsSheet open={prefsOpen} onClose={() => setPrefsOpen(false)} />
           </Suspense>

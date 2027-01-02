@@ -20,8 +20,8 @@ interface Shot {
 const DECK: Shot[] = [];
 for (const role of ['civilian', 'mafia', 'maniac', 'doctor'] as const) {
   DECK.push({ file: `deck-${role}-1-start`, query: `scene=roleReveal&role=${role}&t=1.0` });
-  DECK.push({ file: `deck-${role}-2-flight`, query: `scene=roleReveal&role=${role}&t=1.6` });
-  DECK.push({ file: `deck-${role}-3-flash`, query: `scene=roleReveal&role=${role}&t=2.5` });
+  DECK.push({ file: `deck-${role}-2-flight`, query: `scene=roleReveal&role=${role}&t=5.0` });
+  DECK.push({ file: `deck-${role}-3-flash`, query: `scene=roleReveal&role=${role}&t=5.32` });
   DECK.push({ file: `deck-${role}-4-end`, query: `scene=roleReveal&role=${role}&at=1` });
 }
 DECK.push({ file: 'deck-reduced-end', query: 'scene=roleReveal&role=detective&reduce=1&at=1' });

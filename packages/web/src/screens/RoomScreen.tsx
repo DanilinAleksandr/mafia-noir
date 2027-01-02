@@ -131,7 +131,7 @@ function RoomBody({ onJoinError }: { onJoinError: (message: string, code: string
   // ошибка входа — обратно в форму
   useEffect(() => {
     if (status === 'closed' && close && JOIN_ERRORS.has(close.code)) {
-      if (close.code === 'BAD_TOKEN') forgetSession(state.code);
+      if (close.code === 'BAD_TOKEN') forgetSession(state.code, { keepInvitePassword: true });
       onJoinError(close.message, close.code);
     }
   }, [status, close, onJoinError, state.code]);

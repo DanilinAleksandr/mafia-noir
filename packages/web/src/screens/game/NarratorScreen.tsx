@@ -54,12 +54,21 @@ export function NarratorScreen() {
   useEffect(() => {
     if (presentationId !== null) setSheet(null);
   }, [presentationId]);
+  useEffect(() => {
+    if (game.stage === 'ended') setTab('table');
+  }, [game.stage]);
 
   const moveText = (entry: NightEntry | undefined): string | null => {
     if (!entry) return null;
     const parts: string[] = [];
     if (entry.ability === null) parts.push('пропуск');
-    else if (entry.ability) parts.push(`${t.abilities[entry.ability.id].label}: ${entry.ability.targets.map(name).join(', ')}`);
+    else if (entry.ability) {
+      parts.push(
+        entry.ability.id === 'ignite'
+          ? t.abilities.ignite.label
+          : `${t.abilities[entry.ability.id].label}: ${entry.ability.targets.map(name).join(', ')}`,
+      );
+    }
     if (entry.mafiaVote !== undefined) {
       parts.push(`голос мафии: ${entry.mafiaVote ? name(entry.mafiaVote) : 'воздержание'}${entry.mafiaDraft ? ' (черновик)' : ''}`);
     }

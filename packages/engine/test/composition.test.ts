@@ -707,6 +707,31 @@ describe('generateComposition: обязательные роли, бюджет �
     }
   });
 
+  it('leavesRoomForCivilians учитывает потолок redHi и bounds.redPlain.hi (нет ложного CIVILIAN_SHARE_UNMET)', () => {
+    const customCfg: GameConfigInput = {
+      composition: {
+        quotas: { red: { max: 4 }, neutral: { max: 4 }, black: { exact: 2 } },
+        minCiviliansShare: 0.5,
+      },
+    };
+    for (let i = 0; i < 20; i++) {
+      const res = expectOk(generateComposition(10, customCfg, `civ-cap-custom-${i}`));
+      expect(res.counts.redPlain).toBeGreaterThanOrEqual(2);
+      expect(res.warnings.some((w) => w.code === 'CIVILIAN_SHARE_UNMET')).toBe(false);
+    }
+
+    const defaultCfg: GameConfigInput = {
+      composition: {
+        quotas: { red: { max: 6 }, neutral: { max: 3 } },
+      },
+    };
+    for (let i = 0; i < 20; i++) {
+      const res = expectOk(generateComposition(12, defaultCfg, `civ-cap-default-${i}`));
+      expect(res.counts.redPlain).toBeGreaterThanOrEqual(2);
+      expect(res.warnings.some((w) => w.code === 'CIVILIAN_SHARE_UNMET')).toBe(false);
+    }
+  });
+
   it('у всех 30 событий города уникальные постоянные номера выпусков 1..30', () => {
     expect(CITY_EVENT_LIST).toHaveLength(30);
     const issues = CITY_EVENT_LIST.map((ev) => ev.issue);

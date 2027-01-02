@@ -457,7 +457,9 @@ export function resolveNight(state: GameState): StepResult {
     } else if (act.def.id === 'guard') {
       // после подмены целей Телохранитель не может охранять сам себя
       if (target !== act.actor.id) {
-        guards.set(target, [...(guards.get(target) ?? []), { actor: act.actor.id, shownTarget }]);
+        const guardShownTarget =
+          shownTarget === act.actor.id ? (act.originalTargets[0] as PlayerId) : shownTarget;
+        guards.set(target, [...(guards.get(target) ?? []), { actor: act.actor.id, shownTarget: guardShownTarget }]);
       }
     } else if (act.def.id === 'bless') {
       blessed.push(target);

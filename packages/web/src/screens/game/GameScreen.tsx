@@ -4,7 +4,7 @@
  */
 import type { GameStage } from '@mafia/protocol';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Countdown } from '../../components/Countdown';
 import { Journal } from '../../components/Journal';
 import { MyCardDock } from '../../components/MyCardDock';
@@ -13,6 +13,7 @@ import { TableThemeContext, resolveTableTheme } from '../../components/tableThem
 import { IconBook, IconCog, IconCrown, IconMoon, IconScroll, IconSun } from '../../components/icons';
 import { Button, IconButton, LocalErrorBoundary, Segmented, Sheet, Spinner, useConfirm } from '../../components/ui';
 import { t } from '../../i18n';
+import { createRetryableLazy } from '../../lib/lazy';
 import { PresenterHost } from '../../presenter/PresenterHost';
 import { usePrefs } from '../../settings/prefs';
 import { useRoomState, useStore } from '../../store/context';
@@ -23,10 +24,15 @@ import { NightPanel } from './NightPanel';
 import { SyncPanel } from './SyncPanel';
 import { useNames } from './useNames';
 
-const GameGuide = lazy(() => import('../../components/GameGuide').then((m) => ({ default: m.GameGuide })));
-const RoleReference = lazy(() => import('../../components/RoleReference').then((m) => ({ default: m.RoleReference })));
-const PrefsSheet = lazy(() => import('../../components/PrefsSheet').then((m) => ({ default: m.PrefsSheet })));
-const NarratorScreen = lazy(() => import('./NarratorScreen').then((m) => ({ default: m.NarratorScreen })));
+const guideEntry = createRetryableLazy(() => import('../../components/GameGuide').then((m) => ({ default: m.GameGuide })));
+const rolesEntry = createRetryableLazy(() => import('../../components/RoleReference').then((m) => ({ default: m.RoleReference })));
+const prefsEntry = createRetryableLazy(() => import('../../components/PrefsSheet').then((m) => ({ default: m.PrefsSheet })));
+const narratorEntry = createRetryableLazy(() => import('./NarratorScreen').then((m) => ({ default: m.NarratorScreen })));
+
+const GameGuide = guideEntry.Component;
+const RoleReference = rolesEntry.Component;
+const PrefsSheet = prefsEntry.Component;
+const NarratorScreen = narratorEntry.Component;
 
 export function phaseOf(stage: GameStage, viewPhase: string): 'night' | 'day' | 'ended' {
   if (stage === 'ended') return 'ended';
@@ -47,9 +53,11 @@ export function GameScreen() {
   }
   if (!game.view.you && game.view.backstage) {
     return (
-      <Suspense fallback={<div className="flex min-h-dvh items-center justify-center"><Spinner className="h-8 w-8" /></div>}>
-        <NarratorScreen />
-      </Suspense>
+      <LocalErrorBoundary overlay onError={narratorEntry.reset}>
+        <Suspense fallback={<div className="flex min-h-dvh items-center justify-center"><Spinner className="h-8 w-8" /></div>}>
+          <NarratorScreen />
+        </Suspense>
+      </LocalErrorBoundary>
     );
   }
   return <PlayerGame />;
@@ -227,7 +235,7 @@ function PlayerGame() {
             {sideTab === 'journal' ? (
               <Journal events={state.events} name={name} me={you?.id ?? null} />
             ) : (
-              <LocalErrorBoundary resetKey={sideTab}>
+              <LocalErrorBoundary resetKey={sideTab} onError={rolesEntry.reset}>
                 <Suspense fallback={null}>
                   <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} compact />
                 </Suspense>
@@ -253,7 +261,11 @@ function PlayerGame() {
           />
         </div>
         {sheet === 'roles' ? (
-          <LocalErrorBoundary resetKey={`${sheet}-${refTab}`} onClose={() => setSheet(null)}>
+          <LocalErrorBoundary
+            resetKey={`${sheet}-${refTab}`}
+            onError={refTab === 'roles' ? rolesEntry.reset : guideEntry.reset}
+            onClose={() => setSheet(null)}
+          >
             <Suspense fallback={null}>
               {refTab === 'roles' ? (
                 <RoleReference rules={view.rules} composition={game.composition} highlight={you?.role ?? null} />
@@ -265,7 +277,7 @@ function PlayerGame() {
         ) : null}
       </Sheet>
       {sheet === 'prefs' ? (
-        <LocalErrorBoundary overlay resetKey={sheet} onClose={() => setSheet(null)}>
+        <LocalErrorBoundary overlay resetKey={sheet} onError={prefsEntry.reset} onClose={() => setSheet(null)}>
           <Suspense fallback={null}>
             <PrefsSheet open onClose={() => setSheet(null)} />
           </Suspense>

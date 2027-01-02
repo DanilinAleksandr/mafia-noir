@@ -75,6 +75,7 @@ test('актуальные скриншоты экранов', async ({ browser 
   console.log('step: settings');
   await host.page.getByRole('button', { name: 'Настройки игры' }).click();
   await host.page.getByRole('radio', { name: /^Открытый состав/ }).click();
+  await host.page.getByTestId('city-events-ticks').getByRole('button', { name: '0%' }).click();
   await shot(host.page, '05-settings');
   await host.page.getByRole('switch', { name: 'Задать состав вручную' }).click();
   const manual = async (role: string, n: number) => {
@@ -128,31 +129,9 @@ test('актуальные скриншоты экранов', async ({ browser 
   await comm.page.getByTestId('night-move').getByRole('button', { name: 'Проверить' }).click();
   await expect(comm.page.getByTestId('move-done')).toBeVisible();
 
-  await pickNightAbility(doctor.page, comm.name, /Лечить/);
-  await civ.page.getByRole('button', { name: 'Завершить ночь' }).click();
-  await hunter.page.getByRole('button', { name: 'Завершить ночь' }).click();
-
-  // блокнот: мирный с меткой и редактором
-  await civ.page.getByRole('button', { name: 'Блокнот' }).click();
-  await expect(civ.page.getByTestId('suspect-notes')).toBeVisible();
-  await civ.page.getByTestId('suspect-notes').getByRole('button', { name: mafia.name }).click();
-  await civ.page.getByTestId('tag-editor').getByRole('button', { name: 'Чёрный' }).click();
-  await civ.page.getByLabel('Написать…').fill(`${mafia.name} ведёт себя подозрительно`);
-  await civ.page.getByRole('button', { name: 'Отправить' }).click();
-  await shot(civ.page, '11-notebook-civilian');
-  await civ.page.keyboard.press('Escape');
-
-  // блокнот: чат мафии
-  await mafia.page.getByRole('button', { name: 'Блокнот' }).click();
-  await mafia.page.getByLabel('Написать…').fill(`Уберём ${hunter.name}?`);
-  await mafia.page.getByRole('button', { name: 'Отправить' }).click();
-  await mafia.page.keyboard.press('Escape');
-
-  await don.page.getByRole('button', { name: 'Блокнот' }).click();
-  await don.page.getByLabel('Написать…').fill('Согласен, работаем тихо.');
-  await don.page.getByRole('button', { name: 'Отправить' }).click();
-  await shot(don.page, '11b-notebook-mafia');
-  await don.page.keyboard.press('Escape');
+  await pickNightAbility(doctor.page, comm.name, /Вылечить/);
+  await civ.page.getByRole('button', { name: 'Лечь спать' }).click();
+  await hunter.page.getByRole('button', { name: 'Дремать' }).click();
 
   // согласование жертвы мафии: жёлтый → зелёный → принять
   await mafia.page.getByTestId('night-mafia-vote').getByRole('option', { name: hunter.name, exact: true }).click();
@@ -201,10 +180,10 @@ test('актуальные скриншоты экранов', async ({ browser 
 
   // ночь 2: мафия убивает комиссара, мирные заканчивают
   await pickNightAbility(comm.page, mafia.name, /Проверить/);
-  await pickNightAbility(doctor.page, civ.name, /Лечить/);
-  await civ.page.getByRole('button', { name: 'Завершить ночь' }).click();
+  await pickNightAbility(doctor.page, civ.name, /Вылечить/);
+  await civ.page.getByRole('button', { name: 'Лечь спать' }).click();
   await mafia.page.getByTestId('night-mafia-vote').getByRole('option', { name: comm.name, exact: true }).click();
-  await mafia.page.getByTestId('night-mafia-vote').getByRole('button', { name: 'Убить выбранного' }).click();
+  await mafia.page.getByTestId('night-mafia-vote').getByRole('button', { name: 'Убрать цель' }).click();
 
   for (const p of players) await expect(p.page.getByTestId('night-report')).toBeVisible();
   for (const p of players) await ready(p.page);

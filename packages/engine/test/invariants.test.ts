@@ -203,14 +203,9 @@ describe('Регрессионные тесты пересечений меха�
 
 describe('Инвариантный фаззер: 400 случайных партий со всеми 29 ролями и 30 событиями', () => {
   it('ни один шаг не нарушает инварианты безопасности, перемирия, полнолуния, защиты, закулисья и завершения', () => {
-    const pickRoles = (rng: ReturnType<typeof createRng>, idx: number): RoleId[] => {
+    const pickRoles = (rng: ReturnType<typeof createRng>, _idx: number): RoleId[] => {
       const specials = ROLE_IDS.filter((r) => r !== 'mafia' && r !== 'don' && r !== 'civilian');
-      const offset = (idx * 5) % specials.length;
-      const chosen: RoleId[] = ['don', 'mafia'];
-      for (let k = 0; k < 6; k++) {
-        chosen.push(specials[(offset + k) % specials.length]!);
-      }
-      chosen.push('civilian', 'civilian');
+      const chosen: RoleId[] = ['don', 'mafia', ...rng.shuffle(specials).slice(0, 6), 'civilian', 'civilian'];
       return rng.shuffle(chosen);
     };
 

@@ -109,7 +109,7 @@ function shuffle<T>(rng: () => number, list: readonly T[]): T[] {
 const STEALTH_HIDDEN_ABILITIES: readonly AbilityId[] = ['check', 'investigate', 'scout', 'compare', 'stay', 'swap'];
 const NO_SCENE_ABILITIES: readonly AbilityId[] = ['poison', 'douse'];
 const STEALTH_SAVE_ONLY_ABILITIES: readonly AbilityId[] = ['heal', 'potionHeal', 'guard', 'bless', 'cover'];
-const NO_REDIRECT_ABILITIES: readonly AbilityId[] = ['link', 'block', 'swap', 'ignite'];
+const NO_REDIRECT_ABILITIES: readonly AbilityId[] = ['link', 'swap', 'ignite'];
 
 function citySwapForRound(log: readonly GameEvent[], round: number): (id: PlayerId) => PlayerId {
   const citySwapMap = new Map<PlayerId, PlayerId>();

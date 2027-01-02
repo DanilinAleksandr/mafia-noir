@@ -415,6 +415,7 @@ function SoloConsigliereCard({
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const poisonedSet = new Set(night.poisonedTargets ?? []);
+  const truceNight = Boolean(night.cityEvents?.includes('truceNight'));
   const activeCandidates = mode === 'kill' ? killCandidates : scoutOption.candidates;
 
   const changeMode = (next: 'kill' | 'scout') => {
@@ -508,6 +509,14 @@ function SoloConsigliereCard({
             ? 'Выберите игрока, которого хотите убрать этой ночью. Разведка при этом недоступна.'
             : t.abilities.scout.prompt}
         </p>
+        {truceNight && mode === 'kill' ? (
+          <div
+            className="mb-3 rounded-xl border border-gold-400/35 bg-gold-400/10 px-3 py-2 text-center text-xs leading-snug text-gold-100"
+            data-testid="truce-ability-notice"
+          >
+            Ночь перемирия: ночное убийство не сработает, но вкладка «Разведать» работает.
+          </div>
+        ) : null}
         <PlayerPicker
           players={view.players}
           candidates={activeCandidates}
@@ -734,7 +743,7 @@ function AbilityCard({
             className="mb-3 rounded-xl border border-gold-400/35 bg-gold-400/10 px-3 py-2 text-center text-xs leading-snug text-gold-100"
             data-testid="truce-ability-notice"
           >
-            Ночь перемирия: атаки, защиты и разовые зелья не применяются и не тратятся — можно просто пропустить ход.
+            Ночь перемирия: атаки, яд, защиты и разовые зелья не применяются и не тратятся — можно просто пропустить ход.
           </div>
         ) : null}
         {extra}

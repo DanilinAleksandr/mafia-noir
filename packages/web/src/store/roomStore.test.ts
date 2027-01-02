@@ -5,7 +5,7 @@
 import { PROTOCOL_VERSION } from '@mafia/protocol';
 import type { ServerMessage } from '@mafia/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { lastSession, rememberRoomPassword, roomPassword, savedSession, storeSession, tabSession } from '../net/session';
+import { forgetSession, invitePasswordFor, lastSession, rememberInvitePassword, rememberRoomPassword, roomPassword, savedSession, storeSession, tabSession } from '../net/session';
 import { eventsFor, newGame, nightKill, room, snapshot } from '../test/fixtures';
 import { RoomStore } from './roomStore';
 
@@ -719,6 +719,88 @@ describe('RoomStore', () => {
     expect(readyMsgs).toHaveLength(2);
     ws.receive({ t: 'ack', re: readyMsgs[1]!.id, rev: 10 });
     await Promise.resolve();
+    store.disconnect();
+  });
+
+  it('при работающем localStorage удаление сессии в другой вкладке не воскрешается из mem*', () => {
+    storeSession({ code: 'K7MPQ', memberId: 'm1', name: 'Аня', token: 'tok-1' });
+    expect(savedSession('K7MPQ')?.token).toBe('tok-1');
+    expect(lastSession()?.code).toBe('K7MPQ');
+
+    localStorage.removeItem('mafia.sessions');
+    localStorage.removeItem('mafia.lastRoom');
+    expect(savedSession('K7MPQ')).toBeNull();
+    expect(lastSession()).toBeNull();
+  });
+
+  it('forgetSession с keepInvitePassword: true сохраняет пароль из QR-ссылки', () => {
+    storeSession({ code: 'K7MPQ', memberId: 'm1', name: 'Аня', token: 'tok-1' });
+    rememberInvitePassword('K7MPQ', '1234');
+    forgetSession('K7MPQ', { keepInvitePassword: true });
+    expect(savedSession('K7MPQ')).toBeNull();
+    expect(invitePasswordFor('K7MPQ')).toBe('1234');
+  });
+
+  it('readyRetryTimer и readyRetryCount сбрасываются при sameMatch welcome и connect()', async () => {
+    const store = setup();
+    store.connect({ token: 'tok' });
+    const ws1 = FakeSocket.all[0]!;
+    ws1.open();
+    const game = newGame([...ROLES]);
+    const morning = nightKill(game, 'm5');
+    const morningSnap = snapshot(morning, 'm1', 'morning', { matchId: 1, step: 2 });
+
+    ws1.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'm1',
+      token: null,
+      room: room(5, 'm1', { stage: 'game' }),
+      game: morningSnap,
+      history: eventsFor(morning, 'm1'),
+      scenes: [],
+      chat: [],
+    });
+
+    // Первый ready падает → взводится таймер 2500 мс
+    const r1 = store.ready(2);
+    const req1 = ws1.json().filter((m) => m.t === 'ready' && m.step === 2)[0] as { id: number };
+    ws1.receive({ t: 'error', code: 'RATE_LIMITED', message: 'Слишком часто', re: req1.id });
+    await expect(r1).resolves.toMatchObject({ ok: false, code: 'RATE_LIMITED' });
+
+    // Реконнект на тот же matchId и step → свежий welcome сбрасывает старый таймер и сразу отправляет ready(2)
+    vi.advanceTimersByTime(2000);
+    ws1.drop(1006);
+    vi.advanceTimersByTime(600);
+    const ws2 = FakeSocket.all[1]!;
+    ws2.open();
+    ws2.receive({
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      memberId: 'm1',
+      token: null,
+      room: room(5, 'm1', { stage: 'game' }),
+      game: morningSnap,
+      history: eventsFor(morning, 'm1'),
+      scenes: [],
+      chat: [],
+    });
+    const ws2Ready1 = ws2.json().filter((m) => m.t === 'ready' && m.step === 2) as { id: number }[];
+    expect(ws2Ready1).toHaveLength(1);
+    ws2.receive({ t: 'error', code: 'RATE_LIMITED', message: 'Слишком часто', re: ws2Ready1[0]!.id });
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    // Остаток старого таймера не должен срабатывать через 50 мс — нужен полный интервал 2500 мс
+    await vi.advanceTimersByTimeAsync(200);
+    expect(ws2.json().filter((m) => m.t === 'ready' && m.step === 2)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2400);
+    expect(ws2.json().filter((m) => m.t === 'ready' && m.step === 2)).toHaveLength(2);
+
+    // connect() из онлайн-статуса также отменяет взведённый readyRetryTimer
+    store.connect({ token: 'tok-2' });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(ws2.json().filter((m) => m.t === 'ready' && m.step === 2)).toHaveLength(2);
     store.disconnect();
   });
 });

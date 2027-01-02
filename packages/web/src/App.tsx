@@ -1,18 +1,26 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { Component, type ErrorInfo, type ReactNode, Suspense, lazy, useEffect } from 'react';
+import { Component, type ErrorInfo, type ReactNode, Suspense, useEffect } from 'react';
 import { Button, Spinner } from './components/ui';
+import { createRetryableLazy } from './lib/lazy';
 import { type Route, useRoute } from './router';
 import { Home } from './screens/Home';
 import { usePrefs } from './settings/prefs';
 
-const CreateRoom = lazy(() => import('./screens/CreateRoom').then((m) => ({ default: m.CreateRoom })));
-const JoinRoom = lazy(() => import('./screens/JoinRoom').then((m) => ({ default: m.JoinRoom })));
-const GuidePage = lazy(() => import('./screens/GuidePage').then((m) => ({ default: m.GuidePage })));
-const RolesPage = lazy(() => import('./screens/RolesPage').then((m) => ({ default: m.RolesPage })));
-const RoomScreen = lazy(() => import('./screens/RoomScreen').then((m) => ({ default: m.RoomScreen })));
+const createRoomEntry = createRetryableLazy(() => import('./screens/CreateRoom').then((m) => ({ default: m.CreateRoom })));
+const joinRoomEntry = createRetryableLazy(() => import('./screens/JoinRoom').then((m) => ({ default: m.JoinRoom })));
+const guidePageEntry = createRetryableLazy(() => import('./screens/GuidePage').then((m) => ({ default: m.GuidePage })));
+const rolesPageEntry = createRetryableLazy(() => import('./screens/RolesPage').then((m) => ({ default: m.RolesPage })));
+const roomScreenEntry = createRetryableLazy(() => import('./screens/RoomScreen').then((m) => ({ default: m.RoomScreen })));
+
+const CreateRoom = createRoomEntry.Component;
+const JoinRoom = joinRoomEntry.Component;
+const GuidePage = guidePageEntry.Component;
+const RolesPage = rolesPageEntry.Component;
+const RoomScreen = roomScreenEntry.Component;
 
 /** Витрина сцен — только в разработке; в сборку не попадает. */
-const ScenesLab = import.meta.env.DEV ? lazy(() => import('./dev/ScenesLab')) : null;
+const scenesLabEntry = import.meta.env.DEV ? createRetryableLazy(() => import('./dev/ScenesLab')) : null;
+const ScenesLab = scenesLabEntry ? scenesLabEntry.Component : null;
 
 const CANONICAL_ORIGIN = 'https://mafia-noir.danilin.workers.dev';
 
@@ -36,7 +44,7 @@ function metaForRoute(route: Route): { title: string; canonicalPath: string | nu
 }
 
 class ErrorBoundary extends Component<
-  { children: ReactNode; resetKey?: string },
+  { children: ReactNode; resetKey?: string; onError?: () => void },
   { hasError: boolean; prevResetKey?: string }
 > {
   override state = { hasError: false, prevResetKey: this.props.resetKey };
@@ -57,6 +65,7 @@ class ErrorBoundary extends Component<
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('Ошибка отображения экрана:', error, info);
+    this.props.onError?.();
   }
 
   override render(): ReactNode {
@@ -85,22 +94,22 @@ function RouteFallback() {
   );
 }
 
-function screenFor(route: Route): { key: string; node: ReactNode } {
+function screenFor(route: Route): { key: string; node: ReactNode; onError?: () => void } {
   switch (route.name) {
     case 'home':
       return { key: 'home', node: <Home /> };
     case 'create':
-      return { key: 'create', node: <CreateRoom /> };
+      return { key: 'create', node: <CreateRoom />, onError: createRoomEntry.reset };
     case 'join':
-      return { key: 'join', node: <JoinRoom initialCode={route.code} /> };
+      return { key: 'join', node: <JoinRoom initialCode={route.code} />, onError: joinRoomEntry.reset };
     case 'roles':
-      return { key: 'roles', node: <RolesPage /> };
+      return { key: 'roles', node: <RolesPage />, onError: rolesPageEntry.reset };
     case 'guide':
-      return { key: 'guide', node: <GuidePage /> };
+      return { key: 'guide', node: <GuidePage />, onError: guidePageEntry.reset };
     case 'room':
-      return { key: `room-${route.code}`, node: <RoomScreen code={route.code} /> };
+      return { key: `room-${route.code}`, node: <RoomScreen code={route.code} />, onError: roomScreenEntry.reset };
     case 'devScenes':
-      return { key: 'dev-scenes', node: ScenesLab ? <ScenesLab /> : null };
+      return { key: 'dev-scenes', node: ScenesLab ? <ScenesLab /> : null, onError: scenesLabEntry?.reset };
   }
 }
 
@@ -132,7 +141,7 @@ export function App() {
   return (
     <MotionConfig reducedMotion={prefs.reduceMotion ? 'always' : 'user'}>
       <div className="scene-bg grain min-h-dvh">
-        <ErrorBoundary resetKey={screen.key}>
+        <ErrorBoundary resetKey={screen.key} onError={screen.onError}>
           <Suspense fallback={<RouteFallback />}>
             <AnimatePresence mode="wait" initial={false}>
               <motion.div

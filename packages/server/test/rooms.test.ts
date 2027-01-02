@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CLASSIC_ROLE_SETTINGS, PROTOCOL_VERSION, ROOM_CODE_ALPHABET, TABLE_THEME_IDS } from '@mafia/protocol';
 import type { Room } from '../src/room';
 import type { Gate } from '../src/gate';
+import { LIMITS_SERVER } from '../src/state';
 import { env } from 'cloudflare:workers';
 import { Client, ORIGIN, Table, advanceClock, createRoom, http, roomState, storedRoom, stubOf } from './harness';
 
@@ -1020,26 +1021,29 @@ describe('Ручной состав и скрытный режим', () => {
     await table.closeAll();
   });
 
-  it('scheduleAlarm не отодвигает будильник при активности в последнюю секунду и сохраняет передачу хоста', async () => {
+  it('commit() не отодвигает будильник при валидном действии за <250 мс до дедлайна и передаёт права хоста при реальном сообщении', async () => {
     const table = await Table.create(3);
     await table.host.ok({ t: 'settings', patch: { timers: { night: 20, discussion: 20, day: 20, decision: 20 } } });
     await table.start();
 
     const deadline = (await table.state()).stageDeadline as number;
-    // Перематываем время на 400 мс до дедлайна (внутри старого окна голодания 1000 мс)
-    await skew(table.code, deadline - Date.now() - 400);
     const beforeAlarm = (await roomState(table.code))?.alarmAt as number;
-    // Игрок совершает действие (commit → scheduleAlarm) прямо перед будильником
-    await table.clients[1]!.ok({ t: 'vote', target: null }).catch(() => undefined);
-    await runInDurableObject(stubOf(table.code), async (instance: Room) => {
-      const r = instance.room!;
-      r.lastActivityAt = Date.now() + instance.skewMs;
-      await (instance as unknown as { scheduleAlarm(tx: { dirty: boolean; byes: [] }): Promise<void> }).scheduleAlarm({ dirty: false, byes: [] });
-      expect(r.alarmAt).toBe(beforeAlarm);
+    let alarmMsBefore: number | null = null;
+    await runInDurableObject(stubOf(table.code), async (_instance: Room, state) => {
+      alarmMsBefore = await state.storage.getAlarm();
+      expect(alarmMsBefore).not.toBeNull();
     });
 
-    // Просроченная передача прав хоста: даже если hostOfflineSince + hostGraceMs <= now,
-    // scheduleAlarm не должен терять его, а сообщение онлайн-игрока передаёт права хоста
+    // Перематываем время на 150 мс до дедлайна (next = now + 250 > deadline)
+    await skew(table.code, deadline - Date.now() - 150);
+    // Реальное валидное ночное действие проходит через commit() → scheduleAlarm()
+    await table.clients[1]!.ok({ t: 'night', action: { kind: 'pass' } });
+    await runInDurableObject(stubOf(table.code), async (instance: Room, state) => {
+      expect(await state.storage.getAlarm()).toBe(alarmMsBefore);
+      expect(instance.room?.alarmAt).toBe(beforeAlarm);
+    });
+
+    // Просроченная передача прав хоста: реальное сообщение онлайн-игрока переустанавливает будильник и передаёт права
     await runInDurableObject(stubOf(table.code), async (instance: Room, state) => {
       const r = instance.room!;
       r.hostOfflineSince = Date.now() + instance.skewMs - 125_000;
@@ -1050,17 +1054,123 @@ describe('Ручной состав и скрытный режим', () => {
     });
     await table.host.close();
     table.clients = table.clients.slice(1);
-    // Убедимся, что при онлайн-игроке scheduleAlarm держит ближайший срок (не улетает на idleCheckAt +6ч)
-    await runInDurableObject(stubOf(table.code), async (instance: Room) => {
-      const r = instance.room!;
-      r.hostOfflineSince = Date.now() + instance.skewMs - 125_000;
-      await (instance as unknown as { scheduleAlarm(tx: { dirty: boolean; byes: [] }): Promise<void> }).scheduleAlarm({ dirty: false, byes: [] });
-      expect((r.alarmAt as number) < r.idleCheckAt).toBe(true);
-    });
-    // Сообщение онлайн-игрока сразу передаёт права хоста (и разрешает host-only команду toLobby)
     await table.clients[0]!.ok({ t: 'toLobby' });
     expect((await roomState(table.code))?.hostId).toBe(table.clients[0]!.memberId);
     await table.closeAll();
+  });
+
+  it('сбой setAlarm() после storage.put в onHello не теряет welcome/токен и не оставляет призрака', async () => {
+    const table = await Table.create(2);
+    await runInDurableObject(stubOf(table.code), async (_instance: Room, state) => {
+      const originalSetAlarm = state.storage.setAlarm.bind(state.storage);
+      let threw = false;
+      state.storage.setAlarm = (async (...args: unknown[]) => {
+        if (!threw) {
+          threw = true;
+          throw new Error('simulated setAlarm failure in onHello');
+        }
+        return (originalSetAlarm as (...a: unknown[]) => Promise<unknown>)(...args);
+      }) as typeof state.storage.setAlarm;
+    });
+
+    const late = await Client.open(table.code, { 'CF-Connecting-IP': '203.0.113.77' });
+    late.send({ t: 'hello', v: PROTOCOL_VERSION, name: 'Спасённый', password: 'пароль' });
+    await late.until(() => late.memberId !== '' || late.closed !== null);
+    expect(late.closed).toBeNull();
+    expect(late.memberId).not.toBe('');
+    expect(late.token).toBeTruthy();
+
+    // После сбоя будильник переустанавливается на следующем действии
+    await late.ok({ t: 'settings', patch: {} }).catch(() => undefined);
+    await table.host.ok({ t: 'settings', patch: { timers: { night: 25 } } });
+    await runInDurableObject(stubOf(table.code), async (instance: Room, state) => {
+      expect(await state.storage.getAlarm()).not.toBeNull();
+      expect(instance.room?.alarmAt).not.toBeNull();
+      expect(instance.room?.members.some((m) => m.name === 'Спасённый')).toBe(true);
+    });
+    await late.close();
+    await table.closeAll();
+  });
+
+  it('сбой setAlarm() после storage.put в alarm() доставляет события клиентам и пробрасывает ошибку для retry', async () => {
+    const table = await Table.create(3);
+    await table.host.ok({ t: 'settings', patch: { timers: { night: 20, discussion: 20, day: 20, decision: 20 } } });
+    await table.start();
+
+    const deadline = (await table.state()).stageDeadline as number;
+    await skew(table.code, deadline - Date.now() + 1000);
+
+    await runInDurableObject(stubOf(table.code), async (instance: Room, state) => {
+      const originalSetAlarm = state.storage.setAlarm.bind(state.storage);
+      let threw = false;
+      state.storage.setAlarm = (async (...args: unknown[]) => {
+        if (!threw) {
+          threw = true;
+          throw new Error('simulated setAlarm failure in alarm');
+        }
+        return (originalSetAlarm as (...a: unknown[]) => Promise<unknown>)(...args);
+      }) as typeof state.storage.setAlarm;
+      try {
+        await expect(instance.alarm()).rejects.toThrow('simulated setAlarm failure in alarm');
+        expect(threw).toBe(true);
+        expect(instance.room?.stage).toBe('game');
+        expect(instance.room?.sync?.kind).toBe('morning');
+      } finally {
+        state.storage.setAlarm = originalSetAlarm;
+      }
+    });
+
+    // Клиенты получили утреннее обновление и события ночи несмотря на сбой setAlarm
+    await table.host.until(() => table.host.game?.stage === 'morning', 'утро у хоста');
+    expect(table.host.events.some((e) => e.type === 'dayStarted')).toBe(true);
+    const stepAfterFirstAlarm = table.host.game?.step;
+
+    // Повторный запуск alarm() от Cloudflare просто восстанавливает будильник без повторного перехода фазы
+    await runInDurableObject(stubOf(table.code), async (instance: Room, state) => {
+      await instance.alarm();
+      expect(await state.storage.getAlarm()).not.toBeNull();
+      expect(instance.room?.sync?.kind).toBe('morning');
+      expect(instance.room?.step).toBe(stepAfterFirstAlarm);
+    });
+    await table.closeAll();
+  });
+
+  it('сбой deleteAlarm() в destroy() всё равно шлёт bye LEFT и ROOM_CLOSED', async () => {
+    // 1. Выход последнего участника
+    const solo = await Table.create(1);
+    await runInDurableObject(stubOf(solo.code), async (_instance: Room, state) => {
+      const originalDeleteAlarm = state.storage.deleteAlarm.bind(state.storage);
+      state.storage.deleteAlarm = (async () => {
+        throw new Error('simulated deleteAlarm failure on leave');
+      }) as typeof state.storage.deleteAlarm;
+      // оставляем замоканным на время следующего leave (комната всё равно удаляется)
+      void originalDeleteAlarm;
+    });
+    solo.host.send({ t: 'leave' });
+    await solo.host.untilClosed();
+    expect(solo.host.closed?.code).toBe(4001);
+    expect(solo.host.closed?.reason).toBe('LEFT');
+
+    // 2. Удаление по 6-часовому простою в alarm()
+    const idle = await Table.create(2);
+    await skew(idle.code, LIMITS_SERVER.idleMs + 5000);
+    await runInDurableObject(stubOf(idle.code), async (instance: Room, state) => {
+      const originalDeleteAlarm = state.storage.deleteAlarm.bind(state.storage);
+      state.storage.deleteAlarm = (async () => {
+        throw new Error('simulated deleteAlarm failure on idle');
+      }) as typeof state.storage.deleteAlarm;
+      try {
+        await instance.alarm();
+        expect(instance.room).toBeNull();
+      } finally {
+        state.storage.deleteAlarm = originalDeleteAlarm;
+      }
+    });
+    for (const c of idle.clients) {
+      await c.untilClosed();
+      expect(c.closed?.code).toBe(4003);
+      expect(c.closed?.reason).toBe('ROOM_CLOSED');
+    }
   });
 
   it('Gate.alarm() удаляет более 128 просроченных ключей чанками без RangeError', async () => {

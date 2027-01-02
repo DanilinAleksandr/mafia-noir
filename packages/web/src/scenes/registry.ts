@@ -5,36 +5,16 @@
  * Сцены этапа 4 появляются по подэтапам; пока сцены нет, работает простой экран этапа 3
  * (presenter/renderers.tsx) через переходник с тем же контрактом.
  */
-import { type ComponentType, createElement, lazy } from 'react';
+import { type ComponentType, createElement } from 'react';
+import { createRetryableLazy } from '../lib/lazy';
 import type { Presentation, PresentationKind } from '../presenter/presenter';
 import type { SceneProps } from './types';
+
+export { createRetryableLazy };
 
 type AnyScene = ComponentType<SceneProps<Presentation>>;
 
 type LazyEntry = { Component: AnyScene; reset: () => void };
-
-/**
- * Обёртка над React.lazy с внешним сбросом: отклонённый import() не обнуляется внутри .catch(),
- * чтобы React 19 не уходил в бесконечный цикл повторов и корректно пробросил ошибку в LocalErrorBoundary.
- * Сброс выполняется из LocalErrorBoundary.onError, чтобы следующая сцена попробовала загрузиться снова.
- */
-export function createRetryableLazy<P extends object>(
-  loader: () => Promise<{ default: ComponentType<P> }>,
-): { Component: ComponentType<P>; reset: () => void } {
-  let inner: ReturnType<typeof lazy<ComponentType<P>>> | null = null;
-  const Component: ComponentType<P> = function RetryableScene(props: P) {
-    if (!inner) {
-      inner = lazy(loader);
-    }
-    return createElement(inner, props);
-  };
-  return {
-    Component,
-    reset: () => {
-      inner = null;
-    },
-  };
-}
 
 /** Простой экран этапа 3 под контрактом сцены. */
 function legacy(kind: PresentationKind): LazyEntry {

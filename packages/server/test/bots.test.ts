@@ -541,7 +541,11 @@ describe('Боты учитывают новые события города', (
       },
     });
     await table.start();
-    const victim = await table.seat('civilian', 0);
+    let victim = await table.seat('civilian', 0);
+    for (let i = 1; victim.client === table.host && i < 4; i++) {
+      victim = await table.seat('civilian', i);
+    }
+    expect(victim.client).not.toBe(table.host);
     await playNight(table, (p) => (p.role === 'mafia' ? [{ kind: 'mafiaVote', target: victim.player.id }] : undefined));
     await allReady(table);
 
@@ -553,12 +557,8 @@ describe('Боты учитывают новые события города', (
     expect(st.sync).toBeNull();
     expect(st.game?.phase).toBe('day');
 
-    // Отключение призрака сразу завершает голосование (или его голос)
-    if (victim.client === table.host) {
-      await victim.client.ok({ t: 'vote', target: null });
-    } else {
-      await victim.client.close();
-    }
+    // Отключение призрака сразу завершает голосование
+    await victim.client.close();
     st = await table.settle();
     expect(st.sync?.kind).toBe('evening');
     await table.closeAll();

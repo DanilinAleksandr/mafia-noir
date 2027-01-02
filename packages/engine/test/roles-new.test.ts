@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ROLE_IDS, castVote, createGame, nightOptions, projectEvent, resolveNight, resolveVote, submitNightAction, viewFor } from '../src';
-import type { GameState, PlayerId, PlayerState } from '../src';
+import type { GameEvent, GameState, PlayerId, PlayerState } from '../src';
 import { findLeaks } from './helpers';
 
 const players = (state: GameState): PlayerState[] => state.players;
@@ -544,6 +544,53 @@ describe('Новые роли: Фокусник, Снайпер, Отравит�
     expect(ignited?.targets).toEqual(['c1']);
     expect(players(night2.state).find((pl) => pl.id === 'c2')?.death?.cause).toBe('arsonBurn');
     expect(players(night2.state).find((pl) => pl.id === 'c1')?.alive).toBe(true);
+  });
+
+  it('Телохранитель + «Перепутанные адреса» + Фокусник не создаёт невозможный self-guard saved', () => {
+    // Подбираем seed, где addressesSwapped меняет местами p1 и p4
+    let foundSeed = -1;
+    let resState: GameState | null = null;
+    let savedEvent: GameEvent | undefined;
+    for (let seed = 1; seed < 400; seed++) {
+      let state = createGame(
+        { rules: { cityEventsChance: 0 } },
+        [
+          { id: 'p1', name: 'Телохранитель', role: 'bodyguard' },
+          { id: 'p2', name: 'Фокусник', role: 'magician' },
+          { id: 'p3', name: 'Мафия', role: 'mafia' },
+          { id: 'p4', name: 'Мирный 4', role: 'civilian' },
+          { id: 'p5', name: 'Мирный 5', role: 'civilian' },
+          { id: 'p6', name: 'Мирный 6', role: 'civilian' },
+        ],
+        seed,
+      ).state;
+      state.night!.swappedAddresses = true;
+      state = submitNightAction(state, 'p1', { kind: 'ability', ability: 'guard', targets: ['p4'] }).state;
+      state = submitNightAction(state, 'p2', { kind: 'ability', ability: 'swap', targets: ['p4', 'p5'] }).state;
+      state = submitNightAction(state, 'p3', { kind: 'mafiaVote', target: 'p4' }).state;
+      state = submitNightAction(state, 'p4', { kind: 'pass' }).state;
+      state = submitNightAction(state, 'p5', { kind: 'pass' }).state;
+      state = submitNightAction(state, 'p6', { kind: 'pass' }).state;
+      const r = resolveNight(state);
+      const sw = r.events.find((e) => e.type === 'addressesSwapped');
+      if (sw && sw.targets.includes('p1') && sw.targets.includes('p4')) {
+        foundSeed = seed;
+        resState = r.state;
+        savedEvent = r.events.find((e) => e.type === 'saved' && e.data.by === 'guard');
+        break;
+      }
+    }
+    expect(foundSeed).toBeGreaterThan(0);
+    expect(resState).not.toBeNull();
+    expect(savedEvent).toBeDefined();
+    expect(savedEvent!.actors[0]).toBe('p1');
+    expect(savedEvent!.targets[0]).toBe('p4');
+    expect(savedEvent!.targets[0]).not.toBe(savedEvent!.actors[0]);
+    expect(players(resState!).find((p) => p.id === 'p1')?.alive).toBe(false);
+    expect(players(resState!).find((p) => p.id === 'p5')?.alive).toBe(true);
+    const guardViewSaved = viewFor(resState!, 'p1').events.find((e) => e.type === 'saved' && e.data.by === 'guard');
+    expect(guardViewSaved?.targets[0]).toBe('p4');
+    expect(guardViewSaved?.targets[0]).not.toBe(guardViewSaved?.actors[0]);
   });
 
   it('Всего 29 ролей в каталоге', () => {

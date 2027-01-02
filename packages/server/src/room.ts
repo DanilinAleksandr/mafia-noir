@@ -147,7 +147,8 @@ export class Room extends DurableObject<Env> {
   private authInFlight = new Map<string, number>();
   private verifiedPasswordDigest: string | null = null;
   private verifyingPassword = new Map<string, Promise<boolean>>();
-  private alarmDirty = false;
+  private scheduledAlarmMs: number | null = null;
+  private scheduledAlarmAt: number | null = null;
 
   private withLock<T>(fn: () => Promise<T>): Promise<T> {
     const prev = this.lock;
@@ -163,17 +164,27 @@ export class Room extends DurableObject<Env> {
     // Ответ на «ping» без пробуждения объекта: клиент держит соединение живым бесплатно.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     void ctx.blockConcurrencyWhile(async () => {
-      const stored = await ctx.storage.get<RoomState>('room');
+      const [stored, currentAlarm] = await Promise.all([
+        ctx.storage.get<RoomState>('room'),
+        ctx.storage.getAlarm(),
+      ]);
+      this.scheduledAlarmMs = currentAlarm;
+      this.scheduledAlarmAt = currentAlarm !== null ? currentAlarm + this.skewMs : null;
       if (stored && stored.v !== ROOM_STATE_VERSION) {
         // комната сохранена старой версией сервера: формат другой, закрываем зависшие сокеты и чистим
         for (const ws of ctx.getWebSockets()) {
           if (ws.readyState === OPEN) this.bye(ws, 'ROOM_CLOSED', CLOSE_CODES.ROOM_CLOSED);
         }
         await ctx.storage.deleteAlarm();
+        this.scheduledAlarmMs = null;
+        this.scheduledAlarmAt = null;
         await ctx.storage.deleteAll();
         return;
       }
       this.room = stored ?? null;
+      if (this.room) {
+        this.room.alarmAt = this.scheduledAlarmAt;
+      }
     });
   }
 
@@ -419,6 +430,8 @@ export class Room extends DurableObject<Env> {
       const now = this.now();
       const tx = emptyTx();
       try {
+        this.scheduledAlarmMs = null;
+        this.scheduledAlarmAt = null;
         room.alarmAt = null;
         tx.dirty = true;
 
@@ -441,7 +454,8 @@ export class Room extends DurableObject<Env> {
           room.stageDeadline = null;
           room.sync = null;
         }
-        await this.commit(tx);
+        const alarmError = await this.commit(tx);
+        if (alarmError) throw alarmError;
       } catch (error) {
         await this.reloadRoomFromStorage();
         console.error(JSON.stringify({ event: 'alarm_commit_error', error: String(error) }));
@@ -1245,9 +1259,9 @@ export class Room extends DurableObject<Env> {
    * Завершить обработку: увеличить номер рассылки, переставить будильник, записать состояние
    * и разослать изменения. Каждому участнику уходит не больше одного `room` и одного `game`.
    */
-  private async commit(tx: Tx, except?: WebSocket): Promise<void> {
+  private async commit(tx: Tx, except?: WebSocket): Promise<unknown> {
     const room = this.room;
-    if (!room) return;
+    if (!room) return null;
     if (room.members.length === 0) {
       const pendingByes = tx.byes;
       tx.byes = [];
@@ -1255,24 +1269,23 @@ export class Room extends DurableObject<Env> {
       await this.destroy('ROOM_CLOSED', tx, skip, () => {
         for (const b of pendingByes) this.bye(b.ws, b.code, b.closeCode);
       });
-      return;
+      return null;
     }
     const broadcast = tx.roomTouched || tx.gameTouched;
     if (broadcast) {
       room.rev += 1;
       tx.dirty = true;
     }
-    const nextAlarm = this.planAlarm(tx);
     if (tx.dirty) await this.ctx.storage.put('room', room);
-    if (nextAlarm !== null) {
-      try {
-        await this.ctx.storage.setAlarm(nextAlarm - this.skewMs);
-        this.alarmDirty = false;
-      } catch (error) {
-        room.alarmAt = null;
-        this.alarmDirty = true;
-        throw error;
-      }
+    let alarmError: unknown = null;
+    try {
+      await this.scheduleAlarm(tx);
+    } catch (error) {
+      this.scheduledAlarmMs = null;
+      this.scheduledAlarmAt = null;
+      room.alarmAt = null;
+      alarmError = error;
+      console.error(JSON.stringify({ event: 'alarm_schedule_error', code: room.code, error: String(error) }));
     }
 
     if (tx.byes.length > 0) {
@@ -1351,10 +1364,11 @@ export class Room extends DurableObject<Env> {
     tx.byes = [];
     tx.chats = [];
     tx.nightScenesRound = null;
+    return alarmError;
   }
 
-  /** Вычислить ближайший срок будильника без записи в storage (чтобы сначала записать room). */
-  private planAlarm(tx: Pick<Tx, 'dirty' | 'byes'>): number | null {
+  /** Один будильник на все таймеры: заводится на ближайший срок. */
+  private async scheduleAlarm(tx: Pick<Tx, 'dirty' | 'byes'>): Promise<void> {
     const room = this.room as RoomState;
     const now = this.now();
     const byeSet = tx.byes.length > 0 ? new Set(tx.byes.map((b) => b.ws)) : null;
@@ -1372,27 +1386,19 @@ export class Room extends DurableObject<Env> {
     }
     const minTime = Math.min(...times);
     const next = Math.max(now + 250, minTime);
+    const nextReal = next - this.skewMs;
+    const scheduledAt = this.scheduledAlarmAt ?? (this.scheduledAlarmMs !== null ? this.scheduledAlarmMs + this.skewMs : null);
     if (
-      !this.alarmDirty &&
-      room.alarmAt !== null &&
-      room.alarmAt >= now - 1000 &&
-      room.alarmAt <= next &&
-      minTime <= room.alarmAt
+      this.scheduledAlarmMs !== null &&
+      scheduledAt !== null &&
+      ((scheduledAt >= now - 1000 && scheduledAt <= next && minTime <= scheduledAt) || nextReal === this.scheduledAlarmMs)
     ) {
-      return null;
+      return;
     }
-    if (!this.alarmDirty && next === room.alarmAt) return null;
+    await this.ctx.storage.setAlarm(nextReal);
+    this.scheduledAlarmMs = nextReal;
+    this.scheduledAlarmAt = next;
     room.alarmAt = next;
-    tx.dirty = true;
-    return next;
-  }
-
-  /** Один будильник на все таймеры: заводится на ближайший срок. */
-  private async scheduleAlarm(tx: Pick<Tx, 'dirty' | 'byes'>): Promise<void> {
-    const next = this.planAlarm(tx);
-    if (next === null) return;
-    await this.ctx.storage.setAlarm(next - this.skewMs);
-    this.alarmDirty = false;
   }
 
   private async destroy(
@@ -1414,8 +1420,14 @@ export class Room extends DurableObject<Env> {
     tx.chats = [];
     tx.nightScenesRound = null;
     await this.ctx.storage.deleteAll();
-    await this.ctx.storage.deleteAlarm();
-    this.alarmDirty = false;
+    try {
+      await this.ctx.storage.deleteAlarm();
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'alarm_delete_error', error: String(error) }));
+    } finally {
+      this.scheduledAlarmMs = null;
+      this.scheduledAlarmAt = null;
+    }
     afterWipe?.();
     for (const ws of this.ctx.getWebSockets()) {
       if (ws.readyState === OPEN && (!skipByes || !skipByes.has(ws))) {
@@ -1426,7 +1438,9 @@ export class Room extends DurableObject<Env> {
 
   private async reloadRoomFromStorage(): Promise<void> {
     this.room = (await this.ctx.storage.get<RoomState>('room')) ?? null;
-    if (!this.room) {
+    if (this.room) {
+      this.room.alarmAt = this.scheduledAlarmAt;
+    } else {
       this.verifiedPasswordDigest = null;
       this.verifyingPassword.clear();
     }
@@ -1436,11 +1450,7 @@ export class Room extends DurableObject<Env> {
     // незавершённые изменения в памяти отбрасываем: правда — в хранилище
     const unexpected = !(error instanceof ProtocolError) && !(error instanceof EngineError);
     if (unexpected || tx.dirty) {
-      this.room = (await this.ctx.storage.get<RoomState>('room')) ?? null;
-      if (!this.room) {
-        this.verifiedPasswordDigest = null;
-        this.verifyingPassword.clear();
-      }
+      await this.reloadRoomFromStorage();
     }
     tx.dirty = false;
     tx.roomTouched = false;

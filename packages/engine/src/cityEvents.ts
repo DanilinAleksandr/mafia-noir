@@ -219,7 +219,7 @@ const RAW_CITY_EVENTS: Record<CityEventId, Omit<CityEventDef, 'issue'>> = {
     id: 'truceNight',
     category: 'night',
     name: 'Ночь перемирия',
-    description: 'Ближайшей ночью никто не погибнет от ночных атак, но проверки и эффекты сработают.',
+    description: 'Ближайшей ночью никто не погибнет от ночных атак и яда; проверки и прочие эффекты сработают.',
   },
   volunteer: {
     id: 'volunteer',

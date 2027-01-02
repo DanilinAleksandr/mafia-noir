@@ -810,7 +810,11 @@ describe('Ведущий-наблюдатель видит всё', () => {
   async function narrated(settings: SettingsPatch = {}): Promise<Table> {
     const table = await Table.create(SET.length, {
       hostMode: 'narrator',
-      settings: { ...settings, composition: { preset: SET } },
+      settings: {
+        ...settings,
+        rules: { cityEventsChance: 0, ...settings.rules },
+        composition: { preset: SET },
+      },
     });
     await table.start();
     return table;

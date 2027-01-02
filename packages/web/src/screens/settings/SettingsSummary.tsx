@@ -42,7 +42,7 @@ export function SettingsSummary({ room }: { room: RoomSnapshot }) {
         <span>
           <span className="text-paper">{t.votingModes[s.rules.votingMode].name}</span> голосование
         </span>
-        {!s.composition.preset ? (
+        {!s.composition.preset && !room.presetHidden ? (
           <span>
             Темп: <span className="text-paper">{killerLabel}</span>
           </span>
