@@ -5,7 +5,7 @@
 import { PROTOCOL_VERSION } from '@mafia/protocol';
 import type { ServerMessage } from '@mafia/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { forgetSession, invitePasswordFor, lastSession, rememberInvitePassword, rememberRoomPassword, roomPassword, savedSession, storeSession, tabSession } from '../net/session';
+import { forgetSession, invitePasswordFor, lastSession, rememberInvitePassword, rememberRoomPassword, roomPassword, savedSession, sessionFor, storeSession, tabSession } from '../net/session';
 import { eventsFor, newGame, nightKill, room, snapshot } from '../test/fixtures';
 import { RoomStore } from './roomStore';
 
@@ -731,6 +731,21 @@ describe('RoomStore', () => {
     localStorage.removeItem('mafia.lastRoom');
     expect(savedSession('K7MPQ')).toBeNull();
     expect(lastSession()).toBeNull();
+  });
+
+  it('при QuotaExceededError на setItem (getItem возвращает null) сессия сохраняется в mem*', () => {
+    const quotaError = () => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    };
+    const localSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(quotaError);
+    try {
+      storeSession({ code: 'Q1234', memberId: 'm1', name: 'Аня', token: 'tok-q' });
+      expect(sessionFor('Q1234')?.token).toBe('tok-q');
+      expect(savedSession('Q1234')?.token).toBe('tok-q');
+      expect(lastSession()?.code).toBe('Q1234');
+    } finally {
+      localSpy.mockRestore();
+    }
   });
 
   it('forgetSession с keepInvitePassword: true сохраняет пароль из QR-ссылки', () => {

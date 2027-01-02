@@ -45,14 +45,32 @@ function safeGet(kind: 'local' | 'session', key: string): ReadResult {
   }
 }
 
-function safeSet(kind: 'local' | 'session', key: string, value: string | null): void {
+let sessionWriteFailed = false;
+let localWriteFailed = false;
+
+function setWriteFailed(kind: 'local' | 'session', failed: boolean): void {
+  if (kind === 'local') localWriteFailed = failed;
+  else sessionWriteFailed = failed;
+}
+
+function safeSet(kind: 'local' | 'session', key: string, value: string | null): boolean {
   const storage = storageOf(kind);
-  if (!storage) return;
+  if (!storage) {
+    setWriteFailed(kind, true);
+    return false;
+  }
   try {
-    if (value === null) storage.removeItem(key);
-    else storage.setItem(key, value);
+    if (value === null) {
+      storage.removeItem(key);
+    } else {
+      storage.setItem(key, value);
+      setWriteFailed(kind, false);
+    }
+    return true;
   } catch {
     // приватный режим или переполнение: живём без сохранения
+    setWriteFailed(kind, true);
+    return false;
   }
 }
 
@@ -88,25 +106,29 @@ export function tabSession(code: string): Session | null {
   if (res.ok) {
     try {
       const parsed: unknown = JSON.parse(res.value ?? 'null');
-      return isSession(parsed) && parsed.code === code ? parsed : null;
+      if (isSession(parsed) && parsed.code === code) return parsed;
     } catch {
-      return null;
+      // игнорируем битый JSON
     }
   }
-  return memTabSession?.code === code ? memTabSession : null;
+  if (!res.ok || sessionWriteFailed) {
+    return memTabSession?.code === code ? memTabSession : null;
+  }
+  return null;
 }
 
 /** Сохранённая (на устройстве) сессия для комнаты. */
 export function savedSession(code: string): Session | null {
   const res = savedMap();
-  if (res.ok) return res.map[code] ?? null;
-  return memSavedSessions.get(code) ?? null;
+  if (res.ok && res.map[code]) return res.map[code];
+  if (!res.ok || localWriteFailed) return memSavedSessions.get(code) ?? null;
+  return null;
 }
 
 /** Последняя сохранённая сессия — для кнопки «Вернуться в комнату» на главной. */
 export function lastSession(): Session | null {
   const res = safeGet('local', 'mafia.lastRoom');
-  const code = res.ok ? res.value : memLastRoom;
+  const code = !res.ok || localWriteFailed ? (memLastRoom ?? (res.ok ? res.value : null)) : res.value;
   return code ? savedSession(code) : null;
 }
 
@@ -144,7 +166,7 @@ export function storeSession(session: Session): void {
       .slice(0, memSavedSessions.size - 5);
     for (const [code] of evictMem) {
       memSavedSessions.delete(code);
-      if (!localRes.ok) clearRoomScopedKeys(code);
+      if (!localRes.ok || localWriteFailed) clearRoomScopedKeys(code);
     }
   }
   memLastRoom = stamped.code;
@@ -167,8 +189,9 @@ export function storeSession(session: Session): void {
         clearRoomScopedKeys(code);
       }
     }
-    safeSet('local', SAVED_KEY, JSON.stringify(map));
-    safeSet('local', 'mafia.lastRoom', stamped.code);
+    if (safeSet('local', SAVED_KEY, JSON.stringify(map))) {
+      safeSet('local', 'mafia.lastRoom', stamped.code);
+    }
   }
 }
 
@@ -207,7 +230,8 @@ export function rememberInvitePassword(code: string, password: string): void {
 /** Прочитать временно сохранённый пароль из QR-ссылки (или null). */
 export function invitePasswordFor(code: string): string | null {
   const res = safeGet('session', invitePasswordKey(code));
-  return res.ok ? res.value : (memInvitePasswords.get(code) ?? null);
+  if (res.ok && res.value !== null) return res.value;
+  return !res.ok || sessionWriteFailed ? (memInvitePasswords.get(code) ?? null) : null;
 }
 
 /** Удалить временный пароль из QR-ссылки после входа. */
@@ -231,7 +255,9 @@ export function roomPassword(code: string): string | null {
   if (sRes.ok && sRes.value !== null) return sRes.value;
   const lRes = safeGet('local', roomPasswordKey(code));
   if (lRes.ok && lRes.value !== null) return lRes.value;
-  if (!sRes.ok && !lRes.ok) return memRoomPasswords.get(code) ?? null;
+  if ((!sRes.ok || sessionWriteFailed) && (!lRes.ok || localWriteFailed)) {
+    return memRoomPasswords.get(code) ?? null;
+  }
   return null;
 }
 
@@ -267,8 +293,8 @@ export function rememberReady(code: string, step: number): void {
 
 export function readyStep(code: string): number {
   const res = safeGet('session', readyStepKey(code));
-  if (res.ok) return res.value !== null ? Number(res.value) : -1;
-  return memReadySteps.get(code) ?? -1;
+  if (res.ok && res.value !== null) return Number(res.value);
+  return !res.ok || sessionWriteFailed ? (memReadySteps.get(code) ?? -1) : -1;
 }
 
 /** Отметка, что карточка роли этой партии уже показана (чтобы не показывать при каждом обновлении). */
@@ -279,7 +305,8 @@ export function rememberSeen(key: string): void {
 
 export function wasSeen(key: string): boolean {
   const res = safeGet('session', `mafia.seen.${key}`);
-  return res.ok ? res.value === '1' : memSeenKeys.has(key);
+  if (res.ok && res.value === '1') return true;
+  return !res.ok || sessionWriteFailed ? memSeenKeys.has(key) : false;
 }
 
 /** Сбросить модульные кэши сессий (используется в тестах). */
@@ -292,4 +319,6 @@ export function resetMemorySession(): void {
   memReadySteps.clear();
   memSeenKeys.clear();
   lastSavedAt = 0;
+  sessionWriteFailed = false;
+  localWriteFailed = false;
 }
